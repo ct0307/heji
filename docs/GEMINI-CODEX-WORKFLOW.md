@@ -2,16 +2,16 @@
 
 ## 前提
 
-- 本机已安装并分别登录 Gemini CLI 与 Codex CLI；可用 `gemini --version` 和 `codex --version` 检查。不要为了本流程自行安装依赖。
-- Gemini CLI 必须从项目根目录启动，并获准调用本机终端。Codex CLI 也必须能访问同一个目录。
-- Gemini CLI 会自动读取项目根目录的 `GEMINI.md`；启动后通常只需指定一个任务编号和目标说明。
+- 本机已安装 Antigravity CLI 与 Codex CLI；可用 `agy --version` 和 `codex --version` 检查。不要为了本流程自行安装依赖。
+- Antigravity CLI 必须从项目根目录启动，并获准调用本机终端。Codex CLI 也必须能访问同一个目录。
+- Antigravity CLI 会读取项目根目录的 `GEMINI.md` 和 `AGENTS.md`，并识别 `.agents/skills/` 中的项目技能；启动后通常只需指定一个任务编号和目标说明。
 - Gemini 网页版/App 不会自动获得本机仓库和终端权限；使用网页时需要把任务说明手动交给本机 Codex。
 - 如果仓库已有未提交改动，先核对 `git status --short`，把既有改动与新任务隔离；不得自动提交、覆盖或清理它们。
 
-从项目根目录启动 Gemini CLI。它会读取 `GEMINI.md`，然后你可以直接输入例如 `按流程执行 T1`：
+从项目根目录启动 Antigravity CLI。它会读取项目规则，然后你可以直接输入例如 `按流程执行 T1`：
 
 ```powershell
-gemini
+agy
 ```
 
 ## 每个任务的固定顺序
@@ -34,7 +34,7 @@ Codex `exec` 默认只读；执行岗的 `workspace-write` 仅允许在当前工
 若 Reviewer 报告 P0/P1，把逐项问题交给新的 Writer 会话修复，再用另一个新的 Reviewer 只读复查。未经我明确许可，不安装依赖、不运行数据库迁移/真实数据库测试、不读取敏感配置、不重置/清理 Git、不部署。最后汇报两个会话执行的命令、改动文件、验证结果、审查结论和未完成项；只有零 P0/P1 且验收证据齐全才将任务标记为完成。
 ```
 
-如果 Gemini CLI 未自动调用终端，可在项目根目录按顺序手动运行：
+如果 Antigravity CLI 未自动调用终端，可在项目根目录按顺序手动运行：
 
 ```powershell
 $repo = (Get-Location).Path

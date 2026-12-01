@@ -23,10 +23,16 @@
 
 ### T2 — 展示新建支出的常用字段
 
-- 状态：待执行
+- 状态：完成
 - 前置：T1 完成。
 - 范围：新建表单常用区展示金额、用途、付款人和当前分摊摘要；不改编辑路径。
 - Done When：常用输入和现有预览/保存链路接通；原有编辑、作废和冻结操作保持原行为；相关回归通过。
+
+完成记录：
+- 基线：`d4f4015`
+- 改动文件：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
+- 验证：`npm test` 172/172 通过；`npm run typecheck` 通过；标准 `npm run build`（61 模块）通过；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py` 通过；本地隔离 Vue（独立端口 `58142`，测后已关闭）运行 `tests/web/expense-quick-entry-ui.py --stage t2` 覆盖 A/B × 1440/360/390px 常用区/动态摘要/保存契约/编辑/历史/作废/冻结/只读全部通过（退出 0）；默认全量运行在 T2 通过后仍于 `QUICK_MORE_OPTIONS` 明确失败（保留 T3 红灯，退出 1）；`tests/web/mobile-book-navigation-ui.py` 通过（退出 0）。所有接口/WS 隔离，未连接真实 API 或 MySQL；截图未做人工视觉复核（留待 T5 终验）。
+- Reviewer：独立只读审查（`strict-review`）结论：未发现 P0/P1/P2 问题；基线 `d4f4015`，范围仅 `ExpensePanel.vue`、`appearance.css`、`expense-quick-entry-ui.py`，确认 `<script setup>` 与基线逐字节一致、未提前实现 T3、原 T1/T3 断言完好，已排除未跟踪 `.planning/`。
 
 ### T3 — 加入可展开选项和分摊明细
 

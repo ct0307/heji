@@ -178,6 +178,13 @@ fieldset { min-width: 0; }
 .book-content > div > .panel, .book-content > div > .finance-columns { margin-bottom: 24px; }
 .expense-editor { border-top: 3px solid var(--accent); }
 .amount-input { min-height: 68px; font-family: var(--number-font); font-size: 32px; font-variant-numeric: tabular-nums; background: var(--page); }
+.quick-entry-primary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.quick-entry-primary > label:last-of-type, .quick-entry-summary { grid-column: 1 / -1; }
+.quick-entry-primary input, .quick-entry-primary select, .quick-entry-primary textarea { width: 100%; }
+.quick-entry-summary { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); font-size: 13px; overflow-wrap: anywhere; }
+.quick-entry-summary p { margin: 6px 0 0; }
+.quick-entry-defaults { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
+.quick-entry-defaults > span { min-width: 0; max-width: 100%; }
 .form-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .participants { background: var(--page); border-color: var(--line); }
 .participant-row { gap: 16px; }
@@ -492,6 +499,7 @@ fieldset { min-width: 0; }
   .sync-status { font-size: 12px; margin-top: 0; margin-bottom: 10px; }
   .book-content > div > .panel, .book-content > div > .finance-columns { margin-bottom: 19px; }
   .finance-columns { gap: 19px; }
+  .quick-entry-primary { grid-template-columns: minmax(0, 1fr); }
   .form-pair, .period-filters { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .section-title { gap: 12px; align-items: flex-start; }
   .expense-list .section-title { margin-bottom: 12px; }

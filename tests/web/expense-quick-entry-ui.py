@@ -1,4 +1,4 @@
-"""T1 快速录入回归：先验证既有提交链路，再验证待实现的快速表单。
+"""T1/T2 快速录入回归：验证常用区及既有链路，默认保留 T3 预期红灯。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
 默认只输出脱敏报告；显式指定 --evidence 才写 JSON，不保存截图或浏览器日志。
@@ -175,6 +175,85 @@ class QuickEntryMockApi(baseline.MockApi):
         socket.on_message(message)
 
 
+class T2MockApi(QuickEntryMockApi):
+    """仅对固定虚构记录开放详情、历史和显式预期的写请求。"""
+    def __init__(self, origin, today):
+        super().__init__(origin, today)
+        self.left = "00000000-0000-4000-8000-000000000104"
+        self.data["members"].append(dict(
+            id=self.left, userId="mock-left", displayName="已退出成员（模拟）", status="LEFT"
+        ))
+        self.data["members"][2]["displayName"] = "许宁（模拟长姓名用于核对换行）"
+        old = copy.deepcopy(baseline.fixtures()["expenses"][0])
+        old.update(id="00000000-0000-4000-8000-000000000311")
+        frozen = copy.deepcopy(old)
+        frozen.update(id="00000000-0000-4000-8000-000000000312", note="冻结开销（模拟）",
+                      paidByMemberId=self.left,
+                      shares=[dict(memberId=baseline.OWN, amountFen="6000"),
+                              dict(memberId=self.left, amountFen="6000")])
+        readonly = dict(copy.deepcopy(old), id="00000000-0000-4000-8000-000000000313",
+                        note="他人录入（模拟）", createdByMemberId=baseline.OTHER)
+        voided = dict(copy.deepcopy(old), id="00000000-0000-4000-8000-000000000314",
+                      note="已作废开销（模拟）", isVoided=True)
+        self.data["expenses"] = [old, frozen, readonly, voided]
+        self.histories = {item["id"]: [copy.deepcopy(item)] for item in self.data["expenses"]}
+        self.expected_write = None
+        self.writes = []
+
+    async def route(self, route):
+        request = route.request
+        parsed = urlsplit(request.url)
+        if parsed.scheme + "://" + parsed.netloc == self.origin:
+            for item in self.data["expenses"]:
+                target = "/api/v1" + BASE + "/expenses/" + item["id"]
+                if request.method == "GET" and parsed.path in (target, target + "/history"):
+                    self.requests.append(dict(method="GET", path=parsed.path.removeprefix("/api/v1")))
+                    data = self.histories[item["id"]] if parsed.path.endswith("/history") else item
+                    await route.fulfill(status=200, json={"data": copy.deepcopy(data)})
+                    return
+            if self.expected_write and (request.method, parsed.path) == self.expected_write[:2]:
+                await self.write_expense(route)
+                return
+        await super().route(route)
+
+    async def write_expense(self, route):
+        method, target, expected, expense_id = self.expected_write
+        self.expected_write = None
+        self.requests.append(dict(method=method, path=target.removeprefix("/api/v1")))
+        item = next((item for item in self.data["expenses"] if item["id"] == expense_id), None)
+        try:
+            content_type = await route.request.header_value("content-type")
+            require(content_type == ("application/merge-patch+json" if method == "PATCH" else "application/json"),
+                    "T2_WRITE_JSON", "写请求内容类型不符合既有契约")
+            require(route.request.post_data_json == expected,
+                    "T2_WRITE_CONTRACT", "常用输入或编辑提交未保持既有请求契约；不记录原值")
+            if item:
+                require(await route.request.header_value("if-match") == item["etag"],
+                        "T2_EDIT_VERSION", "编辑或作废缺少正确的版本前置条件")
+        except (ValueError, CheckFailure) as error:
+            self.violations.append(error.code if isinstance(error, CheckFailure) else "T2_WRITE_JSON")
+            await route.fulfill(status=422, json={"error": {"code": "MOCK_BODY", "message": "模拟契约不匹配"}})
+            return
+        if item is None:
+            item = dict(copy.deepcopy(self.data["expenses"][0]), id=expense_id,
+                        amountFen=expected["amountFen"], paidByMemberId=expected["paidByMemberId"],
+                        splitMode=expected["splitMode"], shares=copy.deepcopy(expected["shares"]),
+                        category=expected["category"], occurredOn=expected["occurredOn"], note=expected["note"])
+            self.data["expenses"].insert(0, item)
+            self.histories[expense_id] = [copy.deepcopy(item)]
+        else:
+            if target.endswith("/void"):
+                item.update(isVoided=True, note=expected["note"])
+            else:
+                item.update({key: value for key, value in expected.items() if key != "participantMemberIds"})
+            item["revision"] = str(int(item["revision"]) + 1)
+            item["etag"] = "mock-t2-revision-" + item["revision"]
+            self.histories[expense_id].append(copy.deepcopy(item))
+        self.writes.append(dict(method=method, body=copy.deepcopy(expected)))
+        await route.fulfill(status=201 if method == "POST" and not target.endswith("/void") else 200,
+                            json={"data": copy.deepcopy(item)})
+
+
 def assert_isolated(api, page, mutations):
     require(not api.unhandled, "ISOLATION_API", "出现未处理接口，已阻断；不输出接口原文")
     require(not api.external, "ISOLATION_EXTERNAL", "出现非白名单网络请求，已阻断；不输出地址")
@@ -183,14 +262,14 @@ def assert_isolated(api, page, mutations):
     baseline.assert_isolated(api, page, mutations=mutations)
 
 
-async def new_page(browser, origin):
+async def new_page(browser, origin, api_type=QuickEntryMockApi):
     context = await browser.new_context(
         viewport=dict(width=1440, height=1000), service_workers="block", timezone_id="Asia/Shanghai"
     )
     context.set_default_timeout(baseline.TIMEOUT)
     page = await context.new_page()
     today = await page.evaluate("new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date())")
-    api = QuickEntryMockApi(origin, today)
+    api = api_type(origin, today)
     await context.route("**/*", api.route)
     await context.route_web_socket("**/*", api.websocket)
     page.ui_errors = []
@@ -273,6 +352,186 @@ async def baseline_and_submit(page, api, report):
     print("[提交] JSON 契约全部字段通过；201 后关闭表单、刷新列表，内存快照同步。", flush=True)
 
 
+async def t2_common_fields(page, api, report):
+    form = await open_form(page)
+    primary = form.locator(".quick-entry-primary")
+    require(await primary.count() == 1, "T2_COMMON_FIELDS", "新建表单缺少独立常用区（T2 红灯）")
+    await expect(primary).to_be_visible()
+    inputs = fields(form)
+    for key in ("amount", "note", "payer"):
+        await expect(inputs[key]).to_be_visible()
+        await expect(inputs[key]).to_be_enabled()
+        await expect(fields(primary)[key]).to_be_visible()
+    await expect(primary.get_by_role("textbox", name="用途", exact=True)).to_have_attribute("maxlength", "1000")
+    await expect(inputs["note"]).to_have_attribute("placeholder", "记下用途，便于大家核对")
+    await expect(inputs["amount"]).to_have_attribute("inputmode", "decimal")
+    await expect(inputs["payer"]).to_have_value(baseline.OWN)
+    await expect(inputs["payer"].locator('option[value="' + api.left + '"]')).to_have_attribute("disabled", "")
+    summary = primary.locator(".quick-entry-summary")
+    await expect(summary).to_be_visible()
+    for value in (api.today, "餐饮", "3人", "均分"):
+        await expect(summary).to_contain_text(value)
+    for key in ("date", "category", "split"):
+        await expect(inputs[key]).to_be_visible()
+        await expect(inputs[key]).to_be_enabled()
+    await inputs["amount"].fill("100.01")
+    await inputs["note"].fill(TEST_NOTE + " T2")
+    preview = form.locator(".split-preview")
+    await expect(preview.locator("li")).to_have_count(3)
+    for member_id, value in zip(MEMBER_IDS, ("33.34", "33.34", "33.33")):
+        member = next(item for item in api.data["members"] if item["id"] == member_id)
+        await expect(preview.locator("li").filter(has_text=member["displayName"])).to_contain_text("¥" + value)
+    await expect(summary).to_contain_text("100.01")
+    await inputs["payer"].select_option(baseline.OTHER)
+    payer = next(item for item in api.data["members"] if item["id"] == baseline.OTHER)
+    await expect(summary).to_contain_text(payer["displayName"])
+    await inputs["date"].fill("2026-11-30")
+    await expect(summary).to_contain_text("2026-11-30")
+    await inputs["category"].select_option("TRANSPORT")
+    await expect(summary).to_contain_text("交通")
+    await form.get_by_role("checkbox", name=payer["displayName"], exact=True).uncheck()
+    await expect(summary).to_contain_text("2人")
+    await expect(preview.locator("li")).to_have_count(2)
+    await expect(preview.locator("li").filter(has_text=payer["displayName"])).to_have_count(0)
+    await inputs["split"].select_option("EXACT")
+    await expect(summary).to_contain_text("指定金额")
+    await form.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True).fill("60.00")
+    await form.get_by_role("textbox", name="周禾（模拟）承担金额（元）", exact=True).fill("40.00")
+    await expect(summary).to_contain_text("还差")
+    await expect(summary).to_contain_text("0.01")
+    await expect(preview).to_contain_text("还差 ¥0.01")
+    await form.get_by_role("button", name="保存开销", exact=True).click()
+    await expect(page.get_by_role("alert").filter(has_text="指定分摊合计须等于支出金额")).to_be_visible()
+    require(not api.writes, "T2_INVALID_SAVE", "分摊不平衡不应发送请求")
+    await expect(inputs["amount"]).to_have_value("100.01")
+    await expect(inputs["note"]).to_have_value(TEST_NOTE + " T2")
+    await inputs["amount"].fill("100.00")
+    await expect(summary).not_to_contain_text("还差")
+    await expect(summary).to_contain_text("合计与金额一致")
+    await expect(preview.locator("li").filter(has_text="林清（模拟）")).to_contain_text("¥60.00")
+    await expect(preview.locator("li").filter(has_text="周禾（模拟）")).to_contain_text("¥40.00")
+    await baseline.no_overflow(page, "T2 常用区")
+    require(await primary.evaluate("element => element.scrollWidth <= element.clientWidth + 1"),
+            "T2_PRIMARY_OVERFLOW", "常用区发生横向溢出")
+    require(await summary.evaluate("element => element.scrollWidth <= element.clientWidth + 1"),
+            "T2_SUMMARY_OVERFLOW", "日期、金额或姓名摘要发生横向溢出")
+    expected = dict(amountFen="10000", paidByMemberId=baseline.OTHER, splitMode="EXACT",
+                    shares=[dict(memberId=THIRD, amountFen="4000"), dict(memberId=baseline.OWN, amountFen="6000")],
+                    category="TRANSPORT", occurredOn="2026-11-30", note=TEST_NOTE + " T2")
+    target = "/api/v1" + BASE + "/expenses"
+    api.expected_write = ("POST", target, expected, "00000000-0000-4000-8000-000000000315")
+    before_reads = sum(item["path"] == BASE + "/expenses" for item in api.requests)
+    before_rows = len(api.data["expenses"])
+    async with page.expect_response(lambda response: response.request.method == "POST"
+                                    and urlsplit(response.url).path == target) as response:
+        await form.get_by_role("button", name="保存开销", exact=True).click()
+    require((await response.value).status == 201, "T2_POST_CONTRACT", "常用区提交未返回 201")
+    await expect(form).to_be_hidden()
+    await expect(page.locator(".expense-rows > li")).to_have_count(before_rows + 1)
+    await expect(page.locator(".expense-rows")).to_contain_text(TEST_NOTE + " T2")
+    await page.wait_for_load_state("networkidle")
+    require(sum(item["path"] == BASE + "/expenses" for item in api.requests) > before_reads,
+            "T2_LIST_REFRESH", "常用区成功提交未刷新列表")
+    require(api.writes == [dict(method="POST", body=expected)], "T2_POST_CONTRACT", "常用区未提交修改后的精确契约")
+
+
+async def t2_edit_paths(page, api):
+    async def detail(note):
+        row = page.locator(".expense-rows > li").filter(has_text=note)
+        await row.get_by_role("button", name="查看详情", exact=True).click()
+        form = page.get_by_role("region", name="开销录入表单", exact=True)
+        await expect(form).to_be_visible()
+        await expect(form.locator(".quick-entry-primary, .quick-entry-summary")).to_have_count(0)
+        history = form.locator("details").filter(has=page.locator("summary", has_text="历史版本"))
+        await expect(history.locator("summary")).to_be_visible()
+        await history.locator("summary").click()
+        await expect(history.locator("li")).to_have_count(1)
+        return form
+
+    form = await detail("周末晚餐（模拟）")
+    inputs = fields(form)
+    for control in inputs.values():
+        await expect(control).to_be_enabled()
+    await expect(form.get_by_role("textbox", name="备注", exact=True)).to_be_visible()
+    await expect(form.locator("summary", has_text="作废这笔开销")).to_be_visible()
+    await inputs["note"].fill("编辑旧支出备注（模拟）")
+    await inputs["category"].select_option("OTHER")
+    old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
+    expected = dict(amountFen=old["amountFen"], paidByMemberId=old["paidByMemberId"], splitMode="EQUAL",
+                    participantMemberIds=[baseline.OWN, baseline.OTHER], category="OTHER",
+                    occurredOn=old["occurredOn"], note="编辑旧支出备注（模拟）")
+    api.expected_write = ("PATCH", "/api/v1" + BASE + "/expenses/" + old["id"], expected, old["id"])
+    await form.get_by_role("button", name="保存修改", exact=True).click()
+    await expect(form).to_be_hidden()
+    require(api.writes[-1] == dict(method="PATCH", body=expected), "T2_EDIT_SAVE", "完整编辑表单保存契约不符")
+
+    form = await detail("冻结开销（模拟）")
+    await expect(form.get_by_text("涉及已退出成员", exact=False)).to_be_visible()
+    inputs = fields(form)
+    for key in ("amount", "payer", "date", "category", "split"):
+        await expect(inputs[key]).to_be_disabled()
+    for checkbox in await form.get_by_role("checkbox").all():
+        await expect(checkbox).to_be_disabled()
+    await expect(inputs["note"]).to_be_enabled()
+    await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+    await inputs["note"].fill("冻结后仅补备注（模拟）")
+    frozen = next(item for item in api.data["expenses"] if item["id"].endswith("312"))
+    finances = {key: copy.deepcopy(frozen[key]) for key in ("amountFen", "paidByMemberId", "shares", "category", "occurredOn")}
+    expected = dict(note="冻结后仅补备注（模拟）")
+    api.expected_write = ("PATCH", "/api/v1" + BASE + "/expenses/" + frozen["id"], expected, frozen["id"])
+    await form.get_by_role("button", name="保存修改", exact=True).click()
+    await expect(form).to_be_hidden()
+    require(api.writes[-1] == dict(method="PATCH", body=expected)
+            and all(frozen[key] == value for key, value in finances.items()),
+            "T2_FROZEN_NOTE", "冻结记录必须仅提交备注，不得修改财务信息")
+
+    for note in ("他人录入（模拟）", "已作废开销（模拟）"):
+        form = await detail(note)
+        for control in fields(form).values():
+            await expect(control).to_be_disabled()
+        await expect(form.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+        await form.get_by_role("button", name="关闭表单", exact=True).click()
+
+    row = page.locator(".expense-rows > li").filter(has_text="编辑旧支出备注（模拟）")
+    await row.get_by_role("button", name="查看详情", exact=True).click()
+    form = page.get_by_role("region", name="开销录入表单", exact=True)
+    await form.locator("summary", has_text="历史版本").click()
+    await expect(form.locator(".history-section ol li")).to_have_count(2)
+    await form.locator("summary", has_text="作废这笔开销").click()
+    await form.get_by_role("textbox", name="作废原因", exact=True).fill("重复录入作废（模拟）")
+    expected = dict(note="重复录入作废（模拟）")
+    api.expected_write = ("POST", "/api/v1" + BASE + "/expenses/" + old["id"] + "/void", expected, old["id"])
+    await form.get_by_role("button", name="确认作废", exact=True).click()
+    await expect(form).to_be_hidden()
+    await expect(page.locator(".expense-rows > li").filter(has_text="重复录入作废（模拟）")).to_contain_text("已作废")
+    require(old["isVoided"] and len(api.writes) == 4, "T2_VOID", "作废未保持原行为或出现多余写请求")
+
+
+async def t2_common_fields_and_edit(browser, origin, report):
+    report.update(stage="T2 常用区与编辑路径检查", t2="failed", t2Layouts=[])
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            report["stage"] = f"T2 {interface.upper()}/{width} 常用区与编辑路径检查"
+            context, page, api = await new_page(browser, origin, T2MockApi)
+            try:
+                await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                await baseline.visit_book(page, origin)
+                await baseline.choose(page, interface)
+                await t2_common_fields(page, api, report)
+                await t2_edit_paths(page, api)
+                await page.wait_for_load_state("networkidle")
+                assert_isolated(api, page, mutations=4)
+                report["t2Layouts"].append(dict(interface=interface, width=width, status="passed"))
+                print(f"[T2] {interface.upper()}/{width}：常用区、实时摘要、预览提交、编辑/历史/作废/冻结/只读及隔离通过。", flush=True)
+            finally:
+                try:
+                    assert_isolated(api, page, mutations=len(api.writes))
+                finally:
+                    await context.close()
+    report["t2"] = "passed"
+
+
 async def quick_entry(page, api, report):
     report.update(stage="快速录入行为检查", quickEntry="failed")
     form = await open_form(page)
@@ -342,7 +601,7 @@ async def quick_entry(page, api, report):
     report["quickEntry"] = "passed"
 
 
-async def run(origin, report):
+async def run(origin, report, stage=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
@@ -350,7 +609,9 @@ async def run(origin, report):
             context, page, api = await new_page(browser, origin)
             try:
                 await baseline_and_submit(page, api, report)
-                await quick_entry(page, api, report)
+                await t2_common_fields_and_edit(browser, origin, report)
+                if stage != "t2":
+                    await quick_entry(page, api, report)
             finally:
                 try:
                     report["isolation"] = "failed"
@@ -368,13 +629,14 @@ async def run(origin, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
+    parser.add_argument("--stage", choices=("t2",), help="仅验收 T1 基线与 T2；默认继续验证 T3 预期红灯")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)
-    report = dict(status="failed", baseline="not-run", submission="not-run", quickEntry="not-run",
+    report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run",
                   isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
     try:
-        asyncio.run(run(args.origin, report))
+        asyncio.run(run(args.origin, report, args.stage))
         report["status"] = "passed"
     except CheckFailure as error:
         report.update(failedCheck=error.code, reason=str(error))

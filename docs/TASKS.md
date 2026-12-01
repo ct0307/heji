@@ -10,10 +10,16 @@
 
 ### T1 — 建立快速录入隔离 UI 回归
 
-- 状态：待执行
+- 状态：完成
 - 前置：确认测试复用现有隔离浏览器模式，不连接真实 API、WebSocket 或 MySQL。
 - 范围：新增快速录入 UI 回归的最小测试入口，覆盖新建表单默认值和提交数据。
 - Done When：测试可独立运行；对尚未实现的快速表单行为能明确失败；证据不包含凭据或邀请 token。
+
+完成记录：
+- 基线：`352513f`
+- 改动文件：`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
+- 验证：`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py` 与 AST/行尾空白/模拟器脱敏自检通过；本地 Vue 隔离运行（`--origin http://127.0.0.1:5174`）通过默认值、提交请求体、刷新与隔离断言，随后明确失败于 `QUICK_MORE_OPTIONS`（退出码 1，真红灯）；未连接真实 API、WebSocket 或 MySQL，未写入证据文件或修改业务源码。
+- Reviewer：独立只读审查（`strict-review`）结论：未发现 P0/P1/P2 问题；基线 `352513f`，范围仅 `tests/web/expense-quick-entry-ui.py`，已排除未跟踪 `.planning/`。
 
 ### T2 — 展示新建支出的常用字段
 

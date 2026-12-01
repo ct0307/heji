@@ -85,12 +85,16 @@
 
 ### T11 — 对齐手机快捷导航与余额区域显隐
 
-- 状态：进行中
+- 状态：完成
 - 设计：[`superpowers/specs/2026-12-01-mobile-book-navigation-design.md`](superpowers/specs/2026-12-01-mobile-book-navigation-design.md)。用户已确认设计并允许续接现有未提交 UI 改动。
 - 范围：A/B 手机样式统一五槽导航；归档账本四槽；更多保留统计/成员记录入口；完整余额区域仅总览显示。复用正式记账流程、现有路由和服务端口径。
-- 文件范围：`apps/web/src/appearance.css`；`tests/web/mobile-book-navigation-ui.py`；本任务设计、计划、验证记录与本队列。若需超出范围先核对原因。
+- 文件范围：续接现有 `apps/web/src/views/BookView.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/m3.css`；本轮新增差异限定 `apps/web/src/appearance.css`、`tests/web/mobile-book-navigation-ui.py` 与 T11 设计/计划/验证记录。其他工作区文件不纳入。
 - Done When：A/B 桌面及 360px/390px 手机隔离回归覆盖导航跳转、当前项、角标、归档、空/错误状态、记账入口与无横向溢出；`npm test`、`npm run typecheck`、`npm run build` 通过；独立只读 Reviewer 无 P0/P1；不连接真实数据库。
-- 基线：HEAD `dbdfffa` 加本轮开始时已获准的未提交 UI 内容；审查时以任务开始文件快照精确排除既有改动。
+- 基线：设计前置提交 `68e46fc` 加本轮开始时已获准的未提交 UI 内容；起始哈希及本轮 UI 回归记录在 `.planning/mobile-book-navigation/`。
+- 实施：仅新增 `tests/web/mobile-book-navigation-ui.py`，并对 B 手机断点去除两项显示覆盖与一项零底部留白覆盖；`BookView.vue`、`OverviewPanel.vue` 和 `m3.css` 的既有改动未由本轮修改。
+- 验证：隔离浏览器回归（5182）通过；`npm test` 172/172；`npm run typecheck`、`npm run build` 通过；未连接真实 API、WebSocket 或 MySQL。
+- Reviewer：首次只读审查提出 P2（缺少明细槽单独跳转断言）；已补该断言并复跑。独立只读复查结论：未发现 P0/P1/P2。基线 `68e46fc` 加起始快照，目标为当前工作区；范围仅为 `appearance.css` 的 T11 增量、新增浏览器回归及 T11 文档，其他既有工作区差异已排除。
+- 完成记录：`python -X utf8 tests/web/mobile-book-navigation-ui.py --origin http://127.0.0.1:5182` 通过；`npm test` 172/172；`npm run typecheck` 退出0；`npm run build` 退出0。所有 API/WS 经 MockApi 隔离，无真实数据库连接或写入。
 
 ## 每项任务的执行记录
 

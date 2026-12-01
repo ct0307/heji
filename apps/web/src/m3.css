@@ -1,1 +1,46 @@
 .sync-status{display:flex;align-items:center;gap:9px;color:#60738c;font-size:12px;margin:-9px 0 19px;min-height:24px}.sync-status::before{content:"";width:7px;height:7px;border-radius:50%;background:#a9b4c2;flex:none}.sync-status[data-state=live]::before{background:#56856a}.sync-status[data-state=offline]::before{background:#b58943}.period-filters{display:grid;grid-template-columns:1fr 1fr auto auto;gap:16px;align-items:end;margin:23px 0 14px}.consumption-ranking{list-style:none;margin:0 0 18px;padding:0}.consumption-ranking>li{display:grid;grid-template-columns:35px 1fr auto;gap:14px;align-items:center;padding:17px 0;border-top:1px solid var(--line);font-size:13px}.rank-number{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:20px;color:#4f739f}.consumption-ranking strong{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:19px;font-variant-numeric:tabular-nums}.refresh-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 15px;margin-bottom:16px;border:1px solid #cbd9ed;border-radius:7px;background:#f3f7fc;font-size:13px}@media(max-width:1100px){.period-filters{grid-template-columns:1fr 1fr}.period-filters .text-button{justify-self:start}}@media(max-width:700px){.period-filters{grid-template-columns:1fr}.period-filters .primary{width:100%}.refresh-notice{align-items:flex-start;flex-direction:column}.consumption-ranking>li{gap:10px;grid-template-columns:25px minmax(0,1fr) auto}.consumption-ranking>li>span:nth-child(2){overflow-wrap:anywhere}.sync-status{line-height:1.8;margin-top:0}}
+
+/* 总览：金额、待办、最近开销，成员净额作为次级摘要。 */
+.overview-page{display:grid;gap:22px}
+.overview-page .ledger-overview{margin:0}
+.overview-columns{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:22px;align-items:start}
+.overview-columns>.panel{min-width:0;margin:0}
+.overview-recent .section-title,.overview-members .section-title{margin-bottom:12px}
+.overview-expense-list,.overview-member-list{list-style:none;margin:0;padding:0}
+.overview-expense-list>li,.overview-member-list>li{display:grid;align-items:center;gap:12px;border-top:1px solid var(--line);padding:14px 0}
+.overview-expense-list>li{grid-template-columns:90px minmax(0,1fr) auto}
+.overview-expense-list time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.overview-expense-copy{display:grid;gap:4px;min-width:0}
+.overview-expense-copy strong{overflow-wrap:anywhere;font-size:13px}
+.overview-expense-copy span{font-size:12px;color:var(--muted)}
+.overview-expense-amount{font-family:Bahnschrift,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.overview-member-list>li{grid-template-columns:minmax(0,1fr) auto}
+.overview-member-list>li strong{font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+.overview-members>.muted{margin-top:14px}
+.overview-empty{padding:24px 0 8px;border-top:1px solid var(--line)}
+.overview-empty p{font-size:13px;margin:8px 0 16px}
+.more-menu{max-width:none}
+.more-menu h2{margin-bottom:18px}
+.more-menu-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.more-menu-links button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;text-align:left;padding:17px;border:1px solid var(--line);border-radius:8px;background:#fff;min-height:76px}
+.more-menu-links button:hover{background:#f8faff;border-color:#b7c9e3}
+.more-menu-links strong{font-size:14px}
+.more-menu-links button>span:nth-child(2){font-size:12px;color:var(--muted)}
+.more-menu-links button>span:last-child{grid-column:2;grid-row:1/3;color:var(--blue)}
+.mobile-book-nav{display:none}
+@media(max-width:700px){
+  .overview-page{gap:18px}
+  .overview-columns,.more-menu-links{grid-template-columns:1fr;gap:18px}
+  .overview-expense-list>li{grid-template-columns:minmax(0,1fr) auto;gap:7px 12px}
+  .overview-expense-list time{grid-column:1/-1}
+  .book-tabs{display:none}
+  .mobile-book-nav{position:fixed;z-index:20;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:68px;padding:5px 6px max(8px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid #d5dfec;box-shadow:0 -5px 18px #21344b0c}
+  .mobile-book-nav.is-archived{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .mobile-book-nav>button{display:grid;align-content:center;justify-items:center;gap:2px;min-width:0;min-height:50px;padding:4px 2px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:11px;white-space:nowrap}
+  .mobile-book-nav>button.active{background:#edf3fd;color:#204c85;font-weight:700}
+  .mobile-book-nav .count-badge{min-width:17px;height:17px;margin-top:-2px;padding:0 4px}
+  .mobile-book-nav .mobile-add-shortcut{color:var(--blue);font-weight:700}
+  .mobile-add-shortcut>span:first-child{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--blue);color:#fff;font-size:23px;line-height:1}
+  .book-content{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  .heading-actions .record-expense{display:none}
+}

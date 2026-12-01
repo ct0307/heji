@@ -81,6 +81,17 @@
 - 范围：无效/过期/撤销/已使用邀请，明确确认、复制/分享、空状态和 A/B 桌面/手机布局。
 - Done When：隔离回归及项目测试、类型检查、构建通过；无真实 API、数据库、账号或邀请写入；验收记录不含 token。
 
+## 手机导航与余额区域
+
+### T11 — 对齐手机快捷导航与余额区域显隐
+
+- 状态：进行中
+- 设计：[`superpowers/specs/2026-12-01-mobile-book-navigation-design.md`](superpowers/specs/2026-12-01-mobile-book-navigation-design.md)。用户已确认设计并允许续接现有未提交 UI 改动。
+- 范围：A/B 手机样式统一五槽导航；归档账本四槽；更多保留统计/成员记录入口；完整余额区域仅总览显示。复用正式记账流程、现有路由和服务端口径。
+- 文件范围：`apps/web/src/appearance.css`；`tests/web/mobile-book-navigation-ui.py`；本任务设计、计划、验证记录与本队列。若需超出范围先核对原因。
+- Done When：A/B 桌面及 360px/390px 手机隔离回归覆盖导航跳转、当前项、角标、归档、空/错误状态、记账入口与无横向溢出；`npm test`、`npm run typecheck`、`npm run build` 通过；独立只读 Reviewer 无 P0/P1；不连接真实数据库。
+- 基线：HEAD `dbdfffa` 加本轮开始时已获准的未提交 UI 内容；审查时以任务开始文件快照精确排除既有改动。
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

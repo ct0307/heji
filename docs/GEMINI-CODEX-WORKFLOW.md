@@ -4,10 +4,11 @@
 
 - 本机已安装并分别登录 Gemini CLI 与 Codex CLI；可用 `gemini --version` 和 `codex --version` 检查。不要为了本流程自行安装依赖。
 - Gemini CLI 必须从项目根目录启动，并获准调用本机终端。Codex CLI 也必须能访问同一个目录。
+- Gemini CLI 会自动读取项目根目录的 `GEMINI.md`；启动后通常只需指定一个任务编号和目标说明。
 - Gemini 网页版/App 不会自动获得本机仓库和终端权限；使用网页时需要把任务说明手动交给本机 Codex。
 - 如果仓库已有未提交改动，先核对 `git status --short`，把既有改动与新任务隔离；不得自动提交、覆盖或清理它们。
 
-从项目根目录启动：
+从项目根目录启动 Gemini CLI。它会读取 `GEMINI.md`，然后你可以直接输入例如 `按流程执行 T1`：
 
 ```powershell
 gemini
@@ -37,8 +38,14 @@ Codex `exec` 默认只读；执行岗的 `workspace-write` 仅允许在当前工
 
 ```powershell
 $repo = (Get-Location).Path
-codex exec -C $repo --sandbox workspace-write "读取项目规则，只执行 docs/TASKS.md 中的 T编号；完成后运行该任务要求的验证。"
-codex exec -C $repo --sandbox read-only "读取 strict-review 技能，只读审查刚完成的 T编号；基线为 Writer 完成前的提交，审查范围为该任务改动文件。"
+$writerPrompt = @'
+读取项目规则，只执行 docs/TASKS.md 中的 T编号；完成后运行该任务要求的验证。完成验证后只提交本任务文件，并记录任务开始前的基线提交。
+'@
+$writerPrompt | codex exec -C $repo --sandbox workspace-write -
+$reviewPrompt = @'
+读取 strict-review 技能，只读审查刚完成的 T编号；审查 Writer 记录的基线提交到目标提交，以及本任务改动文件。
+'@
+$reviewPrompt | codex exec -C $repo --sandbox read-only -
 ```
 
 先确认命令中的任务编号、基线提交和文件范围。若 Writer 没有建立独立任务提交，Reviewer 必须通过指定文件范围过滤差异，不能把工作区其他改动归入本任务。

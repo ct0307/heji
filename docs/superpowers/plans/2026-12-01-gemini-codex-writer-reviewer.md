@@ -20,6 +20,7 @@
 ### Task 2：新增契约和任务控制文档
 
 **Files:**
+- Create: `GEMINI.md`
 - Modify: `AGENTS.md`
 - Create: `docs/GEMINI-CODEX-WORKFLOW.md`
 - Create: `docs/SPEC.md`
@@ -28,6 +29,7 @@
 - Create: `.agents/skills/strict-review/SKILL.md`
 
 - [x] 将双会话与只读审查规则接入根指引。
+- [x] 新增 Gemini CLI 自动加载的协调指令。
 - [x] 写入项目领域边界、当前 UX 专项任务、依赖门槛和验收标准。
 - [x] 保留原有设计基线和任务计划，不覆盖既有文档。
 - [x] 新增 Gemini CLI 操作手册和 Writer/Reviewer 命令模板。

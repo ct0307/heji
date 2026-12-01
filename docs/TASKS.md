@@ -96,6 +96,46 @@
 - Reviewer：首次只读审查提出 P2（缺少明细槽单独跳转断言）；已补该断言并复跑。独立只读复查结论：未发现 P0/P1/P2。基线 `68e46fc` 加起始快照，目标为当前工作区；范围仅为 `appearance.css` 的 T11 增量、新增浏览器回归及 T11 文档，其他既有工作区差异已排除。
 - 完成记录：`python -X utf8 tests/web/mobile-book-navigation-ui.py --origin http://127.0.0.1:5182` 通过；`npm test` 172/172；`npm run typecheck` 退出0；`npm run build` 退出0。所有 API/WS 经 MockApi 隔离，无真实数据库连接或写入。
 
+## UI 视觉与交互抛光
+
+详细设计：[`development/ui-polish-ux-plan.md`](development/ui-polish-ux-plan.md)。仅登记计划，本轮不执行 T12–T15。后续实现严格限于 `apps/web/src/**` 与对应隔离回归 `tests/web/**`，零新依赖、不改领域/契约/API/数据库或财务、授权、窗口、幂等语义。
+
+T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共享 `appearance.css`，不可理解为完全没有文件重叠。各任务按单任务流程串行执行，共享样式和隔离脚本按任务审查合并。
+
+### T12 — 收紧账本页头与顶栏层次
+
+- 状态：待执行
+- 前置：核对 T11 已完成的导航与余额显隐基线；与 T1–T10 无业务组件文件冲突，共享 CSS 避免并发修改。
+- 范围：将返回/同步与标题/副信息收紧为两层，保留 `role="status"` 和状态文字；校准 B 样式有/无 `has-overview` 的网格行映射，压缩 ≤700px 顶部留白。保留既有手机顶栏记账隐藏和底部入口，不重做导航。
+- 文件范围：`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`（拟新增，后续任务递增维护）。
+- Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；页头紧凑、状态可读、B 网格无空行错位且无溢出，原导航、余额显隐、按钮可访问名称与路由参数不变；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+### T13 — 增强统计页占比条与快捷期间
+
+- 状态：待执行
+- 前置：核对现有 `filter()` / `reset()`、日期校验与报表请求；与 T1–T10 无业务组件文件冲突，共享 CSS 串行合并。
+- 范围：增加本月/上月/近30天/全部日期快捷项、本地自然日填值与 `aria-pressed`，手动改日期取消高亮；分类占比条/百分比、垫付承担双指标对齐、相对最高承担金额的排行底色条。使用 BigInt 安全比例及现有 `money()`，不声称百分比合计必为 100%，保留名次与退出标记。
+- 文件范围：`apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`。
+- Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；覆盖跨月/年/闰年、本地日期、非法区间不请求、手动取消高亮、零金额不除零与大额安全比例，小数不折断；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+### T14 — 优化结算页布局平衡与确认聚焦
+
+- 状态：待执行
+- 前置：核对既有 `useSuggestion()`、窗口与过期预览保护；与 T1–T10 无业务组件文件冲突，共享 CSS 串行合并。
+- 范围：结算双栏顶部对齐，他人付款建议加「待对方付款」且无误导按钮，待本人核对项加温和强调；预览成功在 `nextTick()` 后滚动并聚焦标题，尊重减少动态效果；预填聚焦金额输入并反馈但不提交；收紧窗口条带，全部原窗口/防呆逻辑与按钮文案不变。
+- 文件范围：`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
+- Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；身份提示、成功/失败聚焦、预填不提交、减少动态效果、倒计时/勾选/防连点/可见性补查与过期重核对均有断言；不破坏既有 UI 回归，复跑三项隔离回归，隔离覆盖 M4 行为但不运行其真实 API 脚本；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+### T15 — 打磨明细行排布与操作历史空态
+
+- 状态：待执行
+- 前置：建议排在 T5 与 T8 之后执行，避免与快速记账和邀请分享并发修改 `ExpensePanel.vue` / `MembersPanel.vue`；共享 CSS 与隔离脚本同样串行合并。
+- 范围：垫付者/录入者相同时副标题去重；桌面/手机明细行紧凑，390px 下详情按钮不独占第三行，保留语义按钮及可访问名称；最近开销金额单行；历史增加 `auditLoading` 与无错误、未加载且 `audit.length === 0` 时的说明，保留错误重试。
+- 文件范围：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
+- Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；本人垫付/代录文案、长文本/大额排布、详情键盘操作、历史加载/空/错误重试可验证，无溢出或金额折行；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+上述三项既有隔离回归指 `tests/web/appearance-ui.py`、`tests/web/appearance-refinement-ui.py`、`tests/web/mobile-book-navigation-ui.py`；`tests/m4/m4-preview-stale-ui.py` 为真实 API 脚本，仅只读核对并在 `tests/web/**` 隔离覆盖其关键行为，不得把未运行写成通过。验收矩阵及证据输出限制统一遵循专项方案。
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

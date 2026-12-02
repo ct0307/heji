@@ -1,0 +1,845 @@
+{
+  "status": "passed",
+  "baseline": "passed",
+  "submission": "passed",
+  "t2": "passed",
+  "quickEntry": "passed",
+  "t4": "passed",
+  "t5": "passed",
+  "t5Layouts": [
+    {
+      "interface": "a",
+      "width": 1440,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 598.31,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 598.58,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 597.86,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "alert": {
+            "bottom": 362.97,
+            "centerHit": true,
+            "navTop": null
+          },
+          "save": {
+            "bottom": 597.86,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "alert": {
+            "bottom": 535.36,
+            "centerHit": true,
+            "navTop": null
+          },
+          "action": {
+            "bottom": 522.36,
+            "centerHit": true,
+            "navTop": null
+          }
+        }
+      ]
+    },
+    {
+      "interface": "a",
+      "width": 360,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 443.61,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 443.97,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 444.44,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "alert": {
+            "bottom": 456.58,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "save": {
+            "bottom": 444.44,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "alert": {
+            "bottom": 468.36,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "action": {
+            "bottom": 444.36,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        }
+      ]
+    },
+    {
+      "interface": "a",
+      "width": 390,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 443.61,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 443.97,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 444.34,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "alert": {
+            "bottom": 456.58,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "save": {
+            "bottom": 444.34,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "alert": {
+            "bottom": 468.36,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "action": {
+            "bottom": 444.36,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        }
+      ]
+    },
+    {
+      "interface": "b",
+      "width": 1440,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 582.31,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 582.58,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "save": {
+            "bottom": 581.86,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "alert": {
+            "bottom": 457.97,
+            "centerHit": true,
+            "navTop": null
+          },
+          "save": {
+            "bottom": 581.86,
+            "centerHit": true,
+            "navTop": null
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 1440,
+            "scroll": 1440,
+            "body": 1440
+          },
+          "alert": {
+            "bottom": 535.36,
+            "centerHit": true,
+            "navTop": null
+          },
+          "action": {
+            "bottom": 522.36,
+            "centerHit": true,
+            "navTop": null
+          }
+        }
+      ]
+    },
+    {
+      "interface": "b",
+      "width": 360,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 444.03,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 444.39,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "save": {
+            "bottom": 443.86,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "alert": {
+            "bottom": 264,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "save": {
+            "bottom": 443.86,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 360,
+            "scroll": 360,
+            "body": 360
+          },
+          "alert": {
+            "bottom": 467.78,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "action": {
+            "bottom": 443.78,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        }
+      ]
+    },
+    {
+      "interface": "b",
+      "width": 390,
+      "status": "passed",
+      "states": [
+        {
+          "state": "empty",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          }
+        },
+        {
+          "state": "new-collapsed",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 444.03,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "new-expanded",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 444.39,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "normal-expanded",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "save": {
+            "bottom": 443.77,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "503-error",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "alert": {
+            "bottom": 264,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "save": {
+            "bottom": 443.77,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        },
+        {
+          "state": "412-conflict",
+          "dimensions": {
+            "width": 390,
+            "scroll": 390,
+            "body": 390
+          },
+          "alert": {
+            "bottom": 467.78,
+            "centerHit": true,
+            "navTop": 773.5
+          },
+          "action": {
+            "bottom": 443.78,
+            "centerHit": true,
+            "navTop": 773.5
+          }
+        }
+      ]
+    }
+  ],
+  "isolation": "passed",
+  "scope": "本地 Vue；全部 API/WS 隔离；无 MySQL",
+  "stage": "T5 b-390 412 冲突",
+  "t2Layouts": [
+    {
+      "interface": "a",
+      "width": 1440,
+      "status": "passed"
+    },
+    {
+      "interface": "a",
+      "width": 360,
+      "status": "passed"
+    },
+    {
+      "interface": "a",
+      "width": 390,
+      "status": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 1440,
+      "status": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 360,
+      "status": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 390,
+      "status": "passed"
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/auth/csrf"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/me"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfer-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfers"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/settlement-window"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/audit-events"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfer-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfers"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/settlement-window"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/audit-events"
+    },
+    {
+      "method": "POST",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfer-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfers"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/settlement-window"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/audit-events"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfer-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfers"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/settlement-window"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/audit-events"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/expenses"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfer-requests"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/transfers"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/settlement-window"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/reports"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/audit-events"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/members"
+    },
+    {
+      "method": "GET",
+      "path": "/books/00000000-0000-4000-8000-000000000010/balances"
+    }
+  ],
+  "submissions": [
+    {
+      "amountFen": "1200",
+      "paidByMemberId": "00000000-0000-4000-8000-000000000101",
+      "splitMode": "EQUAL",
+      "participantMemberIds": [
+        "00000000-0000-4000-8000-000000000101",
+        "00000000-0000-4000-8000-000000000102",
+        "00000000-0000-4000-8000-000000000103"
+      ],
+      "category": "FOOD",
+      "occurredOn": "2026-12-02",
+      "note": "快速录入隔离测试午餐"
+    }
+  ],
+  "websocketsMocked": 2,
+  "finishedAt": "2026-12-02T03:38:38.883372+00:00"
+}

@@ -1,5 +1,16 @@
 # 开发进度
 
+## 2026-12-02 快速记账 T1–T5 完成与验证（Writer）
+- 本轮仅执行T5，基线 `f5c950d`；保留T1–T4既有断言，新增A/B × 1440/360/390px的空、收起/展开、指定金额长昵称、503与412终验及仓库外可选PNG截图。原24个函数/类AST与基线一致；无布局缺陷，不修改业务源码或样式。
+- 实际命令：`npm.cmd run typecheck`（退出0）；`npm.cmd run build`（此前受esbuild沙箱目录权限限制，退出1）；`npm.cmd run build --workspace @heji/web -- --configLoader native`（61模块，退出0）；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py`（退出0）。后续宿主标准 `npm.cmd run build` 已通过（含 `vue-tsc --noEmit` + `vite build`，61模块，2.23s），宿主 `npm.cmd test` 已通过（172/172，2.60s）。
+- 临时服务以PowerShell here-string经标准输入执行 `node --input-type=module`，调用 `createServer({root:'apps/web',configLoader:'native',optimizeDeps:{noDiscovery:true,include:[]},server:{host:'127.0.0.1',port:58145,strictPort:true}})` 和 `listen()`；SIGINT时关闭服务。首次 `node -e` 启动因PowerShell传参丢失引号出现SyntaxError，改用标准输入后启动成功，未写辅助脚本。
+- 最终命令：`python -X utf8 tests/web/expense-quick-entry-ui.py --origin http://127.0.0.1:58145 --evidence docs/development/evidence/expense-quick-entry-ui-20261202.json --shots-dir "$env:TEMP\heji-t5-shots-20261202"`（全量退出0，所有阶段passed，T5六组/36状态）；`python -X utf8 tests/web/mobile-book-navigation-ui.py --origin http://127.0.0.1:58145`（退出0）。此前不带evidence试跑：首轮失败于新增模拟预期顺序，修正后T5独立试跑通过。未覆写证据。
+- 已在仓库外创建42张PNG：`C:\Users\chentao\AppData\Local\Temp\heji-t5-shots-20261202`；名称为六组 `a/b-1440/360/390` 前缀分别配 `empty/new-collapsed/normal-expanded/split-details/503-error/503-save/412-conflict.png`。结束后立即Ctrl+C终止临时Vite，`Get-NetTCPConnection`及Python TCP检查确认58145关闭；未停止5173/3000/5174/3001服务。
+- JSON字段脱敏和六组状态/导航边界/中心命中读回验证通过，42个文件均为PNG；截图路径拒绝仓库及其上级目录。首次内联脱敏正则检查受PowerShell管道中文编码影响失败，改用ASCII敏感字段模式后检查通过，不改证据。
+- 已实际人工目检6张代表性截图：`a-1440-new-collapsed.png`、`a-360-normal-expanded.png`、`a-390-503-error.png`、`b-1440-split-details.png`、`b-360-empty.png`、`b-390-412-conflict.png`，确认无溢出、无截断、无手机底部导航遮挡。
+- 已勾选专项任务1–5与总计划首节“记账方向”，保留邀请方向及所有历史记录；`docs/TASKS.md`不修改。Writer实现、沙箱验证、宿主标准构建及人工截图目检已完成，独立只读Reviewer零P0/P1尚待后续完成。
+- 所有API/WS均隔离，模拟 UI 证据不代表真实数据库、财务或生产验收，未改写旧M2/M3/M4历史记录；未安装依赖、迁移、真实数据库写入、部署或Git提交；未触碰 `.planning/`。
+
 ## 2026-11-24 快速记账体验计划
 - 用户确认采用“快速记账 + 按需展开”方向；常用区显示金额、用途、付款人和分摊摘要，日期/分类/成员/指定金额调整放入更多选项。
 - 新建`docs/development/expense-entry-ux-plan.md`，区分新建与编辑流程，列出默认值、草稿保留、分摊精度/金额守恒和模拟浏览器验收要求；在邀请改进计划中建立关联入口。

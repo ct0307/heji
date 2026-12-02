@@ -1,7 +1,7 @@
-"""T1/T2/T3/T4 快速录入回归：验证常用区、折叠选项、草稿及既有链路。
+"""T1–T5 快速录入回归：验证常用区、折叠选项、草稿、响应式及既有链路。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
-默认只输出脱敏报告；显式指定 --evidence 才写 JSON，不保存截图或浏览器日志。
+默认只输出脱敏报告；--evidence 写 JSON，--shots-dir 仅向仓库外写 PNG，不保存浏览器日志。
 """
 import argparse
 import asyncio
@@ -957,7 +957,183 @@ async def t4_regression(browser, origin, report):
     print("[T4] 两人尾差、新建展开/收起 503、编辑 503/412、作废 412、归档只读及隔离通过。", flush=True)
 
 
-async def run(origin, report, stage=None):
+def shots_directory(value):
+    """解析真实路径，拒绝仓库内目录（含指向仓库的链接）及目录根。"""
+    root = Path(__file__).resolve().parents[2]
+    try:
+        directory = Path(value).expanduser().resolve()
+        valid = (directory != directory.parent and directory != root
+                 and root not in directory.parents and directory not in root.parents
+                 and (not directory.exists() or directory.is_dir()))
+    except (OSError, RuntimeError, ValueError):
+        valid = False
+    if not valid:
+        raise argparse.ArgumentTypeError("截图目录必须是仓库外的安全目录，不允许仓库路径或其上级目录")
+    return directory
+
+
+async def t5_shot(page, directory, name):
+    if directory is None:
+        return
+    # 文件名仅来自固定场景和视口；独占创建，拒绝覆盖既有文件或链接。
+    require(re.fullmatch(r"[ab]-(1440|360|390)-[a-z0-9-]+", name) is not None,
+            "T5_SHOT_NAME", "截图文件名不在固定白名单内")
+    directory = shots_directory(str(directory))
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / (name + ".png")
+    require(not target.exists() and not target.is_symlink(), "T5_SHOT_EXISTS", "截图已存在，不覆盖")
+    # 视口截图保留底部固定导航与实际滚动关系，供后续人工目检。
+    png = await page.screenshot(type="png", animations="disabled")
+    with target.open("xb") as output:
+        output.write(png)
+
+
+async def t5_uncovered(page, locator, width):
+    await expect(locator).to_be_visible()
+    await locator.evaluate("e => e.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})")
+    metrics = await locator.evaluate("""e => {
+        const r = e.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {top:r.top, bottom:r.bottom, left:r.left, right:r.right,
+            hit:!!hit && (hit === e || e.contains(hit)), height:innerHeight, width:innerWidth};
+    }""")
+    require(metrics["top"] >= 0 and metrics["bottom"] <= metrics["height"]
+            and metrics["left"] >= 0 and metrics["right"] <= metrics["width"] and metrics["hit"],
+            "T5_OCCLUDED", "提示或操作未完整进入视口，或中心点被其他元素遮挡")
+    if width < 701:
+        nav = page.locator(".mobile-book-nav")
+        await expect(nav).to_be_visible()
+        nav_box = await nav.bounding_box()
+        require(nav_box is not None and metrics["bottom"] <= nav_box["y"],
+                "T5_NAV_OVERLAP", "底部导航遮挡提示或操作按钮")
+    return dict(bottom=round(metrics["bottom"], 2), centerHit=metrics["hit"],
+                navTop=round(nav_box["y"], 2) if width < 701 else None)
+
+
+async def t5_layout(page, form=None):
+    dimensions = await baseline.no_overflow(page, "T5")
+    require(dimensions["body"] <= dimensions["width"] + 1, "T5_BODY_OVERFLOW", "页面主体横向溢出")
+    if form is not None:
+        await expect(form).to_be_visible()
+        for locator in (form, *[form.locator(selector) for selector in (
+                ".quick-entry-primary", ".quick-entry-summary")]):
+            if await locator.count():
+                require(await locator.evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
+                        "T5_FORM_OVERFLOW", "表单、常用区或分摊摘要横向溢出")
+        # 只检查已呈现内容，排除 sr-only 标签；同时覆盖金额输入、长昵称、逐人金额。
+        for locator in await form.locator(
+                ".amount-input, .share-entry input, .participant-row .check-label span, "
+                ".split-preview li > span, .split-preview li > strong, .quick-entry-summary p"
+        ).all():
+            if await locator.is_visible():
+                require(await locator.evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
+                        "T5_TEXT_CLIPPED", "金额、长昵称或分摊摘要被截断")
+    return dimensions
+
+
+async def t5_responsive(browser, origin, report, shots_dir):
+    report.update(t5="failed", t5Layouts=[])
+    target = "/api/v1" + BASE + "/expenses"
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            context, page, api = await new_page(browser, origin, T4MockApi)
+            prefix = f"{interface}-{width}"
+            states = []
+            try:
+                report["stage"] = f"T5 {prefix} 空状态"
+                # 同一隔离账本先空列表，冲突场景再恢复固定的旧支出。
+                old_expenses = copy.deepcopy(api.data["expenses"])
+                api.data["expenses"] = []
+                await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                await baseline.visit_book(page, origin)
+                await baseline.choose(page, interface)
+                await expect(page.locator(".expense-list").get_by_text("还没有共同开销", exact=True)).to_be_visible()
+                states.append(dict(state="empty", dimensions=await t5_layout(page)))
+                await page.evaluate("scrollTo(0,0)")
+                await t5_shot(page, shots_dir, prefix + "-empty")
+                form = await open_form(page)
+                draft = await t4_draft(form)
+                require(draft["disclosures"] == [False, False], "T5_COLLAPSED", "新建默认必须收起")
+                save = form.get_by_role("button", name="保存开销", exact=True)
+                states.append(dict(state="new-collapsed", dimensions=await t5_layout(page, form),
+                                   save=await t5_uncovered(page, save, width)))
+                await t5_shot(page, shots_dir, prefix + "-new-collapsed")
+                for title in ("更多选项", "查看分摊明细"):
+                    await more_toggle(form, title).click()
+                states.append(dict(state="new-expanded", dimensions=await t5_layout(page, form),
+                                   save=await t5_uncovered(page, save, width)))
+
+                report["stage"] = f"T5 {prefix} 正常展开与指定金额"
+                inputs = fields(form)
+                await inputs["amount"].fill("100.01")
+                await inputs["note"].fill("T5 响应式长昵称与指定金额")
+                await inputs["payer"].select_option(baseline.OTHER)
+                await inputs["split"].select_option("EXACT")
+                shares = []
+                amounts = dict(zip(MEMBER_IDS, ("33.34", "33.34", "33.33")))
+                for member_id in (m["id"] for m in api.data["members"] if m["status"] == "ACTIVE"):
+                    amount = amounts[member_id]
+                    member = next(item for item in api.data["members"] if item["id"] == member_id)
+                    await form.get_by_role("textbox", name=member["displayName"] + "承担金额（元）", exact=True).fill(amount)
+                    row = form.locator(".split-preview li").filter(has_text=member["displayName"])
+                    await expect(row.locator("strong")).to_have_text("¥" + amount)
+                    shares.append(dict(memberId=member_id, amountFen=amount.replace(".", "")))
+                await expect(form.locator(".quick-entry-summary")).to_contain_text("合计与金额一致")
+                dimensions = await t5_layout(page, form)
+                states.append(dict(state="normal-expanded", dimensions=dimensions,
+                                   save=await t5_uncovered(page, save, width)))
+                await t5_shot(page, shots_dir, prefix + "-normal-expanded")
+                # 另存包含长昵称与逐人金额的视口；主按钮截图保留导航关系。
+                await form.locator(".split-preview").evaluate(
+                    "e => e.scrollIntoView({block:'center', behavior:'instant'})")
+                await t5_shot(page, shots_dir, prefix + "-split-details")
+
+                report["stage"] = f"T5 {prefix} 503 错误"
+                draft = await t4_draft(form)
+                require(draft["disclosures"] == [True, True], "T5_EXPANDED", "正常与错误场景必须展开两区")
+                body = dict(amountFen="10001", paidByMemberId=baseline.OTHER, splitMode="EXACT", shares=shares,
+                            category="FOOD", occurredOn=api.today, note="T5 响应式长昵称与指定金额")
+                await t4_submit(page, api, form, "保存开销", "POST", target, body, "mock-t5-new", 503)
+                await t4_keep(form, draft)
+                alert = page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")
+                dimensions = await t5_layout(page, form)
+                alert_metrics = await t5_uncovered(page, alert, width)
+                await t5_shot(page, shots_dir, prefix + "-503-error")
+                states.append(dict(state="503-error", dimensions=dimensions, alert=alert_metrics,
+                                   save=await t5_uncovered(page, save, width)))
+                await t5_shot(page, shots_dir, prefix + "-503-save")
+
+                report["stage"] = f"T5 {prefix} 412 冲突"
+                await form.get_by_role("button", name="关闭表单", exact=True).click()
+                api.data["expenses"] = old_expenses
+                await baseline.visit_book(page, origin)
+                old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
+                form = await t4_detail(page, old["note"])
+                await fields(form)["note"].fill("T5 冲突草稿")
+                draft = await t4_draft(form)
+                body = dict(amountFen=old["amountFen"], paidByMemberId=old["paidByMemberId"],
+                            splitMode="EQUAL", participantMemberIds=sorted(s["memberId"] for s in old["shares"]),
+                            category=old["category"], occurredOn=old["occurredOn"], note="T5 冲突草稿")
+                await t4_submit(page, api, form, "保存修改", "PATCH", target + "/" + old["id"], body, old["id"], 412)
+                await t4_keep(form, draft)
+                alert = form.get_by_role("alert").filter(has_text="当前输入已保留")
+                retry = form.get_by_role("button", name="保留输入，读取最新版本", exact=True)
+                states.append(dict(state="412-conflict", dimensions=await t5_layout(page, form),
+                                   alert=await t5_uncovered(page, alert, width),
+                                   action=await t5_uncovered(page, retry, width)))
+                await t5_shot(page, shots_dir, prefix + "-412-conflict")
+                assert_isolated(api, page, mutations=2)
+                report["t5Layouts"].append(dict(interface=interface, width=width, status="passed", states=states))
+                print(f"[T5] {prefix}：空/收起/展开/指定金额/503/412 无溢出，提示与按钮无遮挡及隔离通过。", flush=True)
+            finally:
+                try:
+                    assert_isolated(api, page, mutations=api.attempts)
+                finally:
+                    await context.close()
+    report["t5"] = "passed"
+
+
+async def run(origin, report, stage=None, shots_dir=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
@@ -969,6 +1145,7 @@ async def run(origin, report, stage=None):
                 if stage != "t2":
                     await quick_entry(page, api, report)
                     await t4_regression(browser, origin, report)
+                    await t5_responsive(browser, origin, report, shots_dir)
             finally:
                 try:
                     report["isolation"] = "failed"
@@ -986,14 +1163,15 @@ async def run(origin, report, stage=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
-    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry 和 T4")
+    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry、T4 和 T5")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
+    parser.add_argument("--shots-dir", type=shots_directory, help="仅向仓库外目录独占写入固定英文名 PNG；默认不截图")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)
     report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run", t4="not-run",
-                  isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
+                  t5="not-run", t5Layouts=[], isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
     try:
-        asyncio.run(run(args.origin, report, args.stage))
+        asyncio.run(run(args.origin, report, args.stage, args.shots_dir))
         report["status"] = "passed"
     except CheckFailure as error:
         report.update(failedCheck=error.code, reason=str(error))

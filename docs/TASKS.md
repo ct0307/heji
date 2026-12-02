@@ -36,10 +36,17 @@
 
 ### T3 — 加入可展开选项和分摊明细
 
-- 状态：待执行
+- 状态：完成
 - 前置：T2 完成。
 - 范围：日期、分类、成员和分摊方式的按需编辑，以及逐成员预览。
 - Done When：展开/收起不重置输入；金额明细来自现有 preview；指定金额不平衡时仍禁止保存；键盘操作可用。
+
+完成记录：
+- 基线：`a7c4cdb`
+- 提交：`5504dff`
+- 改动文件：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
+- 验证：`npm.cmd test` 172/172 通过；`npm.cmd run typecheck` 通过；标准 `npm.cmd run build`（61 模块）在宿主环境通过，Codex 沙箱内受 esbuild 权限限制改用 `--configLoader native` 通过；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py` 通过；临时隔离 Vite（`127.0.0.1:58143`，测后已关闭）运行 `tests/web/expense-quick-entry-ui.py`（含 `quick_entry()`、A/B × 1440/360/390px、`Enter`/`Space` 键盘操作、折叠不重置、收起状态 `preview.issue`/差额阻止保存及原编辑/冻结/作废/只读路径）全部通过（退出 0）；`tests/web/mobile-book-navigation-ui.py` 通过（退出 0）；`appearance-ui.py` 与 `appearance-refinement-ui.py` 均实际运行，但在早于 T3 的旧定位器（“新增开销”与新建“备注”）处失败。所有接口/WS 隔离，未连接真实 API 或 MySQL；截图人工视觉复核留待 T5 终验，成功/服务端错误/412 冲突草稿保留专项回归留待 T4。
+- Reviewer：独立只读审查（`strict-review`）结论：未发现 P0/P1/P2 问题；基线 `a7c4cdb`，范围仅 `ExpensePanel.vue`、`appearance.css`、`expense-quick-entry-ui.py`，确认 `<script setup>` 与基线一致、未扩展至 T4/T5，已排除未跟踪 `.planning/`。
 
 ### T4 — 验证草稿保留和编辑旧支出
 

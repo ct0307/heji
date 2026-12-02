@@ -1,4 +1,4 @@
-"""T1/T2 快速录入回归：验证常用区及既有链路，默认保留 T3 预期红灯。
+"""T1/T2/T3 快速录入回归：验证常用区、折叠选项及既有链路。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
 默认只输出脱敏报告；显式指定 --evidence 才写 JSON，不保存截图或浏览器日志。
@@ -291,8 +291,8 @@ def fields(form):
         note=form.get_by_role("textbox", name=re.compile("^(备注|用途)$")),
         payer=form.get_by_role("combobox", name="实际付款人", exact=True),
         date=form.get_by_label("发生日期", exact=True),
-        category=form.get_by_role("combobox", name="分类", exact=True),
-        split=form.get_by_role("combobox", name="分摊方式", exact=True)
+        category=form.get_by_role("combobox", name="分类", exact=True, include_hidden=True),
+        split=form.get_by_role("combobox", name="分摊方式", exact=True, include_hidden=True)
     )
 
 
@@ -371,11 +371,51 @@ async def t2_common_fields(page, api, report):
     await expect(summary).to_be_visible()
     for value in (api.today, "餐饮", "3人", "均分"):
         await expect(summary).to_contain_text(value)
+    more = more_toggle(form, "更多选项")
+    details = more_toggle(form, "查看分摊明细")
+    for toggle in (more, details):
+        await expect(toggle).to_have_count(1)
+        require(await toggle.evaluate("element => element.parentElement.tagName === 'DETAILS' && !element.parentElement.open"),
+                "T3_NATIVE_COLLAPSED", "新建折叠区必须为默认收起的原生 details")
+    for key in ("date", "category", "split"):
+        await expect(inputs[key]).to_be_hidden()
+    await expect(form.locator(".split-preview li:visible")).to_have_count(0)
+    await expect(summary).to_contain_text("输入金额后查看分摊预览")
+    await baseline.no_overflow(page, "T3 默认收起")
+    await more.focus()
+    await page.keyboard.press("Enter")
+    await expect(more).to_be_focused()
+    require(await more.evaluate("element => getComputedStyle(element).outlineStyle !== 'none'"),
+            "T3_FOCUS", "折叠控件缺少键盘焦点样式")
+    await details.focus()
+    await page.keyboard.press("Space")
+    await expect(details).to_be_focused()
+    require(await details.evaluate("element => getComputedStyle(element).outlineStyle !== 'none'"),
+            "T3_FOCUS", "明细控件缺少键盘焦点样式")
     for key in ("date", "category", "split"):
         await expect(inputs[key]).to_be_visible()
         await expect(inputs[key]).to_be_enabled()
     await inputs["amount"].fill("100.01")
     await inputs["note"].fill(TEST_NOTE + " T2")
+    # preview.issue 同样必须在两个折叠区收起时可见并阻止保存。
+    await inputs["split"].select_option("EXACT")
+    selected_members = [member for member in api.data["members"] if member["status"] == "ACTIVE"]
+    for member in selected_members:
+        await form.get_by_role("checkbox", name=member["displayName"], exact=True).uncheck()
+    await more.click()
+    await details.click()
+    await expect(summary).to_contain_text("请至少选择一位分摊成员")
+    await expect(summary).to_be_visible()
+    await form.get_by_role("button", name="保存开销", exact=True).click()
+    await expect(page.get_by_role("alert").filter(has_text="请至少选择一位分摊成员")).to_be_visible()
+    require(not api.writes, "T3_COLLAPSED_ISSUE_SAVE", "preview.issue 存在时不得发送保存请求")
+    await expect(inputs["amount"]).to_have_value("100.01")
+    await expect(inputs["note"]).to_have_value(TEST_NOTE + " T2")
+    await more.click()
+    await details.click()
+    for member in selected_members:
+        await form.get_by_role("checkbox", name=member["displayName"], exact=True).check()
+    await inputs["split"].select_option("EQUAL")
     preview = form.locator(".split-preview")
     await expect(preview.locator("li")).to_have_count(3)
     for member_id, value in zip(MEMBER_IDS, ("33.34", "33.34", "33.33")):
@@ -405,6 +445,27 @@ async def t2_common_fields(page, api, report):
     require(not api.writes, "T2_INVALID_SAVE", "分摊不平衡不应发送请求")
     await expect(inputs["amount"]).to_have_value("100.01")
     await expect(inputs["note"]).to_have_value(TEST_NOTE + " T2")
+    await baseline.no_overflow(page, "T3 指定金额展开")
+    # 折叠仅改变可见性：差额仍在常用区，保存继续由原 save 阻止。
+    await more.click()
+    await details.click()
+    await expect(form.locator(".split-preview li:visible")).to_have_count(0)
+    await expect(summary).to_contain_text("还差 ¥0.01")
+    await form.get_by_role("button", name="保存开销", exact=True).click()
+    await expect(page.get_by_role("alert").filter(has_text="指定分摊合计须等于支出金额")).to_be_visible()
+    require(not api.writes, "T3_COLLAPSED_INVALID_SAVE", "收起后不平衡分摊仍不得发送请求")
+    for key, value in (("amount", "100.01"), ("note", TEST_NOTE + " T2"), ("payer", baseline.OTHER),
+                       ("date", "2026-11-30"), ("category", "TRANSPORT"), ("split", "EXACT")):
+        await expect(inputs[key]).to_have_value(value)
+    await baseline.no_overflow(page, "T3 指定金额收起")
+    await more.focus()
+    await page.keyboard.press("Space")
+    await details.focus()
+    await page.keyboard.press("Enter")
+    await expect(form.get_by_role("checkbox", name=payer["displayName"], exact=True)).not_to_be_checked()
+    for member_name, value in (("林清（模拟）", "60.00"), ("周禾（模拟）", "40.00")):
+        await expect(form.get_by_role("checkbox", name=member_name, exact=True)).to_be_checked()
+        await expect(form.get_by_role("textbox", name=member_name + "承担金额（元）", exact=True)).to_have_value(value)
     await inputs["amount"].fill("100.00")
     await expect(summary).not_to_contain_text("还差")
     await expect(summary).to_contain_text("合计与金额一致")
@@ -442,6 +503,10 @@ async def t2_edit_paths(page, api):
         form = page.get_by_role("region", name="开销录入表单", exact=True)
         await expect(form).to_be_visible()
         await expect(form.locator(".quick-entry-primary, .quick-entry-summary")).to_have_count(0)
+        await expect(more_toggle(form, "更多选项")).to_have_count(0)
+        await expect(more_toggle(form, "查看分摊明细")).to_have_count(0)
+        await expect(form.locator(".split-preview")).to_be_visible()
+        await expect(form.locator(".split-preview li:visible")).to_have_count(2)
         history = form.locator("details").filter(has=page.locator("summary", has_text="历史版本"))
         await expect(history.locator("summary")).to_be_visible()
         await history.locator("summary").click()
@@ -541,7 +606,7 @@ async def quick_entry(page, api, report):
         await expect(inputs[key]).to_be_enabled()
     more = more_toggle(form, "更多选项")
     require(await more.count() == 1, "QUICK_MORE_OPTIONS",
-            "缺少「更多选项」可展开控件：当前仍为完整长表单（预期红灯）")
+            "缺少「更多选项」可展开控件")
     for key in ("date", "category", "split"):
         await expect(inputs[key]).to_be_hidden()
     for member in api.data["members"]:
@@ -629,7 +694,7 @@ async def run(origin, report, stage=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
-    parser.add_argument("--stage", choices=("t2",), help="仅验收 T1 基线与 T2；默认继续验证 T3 预期红灯")
+    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)

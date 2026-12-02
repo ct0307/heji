@@ -56,13 +56,19 @@ onMounted(()=>load());watch(()=>props.refreshNumber,()=>{if(hasMorePages.value)n
           <p v-if="preview.issue" class="muted">{{ preview.issue }}</p><p v-else>{{ preview.shares.length }}人承担 · <template v-if="preview.difference==='0'">合计与金额一致</template><template v-else>{{ BigInt(preview.difference)>0n?'还差':'超出' }} ¥{{ money((BigInt(preview.difference)<0n?-BigInt(preview.difference):BigInt(preview.difference)).toString()) }}</template></p>
         </section>
       </fieldset>
+      <component :is="editing?'div':'details'" :class="{'quick-entry-disclosure':!editing}">
+        <summary v-if="!editing">更多选项</summary>
       <fieldset :disabled="!editable||frozen||busy"><legend class="sr-only">开销信息</legend>
         <label v-if="editing" class="amount-label">金额（元）<input ref="amountInput" v-model="amount" class="amount-input" inputmode="decimal" placeholder="0.00" required aria-label="开销金额（元）"></label>
         <div class="form-pair"><label v-if="editing">实际付款人<select v-model="paidBy"><option v-for="member in members" :key="member.id" :value="member.id" :disabled="member.status!=='ACTIVE'">{{ member.displayName }}{{ member.status==='LEFT'?'（已退出）':'' }}</option></select></label><label>发生日期<input v-model="date" type="date" required></label></div>
         <div class="form-pair"><label>分类<select v-model="category"><option v-for="(title,code) in categoryNames" :key="code" :value="code">{{ title }}</option></select></label><label>分摊方式<select v-model="splitMode"><option value="EQUAL">均分</option><option value="EXACT">指定金额</option></select></label></div>
         <div class="participants"><p class="field-label">参与分摊的成员</p><div v-for="member in members.filter(m=>m.status==='ACTIVE'||participants.includes(m.id))" :key="member.id" class="participant-row"><label class="check-label"><input v-model="participants" type="checkbox" :value="member.id"><span>{{ member.displayName }}</span></label><label v-if="splitMode==='EXACT'&&participants.includes(member.id)" class="share-entry"><span class="sr-only">{{ member.displayName }}承担金额（元）</span><input v-model="exact[member.id]" inputmode="decimal" placeholder="0.00"></label></div></div>
       </fieldset>
+      </component>
+      <component :is="editing?'div':'details'" :class="{'quick-entry-disclosure':!editing}">
+        <summary v-if="!editing">查看分摊明细</summary>
       <section class="split-preview" aria-label="分摊预览"><strong>提交前核对</strong><p v-if="preview.issue" class="muted small">{{ preview.issue }}</p><template v-else><p class="small">{{ name(paidBy) }}垫付 ¥{{ amount }}，{{ participants.length }}人承担。</p><ul><li v-for="share in preview.shares" :key="share.memberId"><span>{{ name(share.memberId) }}</span><strong>¥{{ money(share.amountFen) }}</strong></li></ul><p v-if="preview.difference!=='0'" class="error">{{ BigInt(preview.difference)>0n?'还差':'超出' }} ¥{{ money((BigInt(preview.difference)<0n?-BigInt(preview.difference):BigInt(preview.difference)).toString()) }}</p></template></section>
+      </component>
       <label v-if="editing">备注<textarea v-model="note" maxlength="1000" :disabled="!editable||busy" rows="3" placeholder="记下用途，便于大家核对"></textarea></label>
       <div v-if="editable" class="actions"><button class="primary" :disabled="busy||conflicted">{{ busy?'正在保存…':editing?'保存修改':'保存开销' }}</button><span class="muted small">录入人：{{ name(snapshot.memberId) }}</span></div>
     </form>

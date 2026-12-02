@@ -185,6 +185,27 @@ fieldset { min-width: 0; }
 .quick-entry-summary p { margin: 6px 0 0; }
 .quick-entry-defaults { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
 .quick-entry-defaults > span { min-width: 0; max-width: 100%; }
+/* 新建支出原生折叠区；颜色变量同时适配 A/B，关闭时保留表单节点。 */
+.quick-entry-disclosure { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.quick-entry-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; color: var(--accent); background: var(--accent-soft); border-radius: inherit; font-weight: 600; cursor: pointer; list-style: none; }
+.quick-entry-disclosure > summary::-webkit-details-marker { display: none; }
+.quick-entry-disclosure > summary::after { content: ''; width: 8px; height: 8px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.quick-entry-disclosure[open] > summary { border-bottom: 1px solid var(--line); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.quick-entry-disclosure[open] > summary::after { transform: rotate(225deg); }
+.quick-entry-disclosure > summary:focus-visible { outline: 3px solid #a67532; outline-offset: 3px; }
+.quick-entry-disclosure > fieldset, .quick-entry-disclosure > .split-preview { margin: 0; padding: 16px; }
+.quick-entry-disclosure > .split-preview { border: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.quick-entry-disclosure input:not([type='checkbox']), .quick-entry-disclosure select { width: 100%; max-width: 100%; }
+.quick-entry-disclosure .check-label { min-width: 0; }
+.quick-entry-disclosure .check-label input { flex: none; }
+.quick-entry-disclosure .share-entry { flex: 0 1 120px; min-width: 0; }
+:root[data-interface='b'] .quick-entry-disclosure > summary:focus-visible { outline-color: #71889f; }
+@media (max-width: 700px) {
+  .quick-entry-disclosure > summary { padding-inline: 12px; }
+  .quick-entry-disclosure > fieldset, .quick-entry-disclosure > .split-preview { padding: 12px; }
+  .quick-entry-disclosure .participant-row { flex-wrap: wrap; }
+  .quick-entry-disclosure .share-entry { margin-left: auto; }
+}
 .form-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .participants { background: var(--page); border-color: var(--line); }
 .participant-row { gap: 16px; }

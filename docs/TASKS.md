@@ -50,10 +50,17 @@
 
 ### T4 — 验证草稿保留和编辑旧支出
 
-- 状态：待执行
+- 状态：完成
 - 前置：T3 完成。
 - 范围：成功、服务端错误、412 冲突，以及编辑旧支出的既有流程。
 - Done When：失败保留草稿、成功关闭表单；编辑、作废和冻结路径保持不变；专项隔离回归通过。
+
+完成记录：
+- 基线：`777e103`
+- 提交：`10c80e6`
+- 改动文件：`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`（未修改业务源码）
+- 验证：`npm.cmd test` 172/172 通过；`npm.cmd run typecheck` 通过；标准 `npm.cmd run build`（61 模块）在宿主环境通过（Codex 沙箱内受 esbuild 权限限制改用 `--configLoader native` 通过）；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py` 通过；临时隔离 Vite（`127.0.0.1:58144`，测后已关闭）运行 `tests/web/expense-quick-entry-ui.py` 全量通过（退出 0，覆盖两人 `100.01` 元尾差、新建 503 保留草稿与展开/收起态及 `Idempotency-Key` 复用、编辑旧支出 503/412 冲突恢复、作废旧支出 412 冲突恢复、归档账本禁用路径）；`tests/web/mobile-book-navigation-ui.py` 通过（退出 0）。所有接口/WS 隔离，未连接真实 API 或 MySQL；A/B 桌面与 360/390px 终验及人工视觉截图复核留待 T5。
+- Reviewer：独立只读审查（`strict-review`）结论：未发现 P0/P1/P2 问题；基线 `777e103`，范围仅 `tests/web/expense-quick-entry-ui.py`，确认原 T1/T2/T3 断言完好、503/412 预期错误白名单 14 项正反例校验通过、未修改业务源码，已排除未跟踪 `.planning/`。
 
 ### T5 — 验证快速记账响应式布局和项目构建
 

@@ -64,10 +64,17 @@
 
 ### T5 — 验证快速记账响应式布局和项目构建
 
-- 状态：待执行
+- 状态：完成
 - 前置：T4 完成。
 - 范围：A/B 桌面和 360px/390px 手机布局，以及本专项的最终验证。
 - Done When：正常、空、错误和冲突状态无横向溢出或遮挡；`npm test`、`npm run typecheck`、`npm run build` 和专项浏览器回归通过；未做真实数据库写入。
+
+完成记录：
+- 基线：`f5c950d`
+- 提交：`9bfb7b5`
+- 改动文件：`tests/web/expense-quick-entry-ui.py`、`docs/development/evidence/expense-quick-entry-ui-20261202.json`、`docs/development/expense-entry-ux-plan.md`、`docs/development/task_plan.md`、`docs/development/progress.md`、`docs/development/findings.md`、`docs/TASKS.md`
+- 验证：`npm.cmd test` 172/172 通过（宿主 2.60s）；`npm.cmd run typecheck` 通过；宿主标准 `npm.cmd run build`（含 `vue-tsc --noEmit` + `vite build` 61 模块，2.23s）通过（Codex 沙箱内用 `--configLoader native` 通过）；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py` 通过；临时隔离 Vite（`127.0.0.1:58145`，测后已关闭）运行 `tests/web/expense-quick-entry-ui.py --origin http://127.0.0.1:58145 --evidence docs/development/evidence/expense-quick-entry-ui-20261202.json --shots-dir "$env:TEMP\heji-t5-shots-20261202"` 全量通过（退出 0，覆盖 A/B × 1440/360/390px 六组视口共 36 条空/收起/展开/指定金额/503/412 无溢出及手机底部导航无遮挡校验，生成 42 张外部临时 PNG 截图并产出脱敏 JSON 证据）；`tests/web/mobile-book-navigation-ui.py --origin http://127.0.0.1:58145` 通过（退出 0）；协调者实际目检 6 张代表性截图（`a-1440-new-collapsed.png`、`a-360-normal-expanded.png`、`a-390-503-error.png`、`b-1440-split-details.png`、`b-360-empty.png`、`b-390-412-conflict.png`）确认无溢出、无截断、无遮挡。所有接口/WS 隔离，未连接真实 API 或 MySQL，未写入真实数据库；模拟 UI 证据不代表真实数据库或生产验收。
+- Reviewer：首轮独立只读审查零 P0/P1、报告 1 项 P2（3 份开发文档仍称宿主构建与目检待复核）；同步该 3 份文档后经全新只读 Reviewer 复审结论：未发现 P0/P1/P2 问题（基线 `f5c950d`，范围仅 T5 指定 6 个文件，已排除 `.planning/`）。
 
 ## 邀请与加入账本
 

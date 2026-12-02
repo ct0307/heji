@@ -82,9 +82,16 @@
 
 ### T6 — 实现邀请链接纯解析和单元测试
 
-- 状态：待执行
+- 状态：完成
 - 范围：新增同源 `/join#<token>` 链接解析函数及 Node 内置测试。
 - Done When：合法链接提取 token；外站、错误路径、query、空 hash、错误长度和非法字符均拒绝；无效输入不触发请求且测试通过。
+
+完成记录：
+- 基线：`6488760`
+- 提交：`418f31c`
+- 改动文件：`apps/web/src/invitation-link.ts`、`tests/integration/invitation-link.test.ts`、`docs/TASKS.md`
+- 验证：`node --test tests/integration/invitation-link.test.ts`（首轮 6/6；P1 回归先红 16 项失败后绿 26/26 通过）；宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（61 模块，1.47s）通过（Codex 沙箱内用 `--configLoader native` 通过）；未连接真实 API、WebSocket 或 MySQL，未写入 token，未安装依赖。
+- Reviewer：首轮独立只读审查报告 2 项 P1（路径规范化点段/编码点段/反斜杠绕过、链接及 `origin` 内部控制字符绕过）；全新 Codex Writer 修复并补充 20 项回归用例后，经全新只读 Reviewer 复审结论：未发现 P0/P1/P2 问题（基线 `6488760`，范围仅 `apps/web/src/invitation-link.ts` 与 `tests/integration/invitation-link.test.ts`，已排除 `.planning/`）。
 
 ### T7 — 增加账本页加入入口
 

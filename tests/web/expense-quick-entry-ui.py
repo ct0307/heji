@@ -1,4 +1,4 @@
-"""T1/T2/T3 快速录入回归：验证常用区、折叠选项及既有链路。
+"""T1/T2/T3/T4 快速录入回归：验证常用区、折叠选项、草稿及既有链路。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
 默认只输出脱敏报告；显式指定 --evidence 才写 JSON，不保存截图或浏览器日志。
@@ -254,6 +254,88 @@ class T2MockApi(QuickEntryMockApi):
                             json={"data": copy.deepcopy(item)})
 
 
+class T4MockApi(T2MockApi):
+    """仅放行显式安排的单次写入；失败也计数，敏感头仅驻留内存。"""
+    def __init__(self, origin, today):
+        super().__init__(origin, today)
+        self.outcome = 200
+        self.attempts = 0
+        self.intent_keys = []
+        self.expected_console_errors = {}
+
+    def expected_http_console(self, message):
+        # Chromium 会为刻意模拟的 4xx/5xx 输出资源加载错误；仅豁免对应 URL/状态/次数。
+        parsed = urlsplit(message.location.get("url", ""))
+        if parsed.scheme + "://" + parsed.netloc != self.origin:
+            return False
+        for status, phrase in ((503, "Service Unavailable"), (412, "Precondition Failed")):
+            key = (parsed.path, status)
+            if (message.text == f"Failed to load resource: the server responded with a status of {status} ({phrase})"
+                    and self.expected_console_errors.get(key, 0) > 0):
+                self.expected_console_errors[key] -= 1
+                return True
+        return False
+
+    async def route(self, route):
+        request = route.request
+        parsed = urlsplit(request.url)
+        if (parsed.scheme + "://" + parsed.netloc == self.origin
+                and parsed.path.startswith("/api/") and request.method != "GET"
+                and not (self.expected_write and (request.method, parsed.path) == self.expected_write[:2])):
+            self.violations.append("T4_UNEXPECTED_WRITE")
+            await route.fulfill(status=409, json={"error": {"code": "MOCK_ONLY", "message": "未安排的写请求"}})
+            return
+        await super().route(route)
+
+    async def write_expense(self, route):
+        self.attempts += 1
+        self.intent_keys.append(await route.request.header_value("idempotency-key"))
+        require(bool(self.intent_keys[-1]), "T4_INTENT", "写入缺少幂等意图")
+        if self.outcome in (503, 412):
+            method, target, expected, expense_id = self.expected_write
+            self.expected_write = None
+            self.requests.append(dict(method=method, path=target.removeprefix("/api/v1")))
+            valid = route.request.post_data_json == expected
+            if method == "PATCH" or target.endswith("/void"):
+                item = next(item for item in self.data["expenses"] if item["id"] == expense_id)
+                valid = valid and await route.request.header_value("if-match") == item["etag"]
+            if not valid:
+                self.violations.append("T4_FAILURE_CONTRACT")
+            code, message = (("SERVICE_ERROR", "模拟服务暂时不可用") if self.outcome == 503
+                             else ("PRECONDITION_FAILED", "记录已被更新"))
+            key = (target, self.outcome)
+            self.expected_console_errors[key] = self.expected_console_errors.get(key, 0) + 1
+            await route.fulfill(status=self.outcome, json={"error": dict(code=code, message=message)})
+            return
+        # 复用既有模拟器的请求体、If-Match、成功响应和历史更新校验。
+        expected = self.expected_write[2]
+        expense_id = self.expected_write[3]
+        if not any(item["id"] == expense_id for item in self.data["expenses"]):
+            self.expected_write = None
+            self.requests.append(dict(method="POST", path=BASE + "/expenses"))
+            if (route.request.post_data_json != expected
+                    or await route.request.header_value("content-type") != "application/json"):
+                self.violations.append("T4_CREATE_CONTRACT")
+                await route.fulfill(status=422, json={"error": dict(code="MOCK_BODY", message="模拟契约不匹配")})
+                return
+            item = dict(copy.deepcopy(self.data["expenses"][0]), id=expense_id,
+                        **{key: value for key, value in expected.items() if key != "participantMemberIds"})
+            if "participantMemberIds" in expected:
+                item["shares"] = [dict(memberId=member, amountFen=value) for member, value in
+                                  zip(expected["participantMemberIds"], ("5001", "5000"))]
+            item.update(revision="1", etag="mock-t4-created", isVoided=False)
+            self.data["expenses"].insert(0, item)
+            self.histories[expense_id] = [copy.deepcopy(item)]
+            self.writes.append(dict(method="POST", body=copy.deepcopy(expected)))
+            await route.fulfill(status=201, json={"data": copy.deepcopy(item)})
+            return
+        await super().write_expense(route)
+
+    def arrange(self, method, target, body, expense_id, status):
+        self.expected_write = (method, target, copy.deepcopy(body), expense_id)
+        self.outcome = status
+
+
 def assert_isolated(api, page, mutations):
     require(not api.unhandled, "ISOLATION_API", "出现未处理接口，已阻断；不输出接口原文")
     require(not api.external, "ISOLATION_EXTERNAL", "出现非白名单网络请求，已阻断；不输出地址")
@@ -275,7 +357,7 @@ async def new_page(browser, origin, api_type=QuickEntryMockApi):
     page.ui_errors = []
     page.on("pageerror", lambda error: page.ui_errors.append("页面运行错误（内容不记录）"))
     page.on("console", lambda message: page.ui_errors.append("控制台错误（内容不记录）")
-            if message.type == "error" else None)
+            if message.type == "error" and not (isinstance(api, T4MockApi) and api.expected_http_console(message)) else None)
     return context, page, api
 
 
@@ -666,6 +748,215 @@ async def quick_entry(page, api, report):
     report["quickEntry"] = "passed"
 
 
+async def t4_draft(form):
+    """读取 DOM 属性，包含折叠后不可见的值；不读取页面或网络凭据。"""
+    return await form.evaluate("""element => ({
+        controls: [...element.querySelectorAll('input,select,textarea')].map(x =>
+            ({tag:x.tagName, type:x.type, value:x.value, checked:x.checked})),
+        disclosures: [...element.querySelectorAll('details')].map(x => x.open)
+    })""")
+
+
+async def t4_keep(form, draft):
+    await expect(form).to_be_visible()
+    require(await t4_draft(form) == draft, "T4_DRAFT", "失败或读取最新版本后草稿/展开状态改变")
+
+
+async def t4_submit(page, api, form, button, method, target, body, expense_id, status):
+    before = api.attempts
+    api.arrange(method, target, body, expense_id, status)
+    async with page.expect_response(lambda response: response.request.method == method
+                                    and urlsplit(response.url).path == target) as response:
+        await form.get_by_role("button", name=button, exact=True).click()
+    require((await response.value).status == status, "T4_RESPONSE", "模拟响应状态不符")
+    await page.wait_for_load_state("networkidle")
+    # 给静默重试一个观察窗口；未安排的重复请求也会被白名单拒绝并记录违规。
+    await page.wait_for_timeout(350)
+    require(api.attempts == before + 1 and api.expected_write is None,
+            "T4_NO_RETRY", "单次点击必须严格只有一次写请求")
+    if status >= 400:
+        await expect(form).to_be_visible()
+    else:
+        await expect(form).to_be_hidden()
+
+
+async def t4_detail(page, note):
+    await page.locator(".expense-rows > li").filter(has_text=note).get_by_role(
+        "button", name="查看详情", exact=True).click()
+    form = page.get_by_role("region", name="开销录入表单", exact=True)
+    await expect(form).to_be_visible()
+    await expect(form.locator(".quick-entry-primary")).to_have_count(0)
+    for title in ("更多选项", "查看分摊明细"):
+        await expect(more_toggle(form, title)).to_have_count(0)
+    for control in fields(form).values():
+        await expect(control).to_be_visible()
+    return form
+
+
+async def t4_latest(page, api, form, old, draft, amount):
+    old.update(amountFen=amount, revision=str(int(old["revision"]) + 1), etag="mock-t4-latest-" + amount)
+    api.histories[old["id"]].append(copy.deepcopy(old))
+    detail_path = BASE + "/expenses/" + old["id"]
+    counts = {path: sum(item["path"] == path for item in api.requests)
+              for path in (detail_path, detail_path + "/history")}
+    await form.get_by_role("button", name="保留输入，读取最新版本", exact=True).click()
+    await expect(page.get_by_role("status").filter(
+        has_text="已读取最新记录，输入已保留。请对照最新金额后再保存。")).to_be_visible()
+    await expect(form.get_by_role("button", name="保留输入，读取最新版本", exact=True)).to_have_count(0)
+    await expect(form.get_by_role("alert").filter(has_text="当前输入已保留")).to_have_count(0)
+    await expect(form.get_by_text("最新记录：¥", exact=False)).to_contain_text(
+        f"¥{int(amount) // 100}.{int(amount) % 100:02d}")
+    for path, count in counts.items():
+        require(sum(item["path"] == path for item in api.requests) == count + 1,
+                "T4_REFRESH_VERSION", "读取最新版本必须请求详情及历史各一次")
+    await t4_keep(form, draft)
+    await expect(form.get_by_role("button", name="保存修改", exact=True)).to_be_enabled()
+
+
+async def t4_scenarios(page, api, report):
+    target = "/api/v1" + BASE + "/expenses"
+    report["stage"] = "T4 两人尾差与提交一致"
+    form = await open_form(page)
+    inputs = fields(form)
+    await inputs["amount"].fill("100.01")
+    await inputs["note"].fill("T4 两人尾差")
+    await more_toggle(form, "更多选项").click()
+    own = next(item for item in api.data["members"] if item["id"] == baseline.OWN)
+    await form.get_by_role("checkbox", name=own["displayName"], exact=True).uncheck()
+    await inputs["split"].select_option("EQUAL")
+    await more_toggle(form, "查看分摊明细").click()
+    participants = sorted(member for member in MEMBER_IDS if member != baseline.OWN)
+    rows = form.locator(".split-preview li")
+    await expect(rows).to_have_count(2)
+    for index, (member_id, amount) in enumerate(zip(participants, ("¥50.01", "¥50.00"))):
+        member = next(item for item in api.data["members"] if item["id"] == member_id)
+        await expect(rows.nth(index)).to_contain_text(member["displayName"])
+        await expect(rows.nth(index).locator("strong")).to_have_text(amount)
+    body = dict(amountFen="10001", paidByMemberId=baseline.OWN, splitMode="EQUAL",
+                participantMemberIds=participants, category="FOOD", occurredOn=api.today, note="T4 两人尾差")
+    await t4_submit(page, api, form, "保存开销", "POST", target, body, "mock-t4-equal", 201)
+    await expect(page.locator(".expense-rows")).to_contain_text("T4 两人尾差")
+
+    for expanded in (True, False):
+        report["stage"] = "T4 新建 503 草稿与手动重试：" + ("展开" if expanded else "收起")
+        form = await open_form(page)
+        inputs = fields(form)
+        for key, value in (("amount", "100.00"), ("note", "T4 服务错误草稿")):
+            await inputs[key].fill(value)
+        await inputs["payer"].select_option(baseline.OTHER)
+        await more_toggle(form, "更多选项").click()
+        await inputs["date"].fill("2026-11-29")
+        await inputs["category"].select_option("TRANSPORT")
+        await inputs["split"].select_option("EXACT")
+        payer = next(item for item in api.data["members"] if item["id"] == baseline.OTHER)
+        await form.get_by_role("checkbox", name=payer["displayName"], exact=True).uncheck()
+        shares = []
+        for member_id, amount, fen in ((THIRD, "40.00", "4000"), (baseline.OWN, "60.00", "6000")):
+            member = next(item for item in api.data["members"] if item["id"] == member_id)
+            await form.get_by_role("textbox", name=member["displayName"] + "承担金额（元）", exact=True).fill(amount)
+            shares.append(dict(memberId=member_id, amountFen=fen))
+        await more_toggle(form, "查看分摊明细").click()
+        if not expanded:
+            for title in ("更多选项", "查看分摊明细"):
+                await more_toggle(form, title).click()
+        draft = await t4_draft(form)
+        require(draft["disclosures"] == [expanded, expanded], "T4_DETAILS", "两个 details 展开状态不符")
+        body = dict(amountFen="10000", paidByMemberId=baseline.OTHER, splitMode="EXACT", shares=shares,
+                    category="TRANSPORT", occurredOn="2026-11-29", note="T4 服务错误草稿")
+        expense_id = "mock-t4-draft-" + str(expanded)
+        await t4_submit(page, api, form, "保存开销", "POST", target, body, expense_id, 503)
+        await expect(page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
+        await t4_keep(form, draft)
+        reads = sum(item["path"] == BASE + "/expenses" for item in api.requests)
+        await t4_submit(page, api, form, "保存开销", "POST", target, body, expense_id, 201)
+        require(api.intent_keys[-1] == api.intent_keys[-2], "T4_RETRY_INTENT", "同内容手动重试必须沿用幂等意图")
+        require(sum(item["path"] == BASE + "/expenses" for item in api.requests) > reads,
+                "T4_LIST_REFRESH", "成功后未刷新列表")
+        await expect(page.locator(".expense-rows > li").filter(has_text="T4 服务错误草稿")).to_have_count(1 if expanded else 2)
+
+    report["stage"] = "T4 编辑 503 与 412 恢复"
+    old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
+    form = await t4_detail(page, old["note"])
+    inputs = fields(form)
+    await inputs["amount"].fill("100.01")
+    await inputs["note"].fill("T4 编辑草稿")
+    await inputs["category"].select_option("OTHER")
+    await inputs["payer"].select_option(baseline.OTHER)
+    await inputs["date"].fill("2026-11-28")
+    await form.locator("summary", has_text="作废这笔开销").click()
+    draft = await t4_draft(form)
+    body = dict(amountFen="10001", paidByMemberId=baseline.OTHER, splitMode="EQUAL",
+                participantMemberIds=sorted((baseline.OWN, baseline.OTHER)), category="OTHER",
+                occurredOn="2026-11-28", note="T4 编辑草稿")
+    edit_target = target + "/" + old["id"]
+    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 503)
+    await expect(page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
+    await t4_keep(form, draft)
+    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 412)
+    await expect(form.get_by_role("alert").filter(has_text="记录已被更新，当前输入已保留。")).to_be_visible()
+    for title in ("保存修改", "确认作废"):
+        await expect(form.get_by_role("button", name=title, exact=True)).to_be_disabled()
+    await t4_keep(form, draft)
+    await t4_latest(page, api, form, old, draft, "22222")
+    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 200)
+    require(api.intent_keys[-1] != api.intent_keys[-2], "T4_NEW_INTENT", "刷新版本后必须使用新幂等意图")
+    row = page.locator(".expense-rows > li").filter(has_text="T4 编辑草稿")
+    await expect(row.locator(".row-amount")).to_have_text("¥100.01")
+
+    report["stage"] = "T4 作废 412 恢复"
+    form = await t4_detail(page, "T4 编辑草稿")
+    await form.locator("summary", has_text="作废这笔开销").click()
+    await form.get_by_role("textbox", name="作废原因", exact=True).fill("T4 重复支出")
+    draft = await t4_draft(form)
+    body = dict(note="T4 重复支出")
+    await t4_submit(page, api, form, "确认作废", "POST", edit_target + "/void", body, old["id"], 412)
+    await t4_keep(form, draft)
+    await expect(form.get_by_role("button", name="确认作废", exact=True)).to_be_disabled()
+    await t4_latest(page, api, form, old, draft, "33333")
+    await expect(form.get_by_role("button", name="确认作废", exact=True)).to_be_enabled()
+    await t4_submit(page, api, form, "确认作废", "POST", edit_target + "/void", body, old["id"], 200)
+    await expect(page.locator(".expense-rows > li").filter(has_text="T4 重复支出")).to_contain_text("已作废")
+    assert_isolated(api, page, mutations=10)
+
+
+async def t4_regression(browser, origin, report):
+    report.update(t4="failed", stage="T4 草稿与旧支出回归")
+    context, page, api = await new_page(browser, origin, T4MockApi)
+    try:
+        await baseline.visit_book(page, origin)
+        await t4_scenarios(page, api, report)
+    finally:
+        try:
+            assert_isolated(api, page, mutations=api.attempts)
+        finally:
+            await context.close()
+    context, page, api = await new_page(browser, origin, T4MockApi)
+    try:
+        report["stage"] = "T4 归档账本只读"
+        api.data["book"]["isArchived"] = True
+        await baseline.visit_book(page, origin, tab="overview")
+        await expect(page.get_by_text("已归档，仅可查看", exact=False)).to_be_visible()
+        await expect(page.get_by_role("button", name=re.compile("记一笔"))).to_have_count(0)
+        await baseline.visit_book(page, origin)
+        form = await t4_detail(page, "周末晚餐（模拟）")
+        for control in await form.locator("input,select,textarea").all():
+            await expect(control).to_be_disabled()
+        await expect(form.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+        await form.locator("summary", has_text="查看 1 个历史版本").click()
+        await expect(form.locator(".history-section ol li")).to_be_visible()
+        await page.wait_for_load_state("networkidle")
+        assert_isolated(api, page, mutations=0)
+        require(api.attempts == 0, "T4_ARCHIVED", "归档账本不得发起业务写请求")
+    finally:
+        try:
+            assert_isolated(api, page, mutations=0)
+        finally:
+            await context.close()
+    report["t4"] = "passed"
+    print("[T4] 两人尾差、新建展开/收起 503、编辑 503/412、作废 412、归档只读及隔离通过。", flush=True)
+
+
 async def run(origin, report, stage=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
@@ -677,6 +968,7 @@ async def run(origin, report, stage=None):
                 await t2_common_fields_and_edit(browser, origin, report)
                 if stage != "t2":
                     await quick_entry(page, api, report)
+                    await t4_regression(browser, origin, report)
             finally:
                 try:
                     report["isolation"] = "failed"
@@ -694,11 +986,11 @@ async def run(origin, report, stage=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
-    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry")
+    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry 和 T4")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)
-    report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run",
+    report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run", t4="not-run",
                   isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
     try:
         asyncio.run(run(args.origin, report, args.stage))

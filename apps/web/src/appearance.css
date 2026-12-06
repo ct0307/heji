@@ -586,7 +586,7 @@ fieldset { min-width: 0; }
   :root[data-interface='b'] .account strong { max-width: 95px; }
   :root[data-interface='b'] .public-header { padding-inline: 18px; }
   :root[data-interface='b'] .app-shell main { padding: 18px 18px 30px; }
-  :root[data-interface='b'] .app-shell main { padding-top: 12px; }
+  :root[data-interface='b'] .app-shell main:has(.book-workspace) { padding-top: 12px; }
   :root[data-interface='b'] .book-heading { padding: 3px 0 9px; margin-top: 0; margin-bottom: 6px; }
   :root[data-interface='b'] .ledger-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 16px; }
   :root[data-interface='b'] .personal-balance { grid-column: 1 / -1; padding: 17px 18px !important; gap: 5px 12px; }

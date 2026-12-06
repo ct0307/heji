@@ -110,9 +110,12 @@ async def layout_cases(browser, origin, shots_dir):
         try:
             await open_book(page, origin)
             await set_interface(page, interface)
-            for width in (1440, 360, 390):
-                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
-                for tab in ("overview", "expenses", "members", "settlement"):
+            for width in (1440, 1001, 1000, 701, 700, 360, 390):
+                if interface == "a" and width not in (1440, 360, 390):
+                    continue
+                await page.set_viewport_size({"width": width, "height": 1000 if width >= 1000 else 844})
+                tabs_to_check = ("overview", "expenses", "members", "settlement") if width in (1440, 360, 390) else ("overview", "members")
+                for tab in tabs_to_check:
                     await page.goto(f"{origin}/books/{BOOK}?tab={tab}&keep=original", wait_until="networkidle")
                     await expect(page.locator(".book-heading")).to_be_visible()
                     await assert_header_order(page, interface, tab, width)
@@ -160,26 +163,39 @@ async def content_states(browser, origin, shots_dir):
     finally:
         await context.close()
 
-    context, page, api = await new_page(browser, origin, api_mode="empty")
-    try:
-        await open_book(page, origin)
-        await expect(page.locator(".personal-balance")).to_contain_text("暂时没有共同开销")
-        await no_overflow(page, "empty-book")
-        baseline.assert_isolated(api, page)
-    finally:
-        await context.close()
+    for interface in ("a", "b"):
+        context, page, api = await new_page(browser, origin, api_mode="empty")
+        try:
+            await open_book(page, origin)
+            await set_interface(page, interface)
+            for width in (1440, 360, 390):
+                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
+                await page.goto(f"{origin}/books/{BOOK}?tab=overview&keep=original", wait_until="networkidle")
+                await expect(page.locator(".personal-balance")).to_contain_text("暂时没有共同开销")
+                await assert_header_order(page, interface, "overview", width)
+                await no_overflow(page, f"empty-book/{interface}/{width}")
+            baseline.assert_isolated(api, page)
+        finally:
+            await context.close()
 
-    context, page, api = await new_page(browser, origin, api_mode="error")
-    try:
-        await page.goto(f"{origin}/books/{BOOK}?tab=overview&keep=original", wait_until="networkidle", timeout=10000)
-        await expect(page.get_by_role("alert")).to_contain_text("模拟账本暂不可用")
-        api.mode = "normal"
-        await page.get_by_role("button", name="重新加载", exact=True).click()
-        await expect(page.locator(".book-heading")).to_be_visible()
-        await no_overflow(page, "retry-restored")
-        baseline.assert_isolated(api, page)
-    finally:
-        await context.close()
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            context, page, api = await new_page(browser, origin, api_mode="error")
+            try:
+                await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
+                await page.goto(f"{origin}/books/{BOOK}?tab=overview&keep=original", wait_until="networkidle", timeout=10000)
+                await expect(page.locator(".book-utility-bar")).to_be_visible()
+                await expect(page.get_by_role("alert")).to_contain_text("模拟账本暂不可用")
+                await no_overflow(page, f"error-book/{interface}/{width}")
+                api.mode = "normal"
+                await page.get_by_role("button", name="重新加载", exact=True).click()
+                await expect(page.locator(".book-heading")).to_be_visible()
+                await assert_header_order(page, interface, "overview", width)
+                await no_overflow(page, f"retry-restored/{interface}/{width}")
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
 
     context, page, api = await new_page(browser, origin)
     try:

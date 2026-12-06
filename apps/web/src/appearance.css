@@ -664,6 +664,33 @@ fieldset { min-width: 0; }
   :root[data-interface='b'] .book-workspace:not(.has-overview) > .book-content { grid-column: 1 / -1; grid-row: 5; }
 }
 
+/* T13：统计色彩沿用 A/B 变量，金额与比例均保留可读文本。 */
+.report-presets > button { border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface); }
+.report-presets > button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.report-presets > button:disabled { opacity: .55; cursor: wait; }
+.report-period .period-filters { margin-top: 16px; }
+.report-period .period-filters > label, .report-period input { min-width: 0; max-width: 100%; }
+.report-category-list { font-size: 14px; }
+.report-category-list .report-category-amount { font-family: var(--number-font); font-size: 15px; text-align: right; }
+.category-bar { background: var(--accent-soft); }
+.category-bar-fill { background: var(--accent); }
+.category-percentage { color: var(--muted); font-size: 12px; }
+.report-contributions .report-members > li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.report-contributions .report-member-name { grid-column: 1 / -1; }
+.report-contributions .report-metric-label { font-family: inherit; color: var(--muted); }
+.report-amount { font-family: var(--number-font); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.5; }
+.rank-bar { background: var(--accent-soft); }
+.report-ranking .consumption-ranking .rank-number { color: var(--accent); }
+.report-ranking .consumption-ranking .rank-name { color: var(--ink); }
+.report-ranking .consumption-ranking .report-amount { color: var(--ink); }
+@media (max-width: 700px) {
+  .report-presets { gap: 8px; }
+  .report-presets > button { flex: 1 1 calc(50% - 8px); }
+  .report-columns .report-amount, .report-ranking .consumption-ranking .report-amount { font-size: 14px; }
+  .report-total .hero-number { font-size: clamp(18px, 5vw, 32px); white-space: nowrap; letter-spacing: -.5px; }
+  .report-ranking .section-title { flex-wrap: wrap; }
+}
+
 /* T7：账本页加入入口与原生模态；颜色跟随 A/B 主题变量。 */
 .books-heading { flex-wrap: wrap; }
 .books-heading > div { flex: 1 1 280px; }

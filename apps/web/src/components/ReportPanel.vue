@@ -5,19 +5,78 @@ import { categoryNames,money } from '../finance.ts';
 import type { MemberDto,ReportDto } from '../../../../packages/contracts/src/index.ts';
 const props=defineProps<{bookId:string;members:MemberDto[];refreshNumber:number}>();
 const report=ref<ReportDto|null>(null),error=ref(''),loading=ref(true),from=ref(''),to=ref('');
+const activePreset=ref<'this-month'|'last-month'|'last-30-days'|'all'|null>('all');
+const presets=[{id:'this-month',label:'本月'},{id:'last-month',label:'上月'},{id:'last-30-days',label:'近30天'},{id:'all',label:'全部日期'}] as const;
 let sequence=0;let applied={from:'',to:''};
 const periodLabel=computed(()=>!report.value?.period.from&&!report.value?.period.to?'全部日期':`${report.value?.period.from??'最早记录'} 至 ${report.value?.period.to??'最新记录'}`);
 const name=(id:string)=>props.members.find(x=>x.id===id)?.displayName??'历史成员';
+const highestShare=computed(()=>report.value?.ranking.reduce((highest,item)=>{
+  const amount=BigInt(item.amountFen);return amount>highest?amount:highest;
+},0n)??0n);
+// 仅将截断且限制在 0–1000 的比例转成 Number，金额始终使用 BigInt。
+function ratio(amount:Fen,total:bigint){
+  const value=BigInt(amount);
+  if(total<=0n||value<=0n)return 0;
+  const tenths=value*1000n/total;
+  return Number(tenths>1000n?1000n:tenths)/10;
+}
+type Fen=string;
+function localDate(date:Date){
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+function selectPreset(preset:NonNullable<typeof activePreset.value>){
+  activePreset.value=preset;
+  if(preset==='all'){reset();return}
+  const today=new Date(),y=today.getFullYear(),m=today.getMonth(),d=today.getDate();
+  const start=preset==='this-month'?new Date(y,m,1):preset==='last-month'?new Date(y,m-1,1):new Date(y,m,d-29);
+  const end=preset==='this-month'?new Date(y,m+1,0):preset==='last-month'?new Date(y,m,0):today;
+  from.value=localDate(start);to.value=localDate(end);filter();
+}
 async function load(){const current=++sequence;loading.value=true;error.value='';try{const query=new URLSearchParams();if(applied.from)query.set('from',applied.from);if(applied.to)query.set('to',applied.to);const result=await api<ReportDto>('/books/'+props.bookId+'/reports?'+query);if(current===sequence)report.value=result}catch(cause){if(current===sequence)error.value=cause instanceof Error?cause.message:'无法加载统计'}finally{if(current===sequence)loading.value=false}}
 function filter(){if(from.value&&to.value&&from.value>to.value){error.value='开始日期不能晚于结束日期，输入已保留';return}applied={from:from.value,to:to.value};void load()}
-function reset(){from.value='';to.value='';applied={from:'',to:''};void load()}
+function reset(){activePreset.value='all';from.value='';to.value='';applied={from:'',to:''};void load()}
 onMounted(load);watch(()=>props.refreshNumber,()=>load());
 </script>
 <template>
-  <section class="panel report-period"><p class="eyebrow">按消费发生日期</p><h2>查看一段时间的消费</h2><form class="period-filters" @submit.prevent="filter"><label>统计开始日期<input v-model="from" type="date"></label><label>统计结束日期<input v-model="to" type="date"></label><button class="primary" :disabled="loading">查看期间统计</button><button class="text-button" type="button" :disabled="loading" @click="reset">查看全部日期</button></form><p class="muted small">结束日包含当天。顶部余额与结算始终按全量账目计算。</p></section>
+  <section class="panel report-period">
+    <p class="eyebrow">按消费发生日期</p><h2>查看一段时间的消费</h2>
+    <div class="report-presets" role="group" aria-label="快捷统计期间">
+      <button v-for="preset in presets" :key="preset.id" type="button" :aria-pressed="activePreset===preset.id" :disabled="loading" @click="selectPreset(preset.id)">{{ preset.label }}</button>
+    </div>
+    <form class="period-filters" @submit.prevent="filter">
+      <label>统计开始日期<input v-model="from" type="date" @input="activePreset=null"></label>
+      <label>统计结束日期<input v-model="to" type="date" @input="activePreset=null"></label>
+      <button class="primary" :disabled="loading">查看期间统计</button>
+      <button class="text-button" type="button" :disabled="loading" @click="reset">查看全部日期</button>
+    </form><p class="muted small">结束日包含当天。顶部余额与结算始终按全量账目计算。</p>
+  </section>
   <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="load">重新加载统计</button></p><p v-if="loading" class="muted" role="status">正在核对消费统计…</p>
   <template v-if="report"><section class="panel report-total"><p class="eyebrow">{{ periodLabel }}</p><h2>共同消费合计</h2><strong class="hero-number">¥{{ money(report.expenseTotalFen) }}</strong><p class="muted small">只统计每笔支出的当前有效版本。转账和冲正不属于消费。</p></section>
-  <div class="finance-columns"><section class="panel"><h2>消费花在哪里</h2><p v-if="report.expenseTotalFen==='0'" class="empty-inline muted">这段时间没有共同消费，可调整日期或录入开销。</p><ul class="balance-list"><li v-for="item in report.categories" :key="item.category"><span>{{ categoryNames[item.category] }}</span><strong>¥{{ money(item.amountFen) }}</strong></li></ul></section><section class="panel"><h2>垫付与承担，分别查看</h2><ul class="report-members"><li v-for="member in report.members" :key="member.memberId"><strong>{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong><span>垫付 ¥{{ money(member.paidFen) }}</span><span>承担 ¥{{ money(member.shareFen) }}</span></li></ul><p class="muted small">垫付是实际先付的钱，承担是消费分摊；两者都不等于当前净余额。</p></section></div>
-  <section class="panel"><div class="section-title"><div><p class="eyebrow">{{ periodLabel }}</p><h2>成员期间消费排行</h2></div><span class="status-pill">按承担金额</span></div><ol class="consumption-ranking"><li v-for="item in report.ranking" :key="item.memberId"><span class="rank-number">{{ item.rankNo }}</span><span>{{ name(item.memberId) }}<span v-if="members.find(x=>x.id===item.memberId)?.status==='LEFT'" class="muted small"> · 已退出</span></span><strong>¥{{ money(item.amountFen) }}</strong></li></ol><p class="muted small">相同承担金额保留并列名次，零消费和历史成员一并显示。</p></section>
+  <div class="finance-columns report-columns">
+    <section class="panel report-categories"><h2>消费花在哪里</h2>
+      <p v-if="report.expenseTotalFen==='0'" class="empty-inline muted">这段时间没有共同消费，可调整日期或录入开销。</p>
+      <ul class="report-category-list"><li v-for="item in report.categories" :key="item.category">
+        <span class="category-name">{{ categoryNames[item.category] }}</span>
+        <strong class="report-category-amount report-amount">¥{{ money(item.amountFen) }}</strong>
+        <span class="category-bar" aria-hidden="true"><span class="category-bar-fill" :style="{width:ratio(item.amountFen,BigInt(report.expenseTotalFen))+'%'}"></span></span>
+        <span class="category-percentage">{{ ratio(item.amountFen,BigInt(report.expenseTotalFen)).toFixed(1) }}%</span>
+      </li></ul>
+    </section>
+    <section class="panel report-contributions"><h2>垫付与承担，分别查看</h2>
+      <ul class="report-members"><li v-for="member in report.members" :key="member.memberId">
+        <strong class="report-member-name">{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong>
+        <span class="report-metric"><span class="report-metric-label">垫付</span><span class="report-amount">¥{{ money(member.paidFen) }}</span></span>
+        <span class="report-metric"><span class="report-metric-label">承担</span><span class="report-amount">¥{{ money(member.shareFen) }}</span></span>
+      </li></ul><p class="muted small">垫付是实际先付的钱，承担是消费分摊；两者都不等于当前净余额。</p>
+    </section>
+  </div>
+  <section class="panel report-ranking"><div class="section-title"><div><p class="eyebrow">{{ periodLabel }}</p><h2>成员期间消费排行</h2></div><span class="status-pill">按承担金额</span></div>
+    <ol class="consumption-ranking"><li v-for="item in report.ranking" :key="item.memberId">
+      <span class="rank-bar" aria-hidden="true" :style="{width:ratio(item.amountFen,highestShare)+'%'}"></span>
+      <span class="rank-number">{{ item.rankNo }}</span>
+      <span class="rank-name">{{ name(item.memberId) }}<span v-if="members.find(x=>x.id===item.memberId)?.status==='LEFT'" class="muted small"> · 已退出</span></span>
+      <strong class="report-amount">¥{{ money(item.amountFen) }}</strong>
+    </li></ol><p class="muted small">相同承担金额保留并列名次，零消费和历史成员一并显示。</p>
+  </section>
   </template>
 </template>

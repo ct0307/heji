@@ -4,7 +4,8 @@ import asyncio
 import importlib.util
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+import copy
 
 from playwright.async_api import async_playwright, expect
 
@@ -20,12 +21,14 @@ TIMEOUT = baseline.TIMEOUT
 LONG_NAME = "这是用于验证账本页头自然换行的超长名称" * 5
 
 
-async def new_page(browser, origin, *, socket_mode="connecting", api_mode="normal"):
+async def new_page(browser, origin, *, socket_mode="connecting", api_mode="normal",
+                   api_class=baseline.MockApi, timezone_id=None):
     context = await browser.new_context(
-        viewport={"width": 1440, "height": 1000}, service_workers="block"
+        viewport={"width": 1440, "height": 1000}, service_workers="block",
+        timezone_id=timezone_id,
     )
     context.set_default_timeout(TIMEOUT)
-    api = baseline.MockApi(origin, api_mode)
+    api = api_class(origin, api_mode)
     await context.route("**/*", api.route)
 
     async def route_socket(socket):
@@ -251,6 +254,207 @@ async def focus_case(browser, origin):
         await context.close()
 
 
+class ReportMockApi(baseline.MockApi):
+    """仅在本脚本扩展查询、报表数据和错误；其余接口沿用隔离白名单。"""
+    def __init__(self, origin, mode="normal"):
+        super().__init__(origin, mode)
+        self.report_queries = []
+        self.report_error = False
+        self.report_gate = None
+
+    async def route(self, route):
+        request = route.request
+        parsed = urlsplit(request.url)
+        if parsed.path == f"/api/v1/books/{BOOK}/reports" and request.method == "GET":
+            query = parse_qs(parsed.query)
+            self.requests.append(dict(method="GET", path=f"/books/{BOOK}/reports"))
+            self.report_queries.append(query)
+            if self.report_gate:
+                await self.report_gate.wait()
+            if self.report_error:
+                await route.fulfill(status=503, json={"error": {
+                    "code": "MOCK_UNAVAILABLE", "message": "模拟统计暂不可用"}})
+                return
+            report = copy.deepcopy(self.data["report"])
+            report["period"] = {key: query.get(key, [None])[0] for key in ("from", "to")}
+            await route.fulfill(json={"data": report})
+            return
+        await super().route(route)
+
+
+async def report_page(browser, origin, *, timezone="America/Los_Angeles", date=None):
+    context, page, api = await new_page(
+        browser, origin, socket_mode="live", api_class=ReportMockApi, timezone_id=timezone)
+    if date:
+        # 数值构造器使用上下文时区；同时覆盖 Date()、new Date() 和 Date.now()。
+        await context.add_init_script("""(() => {
+          const NativeDate = Date;
+          const fixed = new NativeDate(DATE_PARTS).getTime();
+          function FixedDate(...args) {
+            if (!new.target) return new NativeDate(fixed).toString();
+            return Reflect.construct(NativeDate, args.length ? args : [fixed], new.target);
+          }
+          Object.setPrototypeOf(FixedDate, NativeDate);
+          FixedDate.prototype = NativeDate.prototype;
+          FixedDate.now = () => fixed;
+          globalThis.Date = FixedDate;
+        })();""".replace("DATE_PARTS", ", ".join(map(str, date))))
+    return context, page, api
+
+
+async def choose_period(page, api, label, start, end):
+    before = len(api.report_queries)
+    async with page.expect_response(lambda response: urlsplit(response.url).path == f"/api/v1/books/{BOOK}/reports"):
+        await page.get_by_role("button", name=label, exact=True).click()
+    await expect(page.get_by_role("button", name="查看期间统计", exact=True)).to_be_enabled()
+    await expect(page.get_by_label("统计开始日期", exact=True)).to_have_value(start)
+    await expect(page.get_by_label("统计结束日期", exact=True)).to_have_value(end)
+    assert len(api.report_queries) == before + 1, "快捷项应只发一次统计请求"
+    assert api.report_queries[-1] == ({"from": [start], "to": [end]} if start else {})
+    selected = page.locator('.report-presets button[aria-pressed="true"]')
+    await expect(selected).to_have_count(1)
+    await expect(selected).to_have_text("全部日期" if label == "查看全部日期" else label)
+
+
+async def report_dates(browser, origin):
+    for timezone, date, cases in (
+        ("America/Los_Angeles", (2024, 2, 1, 23, 30), (
+            ("本月", "2024-03-01", "2024-03-31"),
+            ("上月", "2024-02-01", "2024-02-29"),
+            ("近30天", "2024-02-01", "2024-03-01"))),
+        ("Asia/Shanghai", (2025, 0, 15, 0, 30), (
+            ("上月", "2024-12-01", "2024-12-31"),
+            ("近30天", "2024-12-17", "2025-01-15"))),
+    ):
+        context, page, api = await report_page(browser, origin, timezone=timezone, date=date)
+        try:
+            await open_book(page, origin, "reports")
+            await expect(page.get_by_role("button", name="全部日期", exact=True)).to_have_attribute("aria-pressed", "true")
+            for label, start, end in cases:
+                await choose_period(page, api, label, start, end)
+            await choose_period(page, api, "全部日期", "", "")
+            await choose_period(page, api, "本月", cases[0][1] if date[0] == 2024 else "2025-01-01",
+                                "2024-03-31" if date[0] == 2024 else "2025-01-31")
+            start = page.get_by_label("统计开始日期", exact=True)
+            end = page.get_by_label("统计结束日期", exact=True)
+            original = (await start.input_value(), await end.input_value())
+            for field, value in ((start, original[0]), (end, original[1])):
+                await field.fill("2024-01-02")
+                await expect(page.locator('.report-presets [aria-pressed="true"]')).to_have_count(0)
+                await field.fill(value)
+                await expect(page.locator('.report-presets [aria-pressed="true"]')).to_have_count(0)
+            await start.fill("2025-02-10")
+            await end.fill("2025-02-01")
+            before = len(api.report_queries)
+            await page.get_by_role("button", name="查看期间统计", exact=True).click()
+            await expect(page.get_by_role("alert")).to_contain_text("开始日期不能晚于结束日期")
+            await expect(start).to_have_value("2025-02-10")
+            await expect(end).to_have_value("2025-02-01")
+            # 给意外异步请求一个事件循环窗口，不能仅在点击同一时刻检查计数。
+            await page.wait_for_timeout(150)
+            assert len(api.report_queries) == before, "非法区间发送了统计请求"
+            await choose_period(page, api, "查看全部日期", "", "")
+            api.report_gate = asyncio.Event()
+            await page.get_by_role("button", name="本月", exact=True).click()
+            await expect(page.get_by_role("status").filter(has_text="正在核对消费统计")).to_be_visible()
+            for button in await page.locator(".report-period button").all():
+                await expect(button).to_be_disabled()
+            api.report_gate.set()
+            await expect(page.get_by_role("button", name="本月", exact=True)).to_be_enabled()
+            baseline.assert_isolated(api, page)
+        finally:
+            if api.report_gate:
+                api.report_gate.set()
+            await context.close()
+
+
+def report_fixture(api, zero):
+    third = "mock-report-zero-member"
+    api.data["members"][0]["displayName"] = "超长成员姓名用于检验自然换行" * 5
+    api.data["members"][1]["status"] = "LEFT"
+    api.data["members"].append(dict(id=third, userId="mock-zero", displayName="零消费成员", status="ACTIVE"))
+    ids = [baseline.OWN, baseline.OTHER, third]
+    amount = "0" if zero else "100000000000000001"
+    api.data["report"] = dict(
+        expenseTotalFen="0" if zero else "300000000000000003",
+        categories=[dict(category=category, amountFen=amount) for category in ("FOOD", "TRANSPORT", "OTHER")],
+        members=[dict(memberId=id, paidFen=amount, shareFen=amount if index < 2 else "0")
+                 for index, id in enumerate(ids)],
+        ranking=[dict(memberId=id, amountFen=amount if index < 2 else "0", rankNo=rank)
+                 for index, (id, rank) in enumerate(zip(ids, ("1", "1", "3")))],
+        period={"from": None, "to": None})
+
+
+async def assert_report_visuals(page, zero):
+    await expect(page.locator(".category-percentage")).to_have_text(["0.0%" if zero else "33.3%"] * 3)
+    assert await page.locator(".category-bar-fill").evaluate_all(
+        "nodes => nodes.map(node => node.style.width)") == (["0%"] * 3 if zero else ["33.3%"] * 3)
+    assert await page.locator(".rank-bar").evaluate_all(
+        "nodes => nodes.map(node => node.style.width)") == (["0%"] * 3 if zero else ["100%", "100%", "0%"])
+    await expect(page.locator(".consumption-ranking .rank-number")).to_have_text(["1", "1", "3"])
+    await expect(page.locator(".consumption-ranking > li").nth(1)).to_contain_text("· 已退出")
+    await expect(page.locator(".report-members > li").nth(1)).to_contain_text("（已退出）")
+    await expect(page.locator(".consumption-ranking > li").nth(2)).to_contain_text("¥0.00")
+    await expect(page.locator(".report-total .hero-number")).to_have_text("¥0.00" if zero else "¥3000000000000000.03")
+    if zero:
+        await expect(page.get_by_text("这段时间没有共同消费，可调整日期或录入开销。", exact=True)).to_be_visible()
+    else:
+        await expect(page.locator(".report-category-amount")).to_have_text(["¥1000000000000000.01"] * 3)
+    assert not re.search(r"NaN|Infinity", await page.locator(".book-content").inner_text())
+    # 每个金额的行高与布局高度比较，同时校验文本 Range 仅占一行且未裁切。
+    metrics = await page.locator(".report-amount").evaluate_all("""nodes => nodes.map(node => {
+      const style = getComputedStyle(node), range = document.createRange();
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()];
+      return {text: node.textContent, height: node.getBoundingClientRect().height,
+        line: parseFloat(style.lineHeight), nowrap: style.whiteSpace,
+        fits: node.scrollWidth <= node.clientWidth + 1,
+        rows: new Set(rects.map(rect => Math.round(rect.top))).size};
+    })""")
+    assert metrics and all(item["nowrap"] == "nowrap" and item["fits"] and item["rows"] == 1
+                           and item["height"] <= item["line"] + 1 for item in metrics), metrics
+
+
+async def report_layouts(browser, origin, shots_dir):
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            for zero in (False, True):
+                context, page, api = await report_page(browser, origin)
+                try:
+                    report_fixture(api, zero)
+                    snapshot = copy.deepcopy(api.data["snapshot"])
+                    await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+                    await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                    await open_book(page, origin, "reports")
+                    await assert_report_visuals(page, zero)
+                    await no_overflow(page, f"reports/{interface}/{width}/zero={zero}")
+                    if not zero and shots_dir and (interface, width) in (("a", 1440), ("b", 360)):
+                        await page.screenshot(path=str(shots_dir / f"{interface}-{width}-reports-polish.png"), full_page=True)
+                    await expect(page.locator(".ledger-overview")).to_have_count(0)
+                    balance_reads = sum(item["path"].endswith("/balances") for item in api.requests)
+                    await choose_period(page, api, "本月", *await page.evaluate("""() => {
+                      const today = new Date(), y = today.getFullYear(), m = today.getMonth();
+                      const format = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+                      return [format(new Date(y,m,1)), format(new Date(y,m+1,0))];
+                    }"""))
+                    await expect(page.locator(".ledger-overview")).to_have_count(0)
+                    assert api.data["snapshot"] == snapshot
+                    assert sum(item["path"].endswith("/balances") for item in api.requests) == balance_reads
+                    api.report_error = True
+                    await choose_period(page, api, "全部日期", "", "")
+                    await expect(page.get_by_role("alert")).to_contain_text("模拟统计暂不可用")
+                    await no_overflow(page, f"reports-error/{interface}/{width}/zero={zero}")
+                    api.report_error = False
+                    await page.get_by_role("button", name="重新加载统计", exact=True).click()
+                    await expect(page.get_by_role("alert")).to_have_count(0)
+                    await expect(page.get_by_role("button", name="查看期间统计", exact=True)).to_be_enabled()
+                    await assert_report_visuals(page, zero)
+                    await no_overflow(page, f"reports-retry/{interface}/{width}/zero={zero}")
+                    baseline.assert_isolated(api, page)
+                finally:
+                    await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -270,9 +474,12 @@ async def main():
             await sync_states(browser, origin)
             await content_states(browser, origin, shots_dir)
             await focus_case(browser, origin)
+            await report_dates(browser, origin)
+            await report_layouts(browser, origin, shots_dir)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
+    print("T13 isolated browser regression passed: local periods, BigInt ratios and A/B report states.")
 
 
 if __name__ == "__main__":

@@ -109,10 +109,17 @@
 
 ### T8 — 增加邀请分享动作
 
-- 状态：待执行
+- 状态：完成
 - 前置：确认现有成员邀请界面和复制流程。
 - 范围：保留复制/撤销，增加受浏览器能力检测保护的系统分享。
 - Done When：不支持系统分享时仍可复制；用户取消分享不会意外复制或消费邀请；token 不进入日志或证据。
+
+完成记录：
+- 基线：`83a12a5`
+- 提交：`d9458f1`（`feat(web): add capability-guarded invitation share action on members panel (T8)`）
+- 改动文件：`apps/web/src/components/MembersPanel.vue`、`apps/web/src/appearance.css`、`tests/web/invitation-join-ui.py`、`docs/TASKS.md`
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块，905ms）通过、`python -X utf8 -m py_compile tests/web/invitation-join-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/invitation-join-ui.py`（T7 原 8 项 + T8 新 3 项共 11 项全部 PASS，覆盖「复制邀请链接」「分享邀请」「撤销邀请」、`navigator.share` / `canShare` 能力检测与降级、`AbortError` 取消及非取消失败均不意外复制/消费邀请且不透传底层异常、分享挂起期间撤销竞态、存储与控制台零 token 泄露、A/B × 1440/360/390 无溢出）、`tests/web/mobile-book-navigation-ui.py` 与 `tests/web/expense-quick-entry-ui.py` 全部通过（退出 0）。所有接口/WS 隔离，未连接真实 API、WebSocket 或 MySQL；未新增依赖，未提前实现 T9 二维码；Mock 证据不代表真实系统分享面板、跨设备或生产验收。
+- Reviewer：独立只读审查（`invoke-codex.ps1 -Action review`，含完整 `strict-review/SKILL.md`、`BookView.vue`、`appearance-ui.py` 及契约上下文）结论：未发现 P0/P1/P2 问题（基线 `83a12a5`，目标 `d9458f1`，范围仅 `MembersPanel.vue`、`appearance.css`、`invitation-join-ui.py`，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）。
 
 ### T9 — 评估并实现本地二维码（依赖门禁）
 

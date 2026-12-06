@@ -378,7 +378,10 @@ async def check_preview_failure_draft(browser, origin):
         modal, field = await open_dialog(page)
         await expect(field).to_have_value(value)
         storage = await storage_snapshot(page)
-        require(all(value not in item for store in storage.values() for item in store.values()),
+        # 既有 /join 按契约暂存 heji.pendingInvitation 供登录恢复，并在 410/取消时清除；T7 内存草稿不得新增浏览器存储持久化。
+        forbidden = (value, TOKEN, TOKEN[:-1], TOKEN[1:])
+        require(all(secret not in item for secret in forbidden
+                    for store in storage.values() for item in store.values()),
                 "邀请草稿写入了 sessionStorage 或 localStorage")
         require(not page.leaked, "控制台出现邀请凭证")
         isolated(api, page)
@@ -404,6 +407,11 @@ async def check_account_draft_isolation(browser, origin):
         await expect(page).to_have_url(origin + "/books")
         modal, field = await open_dialog(page)
         await expect(field).to_have_value("")
+        storage = await storage_snapshot(page)
+        forbidden = (TOKEN, TOKEN[:-1], TOKEN[1:], value)
+        require(all(secret not in item for secret in forbidden
+                    for store in storage.values() for item in store.values()),
+                "账号切换后的邀请凭证写入了 sessionStorage 或 localStorage")
         require(not page.leaked, "控制台出现邀请凭证")
         isolated(api, page)
     finally:

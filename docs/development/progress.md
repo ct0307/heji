@@ -1,5 +1,12 @@
 # 开发进度
 
+## 2026-12-06 邀请与加入账本 T6–T8 与 T10 隔离验收完成
+- 本轮执行 T10（基线 `a804b08`），在保留 T7/T8 全部 11 项回归基础上扩展 `tests/web/invitation-join-ui.py`，补齐服务端 404 不存在 / 410 过期 / 410 撤销 / 409 已使用矩阵、已加入/重新加入预览、同页邀请刷新（`pendingInvitationVersion`）、`--evidence` 脱敏证据落盘与 `--shots-dir` 仓库外截图；不修改业务源码、样式、后端、数据库或依赖。
+- **T9 本地二维码状态**：未获单独依赖安装许可，继续保持阻塞未实现，不阻断 T6–T8 与 T10 隔离验收。
+- 实际宿主验证命令与结果：`npm.cmd test` 198/198 通过（含 `invitation-link.test.ts` 26 项）；`npm.cmd run typecheck` 通过；标准 `npm.cmd run build`（62 模块，904ms）通过；`python -X utf8 -m py_compile tests/web/invitation-join-ui.py` 通过；临时隔离 Vite（`127.0.0.1:58146`，测后已关闭且 `PORT_58146_LISTEN=0`，未触碰 5173/3000/5174/3001）下运行 `python -X utf8 tests/web/invitation-join-ui.py --origin http://127.0.0.1:58146 --evidence docs/development/evidence/invitation-join-ux-20261206.json --shots-dir "$env:TEMP\heji-t10-shots-20261206"` 全量通过（14/14 PASS，退出 0），同端口复跑 `tests/web/mobile-book-navigation-ui.py` 与 `tests/web/expense-quick-entry-ui.py` 全部通过（退出 0）。
+- 证据与目检：[invitation-join-ux-20261206.json](evidence/invitation-join-ux-20261206.json) 经内置及人工检查确认无 token、无 `/join#` 片段、无敏感凭据字段，明确标记 `t9LocalQr: "unimplemented_blocked_pending_dependency_approval"`；已实际人工目检 6 张仓库外临时 PNG 截图（`a-1440-books-dialog.png`、`a-360-books-empty-dialog-error.png`、`b-1440-members-share.png`、`b-390-members-share.png`、`a-390-join-preview.png`、`b-360-join-revoked.png`），确认对话框、错误反馈、分享操作按钮、预览与撤销页均无溢出或截断。
+- 已同步勾选 `invitation-join-ux-plan.md` 任务 1/2/3/5（保留任务 4 本地二维码未勾选）及 `task_plan.md` 邀请方向对应项；所有 API/WS 均为内存 Mock 隔离，未连接真实 API、数据库，未创建真实账号或邀请，不代表真实数据库、跨设备扫码、真实系统分享面板或生产验收；不改写旧历史记录，不触碰工作区原有 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`。
+
 ## 2026-12-02 快速记账 T1–T5 完成与验证（Writer）
 - 本轮仅执行T5，基线 `f5c950d`；保留T1–T4既有断言，新增A/B × 1440/360/390px的空、收起/展开、指定金额长昵称、503与412终验及仓库外可选PNG截图。原24个函数/类AST与基线一致；无布局缺陷，不修改业务源码或样式。
 - 实际命令：`npm.cmd run typecheck`（退出0）；`npm.cmd run build`（此前受esbuild沙箱目录权限限制，退出1）；`npm.cmd run build --workspace @heji/web -- --configLoader native`（61模块，退出0）；`python -X utf8 -m py_compile tests/web/expense-quick-entry-ui.py`（退出0）。后续宿主标准 `npm.cmd run build` 已通过（含 `vue-tsc --noEmit` + `vite build`，61模块，2.23s），宿主 `npm.cmd test` 已通过（172/172，2.60s）。

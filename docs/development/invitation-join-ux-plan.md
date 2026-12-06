@@ -41,29 +41,29 @@
 
 **文件：** 新建 `apps/web/src/invitation-link.ts` 和 `tests/integration/invitation-link.test.ts`。
 
-- [ ] 先测试合法同源 `/join#<43字符token>` 返回token。
-- [ ] 测试外站、错误路径、query、空hash、错误长度及非法字符均被拒绝；拒绝结果不得包含token。
-- [ ] 实现纯函数 `invitationTokenFromLink(value: string, origin: string): string | null`；不读取浏览器全局、不访问网络。
-- [ ] 运行 `node --test tests/integration/invitation-link.test.ts`，确认所有用例通过。
+- [x] 先测试合法同源 `/join#<43字符token>` 返回token。
+- [x] 测试外站、错误路径、query、空hash、错误长度及非法字符均被拒绝；拒绝结果不得包含token。
+- [x] 实现纯函数 `invitationTokenFromLink(value: string, origin: string): string | null`；不读取浏览器全局、不访问网络。
+- [x] 运行 `node --test tests/integration/invitation-link.test.ts`，确认所有用例通过。
 
 ### 任务2：在账本页增加加入入口
 
 **文件：** 修改 `apps/web/src/views/BooksView.vue`，必要时新增小型加入对话框组件；样式放 `apps/web/src/appearance.css`。
 
-- [ ] 在页头增加有明确文案的「加入账本」按钮，空账本时也可见；保留现有创建表单和卡片布局。
-- [ ] 对话框提供邀请链接输入框和「继续」按钮；支持Enter提交、Escape关闭、可见焦点，关闭或失败时保留输入。
-- [ ] 用任务1的纯函数校验；无效输入不触发API请求。有效输入导航到 `/join#<token>`，复用既有路由、预览和确认流程。
-- [ ] 验证登录状态下直接预览；匿名用户从外部邀请登录后仍能恢复邀请并确认加入。
+- [x] 在页头增加有明确文案的「加入账本」按钮，空账本时也可见；保留现有创建表单和卡片布局。
+- [x] 对话框提供邀请链接输入框和「继续」按钮；支持Enter提交、Escape关闭、可见焦点，关闭或失败时保留输入。
+- [x] 用任务1的纯函数校验；无效输入不触发API请求。有效输入导航到 `/join#<token>`，复用既有路由、预览和确认流程。
+- [x] 验证登录状态下直接预览；匿名用户从外部邀请登录后仍能恢复邀请并确认加入。
 
 ### 任务3：完善创建者分享动作
 
 **文件：** 修改 `apps/web/src/components/MembersPanel.vue`。
 
-- [ ] 把已有链接操作统一呈现为「复制邀请链接」和「分享邀请」；调用 `navigator.share` 前检查支持情况并保持用户手势调用。
-- [ ] 浏览器不支持系统分享时提示用户使用复制；用户取消系统分享时不意外复制或消费邀请。
-- [ ] 保留现有「撤销邀请」和24小时/单人说明；生成另一条邀请、撤销或失败时不泄露token到日志/页面外部。
+- [x] 把已有链接操作统一呈现为「复制邀请链接」和「分享邀请」；调用 `navigator.share` 前检查支持情况并保持用户手势调用。
+- [x] 浏览器不支持系统分享时提示用户使用复制；用户取消系统分享时不意外复制或消费邀请。
+- [x] 保留现有「撤销邀请」和24小时/单人说明；生成另一条邀请、撤销或失败时不泄露token到日志/页面外部。
 
-### 任务4：增加本地二维码（依赖门槛）
+### 任务4：增加本地二维码（依赖门槛 — 当前阻塞，未实现）
 
 **文件：** 新建 `apps/web/src/components/InvitationQr.vue`；如获批准，再修改 `apps/web/package.json` 与 `package-lock.json`。
 
@@ -74,13 +74,13 @@
 
 ### 任务5：浏览器回归和项目验收
 
-**文件：** 新建 `tests/web/invitation-join-ui.py`，证据另存 `docs/development/evidence/invitation-join-ux-YYYYMMDD.json`。
+**文件：** 新建 `tests/web/invitation-join-ui.py`，证据另存 `docs/development/evidence/invitation-join-ux-20261206.json`（T9 二维码保持阻塞未实现，不阻塞 T6–T8 隔离验收）。
 
-- [ ] 用模拟API覆盖账本页点击加入、合法链接预览、明确确认、过期/撤销/已用错误、无效链接不请求服务端、复制/系统分享降级和邀请刷新。
-- [ ] 验证空账本和已有账本页均能找到入口；A/B布局在桌面、360px及390px手机宽度无横向溢出；对话框可用键盘关闭。
-- [ ] 自动化不连接MySQL、不创建真实账号、不生成或消费真实邀请；测试证据不写token。
-- [ ] 运行 `npm test`、`npm run typecheck`、`npm run build` 及 `python tests/web/invitation-join-ui.py`；浏览器服务按项目既有5174/3001约束启动，不停止5173/3000服务。
-- [ ] 更新本计划、`docs/development/task_plan.md`、`docs/development/progress.md` 和必要的功能说明；不改写既有验收记录。
+- [x] 用模拟API覆盖账本页点击加入、合法链接预览、明确确认、过期/撤销/已用错误、无效链接不请求服务端、复制/系统分享降级和邀请刷新。
+- [x] 验证空账本和已有账本页均能找到入口；A/B布局在桌面、360px及390px手机宽度无横向溢出；对话框可用键盘关闭。
+- [x] 自动化不连接MySQL、不创建真实账号、不生成或消费真实邀请；测试证据不写token。
+- [x] 运行 `npm test`、`npm run typecheck`、`npm run build` 及 `python -X utf8 tests/web/invitation-join-ui.py`；浏览器服务使用独立临时端口 58146（测后已关闭），未停止 5173/3000/5174/3001 服务。
+- [x] 更新本计划、`docs/development/task_plan.md`、`docs/development/progress.md` 和 `docs/development/findings.md`；不改写既有验收记录。
 
 ## 验收标准
 

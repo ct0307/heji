@@ -7,7 +7,9 @@ import argparse
 import asyncio
 import importlib.util
 import json
+import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,6 +24,8 @@ SPEC.loader.exec_module(baseline)
 BOOK = baseline.BOOK
 BASE = "/books/" + BOOK
 TOKEN = "t7_" + "a" * 40
+TOKEN_B = "t10_" + "b" * 39
+MOCK_APIS = []
 
 
 class CheckFailure(AssertionError):
@@ -53,13 +57,16 @@ class JoinMockApi(baseline.MockApi):
         super().__init__(origin, mode)
         self.anonymous = anonymous
         self.violations = []
+        self.websockets_total = 0
+        self.invitation_statuses = []
         self.books_requested = asyncio.Event()
         self.release_books = asyncio.Event()
-        self.allowed_reads = {"/auth/csrf", "/auth/me", "/books", BASE}
-        self.allowed_reads.update(BASE + suffix for suffix in (
-            "/members", "/balances", "/expenses", "/transfer-requests", "/transfers",
-            "/reports", "/audit-events", "/settlement-window"
-        ))
+        self.allowed_reads = {"/auth/csrf", "/auth/me", "/books", BASE, "/books/mock-book-b"}
+        for prefix in (BASE, "/books/mock-book-b"):
+            self.allowed_reads.update(prefix + suffix for suffix in (
+                "/members", "/balances", "/expenses", "/transfer-requests", "/transfers",
+                "/reports", "/audit-events", "/settlement-window"
+            ))
 
     async def route(self, route):
         request = route.request
@@ -71,7 +78,8 @@ class JoinMockApi(baseline.MockApi):
         if parsed.path == "/api" or parsed.path.startswith("/api/"):
             path = parsed.path.removeprefix("/api/v1")
             if parsed.fragment or (parsed.query and not (request.method == "GET"
-                    and path == BASE + "/expenses" and parsed.query == "limit=20")):
+                    and path in (BASE + "/expenses", "/books/mock-book-b/expenses")
+                    and parsed.query == "limit=20")):
                 await self.block(route)
                 return
             if request.method == "GET" and path in self.allowed_reads:
@@ -83,6 +91,29 @@ class JoinMockApi(baseline.MockApi):
                     await route.fulfill(status=401, json={"error": {
                         "code": "UNAUTHENTICATED", "message": "请先登录"
                     }})
+                    return
+                if path == "/books/mock-book-b" or path.startswith("/books/mock-book-b/"):
+                    self.requests.append(dict(method="GET", path=path))
+                    suffix = path.removeprefix("/books/mock-book-b")
+                    if suffix == "":
+                        payload = {**self.data["book"], "id": "mock-book-b", "name": "模拟旅行账本"}
+                    elif suffix == "/members":
+                        payload = self.data["members"]
+                    elif suffix == "/balances":
+                        payload = self.data["balances"]
+                    elif suffix == "/expenses":
+                        payload = self.data["expenses"]
+                    elif suffix == "/transfer-requests":
+                        payload = self.data["requests"]
+                    elif suffix == "/transfers":
+                        payload = self.data["transfers"]
+                    elif suffix == "/reports":
+                        payload = self.data["reports"]
+                    elif suffix == "/audit-events":
+                        payload = self.data["audit"]
+                    else:
+                        payload = self.data["window"]
+                    await route.fulfill(status=200, json={"data": payload})
                     return
                 await super().route(route)
                 return
@@ -97,16 +128,20 @@ class JoinMockApi(baseline.MockApi):
             if request.method == "POST" and path in (
                 "/invitations/preview", "/invitations/accept", "/auth/login"
             ):
-                self.requests.append(dict(method="POST", path=path))
                 try:
                     body = request.post_data_json
                     valid = isinstance(body, dict)
                     if path.startswith("/invitations/"):
-                        valid = valid and body == {"token": TOKEN}
+                        valid = valid and isinstance(body.get("token"), str) and body["token"] in (TOKEN, TOKEN_B)
                     else:
                         valid = valid and set(body) == {"email", "password"}
                 except (ValueError, TypeError):
                     valid = False
+                    body = {}
+                record = dict(method="POST", path=path)
+                if path.startswith("/invitations/") and isinstance(body, dict):
+                    record["token"] = body.get("token")
+                self.requests.append(record)
                 if not valid or (path == "/invitations/accept" and self.anonymous):
                     self.violations.append("模拟请求契约不符")
                     await route.fulfill(status=422, json={"error": {
@@ -114,15 +149,26 @@ class JoinMockApi(baseline.MockApi):
                     }})
                     return
                 if path == "/invitations/preview":
-                    if self.mode == "preview-failure":
-                        await route.fulfill(status=410, json={"error": {
-                            "code": "INVITATION_GONE", "message": "邀请已过期"
-                        }})
+                    failures = {
+                        "not-found": (404, "INVITATION_NOT_FOUND", "邀请不存在或已失效"),
+                        "expired": (410, "INVITATION_EXPIRED", "邀请已过期，请联系创建者"),
+                        "revoked": (410, "INVITATION_REVOKED", "邀请已撤销，请联系创建者"),
+                        "used": (409, "INVITATION_USED", "邀请已使用，请联系创建者"),
+                    }
+                    if self.mode in ("preview-failure", *failures):
+                        status, code, message = (410, "INVITATION_EXPIRED", "邀请已过期，请联系创建者") if self.mode == "preview-failure" else failures[self.mode]
+                        self.invitation_statuses.append((status, code, message))
+                        await route.fulfill(status=status, json={"error": {"code": code, "message": message}})
                         return
-                    data = dict(bookId=BOOK, bookName=self.data["book"]["name"],
-                                alreadyJoined=False, rejoining=False)
+                    is_b = body["token"] == TOKEN_B
+                    data = dict(bookId=BOOK if not is_b else "mock-book-b",
+                                bookName="模拟合租账本" if not is_b else "模拟旅行账本",
+                                alreadyJoined=self.mode == "already-joined",
+                                rejoining=self.mode == "rejoining")
                 elif path == "/invitations/accept":
-                    data = self.data["book"]
+                    data = dict(self.data["book"])
+                    if body["token"] == TOKEN_B:
+                        data["id"], data["name"] = "mock-book-b", "模拟旅行账本"
                 else:
                     self.anonymous = False
                     data = dict(user=dict(id=baseline.USER, email="mock@example.invalid",
@@ -142,6 +188,7 @@ class JoinMockApi(baseline.MockApi):
         await route.abort("blockedbyclient")
 
     async def websocket(self, socket):
+        self.websockets_total += 1
         parsed = urlsplit(socket.url)
         if (parsed.scheme + "://" + parsed.netloc != "ws://" + urlsplit(self.origin).netloc
                 or parsed.path not in ("/", "/ws")):
@@ -156,8 +203,8 @@ class JoinMockApi(baseline.MockApi):
         def message(raw):
             try:
                 payload = json.loads(raw)
-                if payload.get("type") == "SUBSCRIBE" and payload.get("bookId") == BOOK:
-                    socket.send(json.dumps(dict(type="SUBSCRIBED", bookId=BOOK)))
+                if payload.get("type") == "SUBSCRIBE" and payload.get("bookId") in (BOOK, "mock-book-b"):
+                    socket.send(json.dumps(dict(type="SUBSCRIBED", bookId=payload.get("bookId"))))
                 else:
                     self.violations.append("未安排的 WebSocket 消息")
             except (ValueError, TypeError, AttributeError):
@@ -179,6 +226,7 @@ async def new_page(browser, origin, mode="normal", anonymous=False, interface="a
     )
     context.set_default_timeout(baseline.TIMEOUT)
     api = JoinMockApi(origin, mode, anonymous)
+    MOCK_APIS.append(api)
     await context.route("**/*", api.route)
     await context.route_web_socket("**/*", api.websocket)
     await context.add_init_script("localStorage.setItem('heji.interface', " + json.dumps(interface) + ");" + """
@@ -197,7 +245,7 @@ async def new_page(browser, origin, mode="normal", anonymous=False, interface="a
 
     def console(message):
         page.console_count += 1
-        if any(marker in message.text for marker in (TOKEN, TOKEN[:-1], TOKEN[1:])):
+        if any(marker in message.text for marker in (TOKEN, TOKEN[:-1], TOKEN[1:], TOKEN_B, TOKEN_B[:-1], TOKEN_B[1:])):
             page.leaked = True
         if message.type not in ("error", "warning"):
             return
@@ -206,8 +254,11 @@ async def new_page(browser, origin, mode="normal", anonymous=False, interface="a
                      and message.text == "Failed to load resource: the server responded with a status of 503 (Service Unavailable)")
                     or (anonymous and parsed.path == "/api/v1/auth/me"
                         and message.text == "Failed to load resource: the server responded with a status of 401 (Unauthorized)")
-                    or (mode == "preview-failure" and parsed.path == "/api/v1/invitations/preview"
-                        and message.text == "Failed to load resource: the server responded with a status of 410 (Gone)"))
+                    or (mode in ("preview-failure", "expired", "revoked", "not-found", "used")
+                        and parsed.path == "/api/v1/invitations/preview"
+                        and message.text == "Failed to load resource: the server responded with a status of " +
+                        str({"not-found":404,"expired":410,"revoked":410,"used":409}.get(mode,410)) +
+                        " (" + {"not-found":"Not Found","expired":"Gone","revoked":"Gone","used":"Conflict"}.get(mode,"Gone") + ")"))
         if not expected:
             page.ui_errors.append("console")
     page.on("console", console)
@@ -544,7 +595,7 @@ async def setup_share(page, mode):
 
 async def storage_and_token_clean(page, value):
     storage = await storage_snapshot(page)
-    forbidden = (value, TOKEN, TOKEN[:-1], TOKEN[1:])
+    forbidden = (value, TOKEN, TOKEN[:-1], TOKEN[1:], TOKEN_B, TOKEN_B[:-1], TOKEN_B[1:])
     require(all(secret not in str(key) and secret not in str(item)
                 for secret in forbidden for store in storage.values()
                 for key, item in store.items()), "浏览器存储泄露邀请凭证")
@@ -646,8 +697,165 @@ async def check_invitation_layouts(browser, origin):
                 await context.close()
 
 
-async def main(origin):
+async def check_status_matrix(browser, origin):
+    cases = (("not-found",404,"邀请不存在或已失效"),("expired",410,"邀请已过期，请联系创建者"),
+             ("revoked",410,"邀请已撤销，请联系创建者"),("used",409,"邀请已使用，请联系创建者"))
+    for mode, status, message in cases:
+        context, page, api = await new_page(browser, origin, mode=mode)
+        try:
+            await page.goto(origin + "/books", wait_until="networkidle")
+            modal, field = await open_dialog(page)
+            value = origin + "/join#" + TOKEN
+            await field.fill(value); await field.press("Enter")
+            await expect(page).to_have_url(origin + "/join")
+            alert = page.get_by_role("alert")
+            await expect(alert).to_have_text(message)
+            require(TOKEN not in await alert.inner_text() and value not in await alert.inner_text(), "服务端错误提示泄露凭证")
+            requests = [r["path"] for r in api.requests]
+            require(api.invitation_statuses == [(status, {
+                "not-found":"INVITATION_NOT_FOUND", "expired":"INVITATION_EXPIRED",
+                "revoked":"INVITATION_REVOKED", "used":"INVITATION_USED"}[mode], message)],
+                "模拟服务端状态码或错误契约不符")
+            require(requests.count("/invitations/preview") == 1 and requests.count("/invitations/accept") == 0,
+                    "失效邀请请求次数不符")
+            require(await page.evaluate("sessionStorage.getItem('heji.pendingInvitation') === null"), "服务端失效后未清除待处理邀请")
+            await page.get_by_role("button", name="取消", exact=True).click()
+            await expect(page).to_have_url(origin + "/books")
+            modal, field = await open_dialog(page); await expect(field).to_have_value(value)
+            storage = await storage_snapshot(page)
+            require(all(secret not in str(key) and secret not in str(item)
+                        for secret in (value,TOKEN,TOKEN[:-1],TOKEN[1:],TOKEN_B,TOKEN_B[:-1],TOKEN_B[1:])
+                        for store in storage.values() for key,item in store.items()), "邀请输入泄露至浏览器存储")
+            require(not page.leaked, "控制台出现邀请凭证")
+            isolated(api, page)
+        finally:
+            await context.close()
+
+
+async def check_membership_paths(browser, origin):
+    for mode, message, button in (("already-joined","你已经是账本成员，可以直接进入。","进入账本"),
+                                  ("rejoining","你曾加入过此账本","确认加入账本")):
+        context, page, api = await new_page(browser, origin, mode=mode)
+        try:
+            await page.goto(origin + "/join#" + TOKEN, wait_until="networkidle")
+            await expect(page.get_by_text(message, exact=False)).to_be_visible()
+            action = page.get_by_role("button", name=button, exact=True)
+            await expect(action).to_be_visible()
+            require(sum(r["path"] == "/invitations/accept" for r in api.requests) == 0, "预览自动消费邀请")
+            await action.click()
+            await expect(page).to_have_url(origin + BASE)
+            require(sum(r["path"] == "/invitations/accept" for r in api.requests) == 1, "明确操作后未消费邀请一次")
+            isolated(api, page)
+        finally:
+            await context.close()
+
+
+async def check_same_page_refresh(browser, origin):
+    context, page, api = await new_page(browser, origin)
+    try:
+        await page.goto(origin + "/join#" + TOKEN, wait_until="networkidle")
+        await expect(page.get_by_role("heading", name="模拟合租账本", exact=True)).to_be_visible()
+        await page.evaluate("async () => (await import('/src/router.ts')).router.push('/join#" + TOKEN_B + "')")
+        await expect(page).to_have_url(origin + "/join")
+        await expect(page.get_by_role("heading", name="模拟旅行账本", exact=True)).to_be_visible()
+        await page.get_by_role("button", name="确认加入账本", exact=True).click()
+        await expect(page).to_have_url(origin + "/books/mock-book-b")
+        accepts = [r for r in api.requests if r["path"] == "/invitations/accept"]
+        require(len(accepts) == 1 and accepts[0].get("token") == TOKEN_B, "刷新路径消费了错误邀请")
+        require(not page.leaked, "刷新路径日志泄露凭证")
+        isolated(api, page)
+    finally:
+        await context.close()
+
+
+def shots_directory(value):
+    root = Path(__file__).resolve().parents[2]
+    try:
+        directory = Path(value).expanduser().resolve()
+        valid = (directory != directory.parent and directory != root
+                 and root not in directory.parents and directory not in root.parents
+                 and (not directory.exists() or directory.is_dir()))
+    except (OSError, RuntimeError, ValueError):
+        valid = False
+    if not valid:
+        raise argparse.ArgumentTypeError("截图目录必须位于仓库外，且不能是仓库路径的上级目录")
+    return directory
+
+
+async def take_shot(page, directory, name):
+    if directory is None:
+        return
+    require(re.fullmatch(r"[ab]-(1440|360|390)-[a-z0-9-]+\.png", name) is not None,
+            "截图文件名不在固定白名单内")
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    require(not path.exists(), "截图已存在，拒绝覆盖")
+    await page.screenshot(path=str(path), full_page=True)
+
+
+def make_evidence(scenarios, layouts, api_calls, websockets):
+    return dict(status="passed", task="T10", scope="本地 Vue；全部 API/WS 隔离；无 MySQL/真实账号/真实邀请写入",
+                t9LocalQr="unimplemented_blocked_pending_dependency_approval",
+                scenarios=scenarios, layouts=layouts, isolation="passed",
+                finishedAt=datetime.now(timezone.utc).isoformat(), mockApiCallsTotal=api_calls,
+                mockWebsocketsTotal=websockets)
+
+
+def write_evidence(path, evidence):
+    serialized = json.dumps(evidence, ensure_ascii=False, indent=2) + "\n"
+    forbidden = (TOKEN, TOKEN_B, "/join#", "cookie", "password", "csrfToken")
+    require(not any(item.lower() in serialized.lower() for item in forbidden), "脱敏证据自检失败，拒绝落盘")
+    try:
+        with path.open("x", encoding="utf-8", newline="\n") as output:
+            output.write(serialized)
+    except OSError:
+        raise CheckFailure("证据路径不可写、父目录不存在或文件已存在；拒绝覆盖") from None
+
+
+async def capture_representative_shots(browser, origin, directory):
+    if directory is None:
+        return
+    for interface, width, mode, name in (("a",1440,"normal","a-1440-books-dialog.png"),
+            ("a",360,"empty","a-360-books-empty-dialog-error.png"),
+            ("b",1440,"normal","b-1440-members-share.png"),
+            ("b",390,"normal","b-390-members-share.png")):
+        context, page, api = await new_page(browser, origin, mode=mode, interface=interface, width=width)
+        try:
+            await page.goto(origin + "/books", wait_until="networkidle")
+            if "members-share" in name:
+                await page.goto(origin + BASE + "?tab=members", wait_until="networkidle")
+                await page.get_by_role("button", name="生成一次性邀请", exact=True).click()
+                await expect(page.get_by_role("textbox", name="邀请链接", exact=True)).to_be_visible()
+            else:
+                await open_dialog(page)
+                if "error" in name:
+                    await dialog(page).get_by_role("textbox", name="邀请链接", exact=True).fill("无效链接")
+                    await dialog(page).get_by_role("textbox", name="邀请链接", exact=True).press("Enter")
+                    await expect(dialog(page).get_by_role("alert")).to_be_visible()
+            await take_shot(page, directory, name)
+            isolated(api, page)
+        finally:
+            api.release_books.set()
+            await context.close()
+    for mode, interface, width, name in (("normal","a",390,"a-390-join-preview.png"),
+                                          ("revoked","b",360,"b-360-join-revoked.png")):
+        context, page, api = await new_page(browser, origin, mode=mode, interface=interface, width=width)
+        try:
+            await page.goto(origin + "/join#" + TOKEN, wait_until="networkidle")
+            if mode == "normal":
+                await expect(page.get_by_role("heading", name="模拟合租账本", exact=True)).to_be_visible()
+            else:
+                await expect(page.get_by_role("alert")).to_contain_text("邀请已撤销")
+            await take_shot(page, directory, name)
+            isolated(api, page)
+        finally:
+            await context.close()
+
+
+async def main(origin, shots_dir):
     expect.set_options(timeout=baseline.TIMEOUT)
+    scenarios = {}
+    layouts = []
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
@@ -672,19 +880,47 @@ async def main(origin):
             print("PASS T8 分享挂起期间撤销不被旧结果覆盖", flush=True)
             await check_invitation_layouts(browser, origin)
             print("PASS T8 A/B × 1440/360/390：邀请操作及状态无溢出", flush=True)
+            for key in ("existing_books_dialog", "empty_books_dialog", "valid_join_and_single_use",
+                        "preview_failure_draft", "account_draft_isolation", "path_variant_navigation",
+                        "anonymous_login_restore", "books_responsive_layouts", "share_modes",
+                        "share_revoke_race", "members_responsive_layouts"):
+                scenarios["T7_T8_" + key] = "passed"
+            scenarios["T10_invalid_links_and_dialogs"] = "passed"
+            await check_status_matrix(browser, origin)
+            scenarios["T10_server_invitation_status_matrix"] = "passed"
+            print("PASS T10 服务端 404/410/409 完整状态矩阵、取消后草稿及脱敏", flush=True)
+            await check_membership_paths(browser, origin)
+            scenarios["T10_already_joined_and_rejoining"] = "passed"
+            print("PASS T10 已加入与重新加入均由明确按钮触发消费", flush=True)
+            await check_same_page_refresh(browser, origin)
+            scenarios["T10_same_page_invitation_refresh"] = "passed"
+            print("PASS T10 同页邀请刷新从 A 切换至 B 并消费 B", flush=True)
+            scenarios["T10_layouts_books_and_members"] = "passed"
+            for interface in ("a", "b"):
+                for width in (1440,360,390):
+                    layouts.append(dict(interface=interface,width=width,books={state:"passed" for state in ("existing","empty","error","loading","dialog")},members="passed"))
+            await capture_representative_shots(browser, origin, shots_dir)
         finally:
             await browser.close()
+    return make_evidence(scenarios, layouts, sum(len(api.requests) for api in MOCK_APIS),
+                         sum(api.websockets_total for api in MOCK_APIS))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
+    parser.add_argument("--evidence", type=Path, help="显式写入脱敏 JSON；默认不落盘")
+    parser.add_argument("--shots-dir", type=shots_directory, help="只向仓库外目录写少量 PNG")
     try:
-        asyncio.run(main(parser.parse_args().origin))
+        args = parser.parse_args()
+        evidence = asyncio.run(main(args.origin, args.shots_dir))
+        if args.evidence:
+            write_evidence(args.evidence, evidence)
+        print(json.dumps(evidence, ensure_ascii=False, indent=2), flush=True)
     except CheckFailure as error:
-        print("FAIL T7/T8：" + str(error), file=sys.stderr)
+        print("FAIL T7/T8/T10：" + str(error), file=sys.stderr)
         sys.exit(1)
     except Exception as error:
         # Playwright 异常可能携带输入值、地址和 DOM；只输出固定摘要，不打印 traceback。
-        print("FAIL T7/T8 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
+        print("FAIL T7/T8/T10 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
         sys.exit(1)

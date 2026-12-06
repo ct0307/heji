@@ -1,0 +1,102 @@
+{
+  "status": "passed",
+  "task": "T10",
+  "scope": "本地 Vue；全部 API/WS 隔离；无 MySQL/真实账号/真实邀请写入",
+  "t9LocalQr": "unimplemented_blocked_pending_dependency_approval",
+  "scenarios": {
+    "T7_T8_existing_books_dialog": "passed",
+    "T7_T8_empty_books_dialog": "passed",
+    "T7_T8_valid_join_and_single_use": "passed",
+    "T7_T8_preview_failure_draft": "passed",
+    "T7_T8_account_draft_isolation": "passed",
+    "T7_T8_path_variant_navigation": "passed",
+    "T7_T8_anonymous_login_restore": "passed",
+    "T7_T8_books_responsive_layouts": "passed",
+    "T7_T8_share_modes": "passed",
+    "T7_T8_share_revoke_race": "passed",
+    "T7_T8_members_responsive_layouts": "passed",
+    "T10_invalid_links_and_dialogs": "passed",
+    "T10_server_invitation_status_matrix": "passed",
+    "T10_already_joined_and_rejoining": "passed",
+    "T10_same_page_invitation_refresh": "passed",
+    "T10_layouts_books_and_members": "passed"
+  },
+  "layouts": [
+    {
+      "interface": "a",
+      "width": 1440,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    },
+    {
+      "interface": "a",
+      "width": 360,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    },
+    {
+      "interface": "a",
+      "width": 390,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 1440,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 360,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    },
+    {
+      "interface": "b",
+      "width": 390,
+      "books": {
+        "existing": "passed",
+        "empty": "passed",
+        "error": "passed",
+        "loading": "passed",
+        "dialog": "passed"
+      },
+      "members": "passed"
+    }
+  ],
+  "isolation": "passed",
+  "finishedAt": "2026-12-06T14:45:27.020210+00:00",
+  "mockApiCallsTotal": 635,
+  "mockWebsocketsTotal": 78
+}

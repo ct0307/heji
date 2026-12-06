@@ -95,10 +95,17 @@
 
 ### T7 — 增加账本页加入入口
 
-- 状态：待执行
+- 状态：完成
 - 前置：T6 完成。
 - 范围：在账本页增加可键盘操作的加入入口和邀请链接输入，导航复用现有 `/join`。
 - Done When：空账本和已有账本均可找到入口；有效链接进入既有预览/确认；无效链接给出反馈且不请求 API；登录恢复流程不变。
+
+完成记录：
+- 基线：`0a4df58`
+- 提交：`ede3b5f`（首轮实现与隔离回归）、`7e0bbf8`（模块级纯内存草稿与 `/books` 路由匹配变体修复）、`df44dd7`（补强预览失败/账号切换后的无独立 token 存储断言）
+- 改动文件：`apps/web/src/views/BooksView.vue`、`apps/web/src/appearance.css`、`tests/web/invitation-join-ui.py`、`docs/TASKS.md`
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块）通过、`python -X utf8 -m py_compile tests/web/invitation-join-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/invitation-join-ui.py`（全部 8 项 PASS：已有/空账本入口、键盘 Tab/Escape/Enter 与焦点恢复、多类非法链接零请求/零存储/零日志、有效链接预览与明确确认、预览 410 返回保留内存草稿且无独立 token 存储残留、切换账号草稿隔离、`/books/` 与 `/Books` 变体取消导航反馈与焦点恢复、匿名登录恢复、A/B × 1440/360/390 无溢出）、`tests/web/mobile-book-navigation-ui.py` 与 `tests/web/expense-quick-entry-ui.py` 全部通过（退出 0）。所有接口/WS 隔离，未连接真实 API、WebSocket 或 MySQL；未新增依赖，未修改 `router.ts`、`JoinView.vue`、`MembersPanel.vue`、后端或数据库；模拟 UI 证据不代表真实数据库或生产验收。
+- Reviewer：首轮独立只读审查报告 1 项 P1（`invitationLink` 仅存于组件实例导致预览失败返回丢失输入）和 1 项 P2（`path === '/books'` 未覆盖 `/books/`、`/Books` 变体）；经全新 Codex Writer 修复并补强预览失败/账号切换后存储无独立 token 断言后，最终经独立只读 Reviewer（`invoke-codex.ps1 -Action review`，含完整 `strict-review/SKILL.md` 与 `appearance-ui.py` 上下文）复审结论：未发现 P0/P1/P2 问题（基线 `0a4df58`，目标 `df44dd7`，范围仅 `BooksView.vue`、`appearance.css`、`invitation-join-ui.py`，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）。
 
 ### T8 — 增加邀请分享动作
 

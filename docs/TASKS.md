@@ -180,11 +180,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T13 — 增强统计页占比条与快捷期间
 
-- 状态：待执行
+- 状态：完成
 - 前置：核对现有 `filter()` / `reset()`、日期校验与报表请求；与 T1–T10 无业务组件文件冲突，共享 CSS 串行合并。
 - 范围：增加本月/上月/近30天/全部日期快捷项、本地自然日填值与 `aria-pressed`，手动改日期取消高亮；分类占比条/百分比、垫付承担双指标对齐、相对最高承担金额的排行底色条。使用 BigInt 安全比例及现有 `money()`，不声称百分比合计必为 100%，保留名次与退出标记。
 - 文件范围：`apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`。
 - Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；覆盖跨月/年/闰年、本地日期、非法区间不请求、手动取消高亮、零金额不除零与大额安全比例，小数不折断；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+完成记录：
+- 基线：`71fcce2`
+- 提交：`5b50a26`（`feat(web): add report period presets, BigInt ratio bars, and metric alignment (T13)`）
+- 改动文件：`apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块）通过、`python -X utf8 -m py_compile tests/web/ui-polish-ux-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/ui-polish-ux-ui.py`（T12 原断言 + T13 全量断言通过，覆盖 2024 闰年 2 月与 2025 跨年本地自然日快捷期间、手动改日期取消高亮且同值不自动重选、非法区间零请求、零消费 0% 不除零、大额 `300000000000000003` 分三等分 `33.3%` BigInt 安全比例、并列名次与已退出标记、单行小数不折断、A/B × 1440/360/390 正常/零消费/503 重试无溢出）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/expense-quick-entry-ui.py` 与 `tests/web/invitation-join-ui.py` 全部通过（退出 0）；实际目检 2 张仓库外统计页 PNG 截图（`a-1440-reports-polish.png`、`b-360-reports-polish.png`）确认极端大额与超长姓名下无溢出、无金额折断。既有旧外观回归（`appearance-ui.py`、`appearance-refinement-ui.py`）的既有旧定位器问题同 T12 记录（早于本专项，T13 未改动其相关组件）；`tests/m4/m4-preview-stale-ui.py` 仅作只读兼容性核对，真实 API 脚本未自动运行。所有接口/WS 隔离，无真实 API/数据库连接或写入。
+- Reviewer：独立只读审查（`invoke-codex.ps1 -Action review`，含完整 `strict-review/SKILL.md`、`appearance-ui.py`、`m4-preview-stale-ui.py` 及契约上下文）结论：未发现 P0/P1/P2 问题（基线 `71fcce2`，目标 `5b50a26`，范围仅上述 4 个 T13 文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）。
 
 ### T14 — 优化结算页布局平衡与确认聚焦
 

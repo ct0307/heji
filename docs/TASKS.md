@@ -165,11 +165,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T12 — 收紧账本页头与顶栏层次
 
-- 状态：待执行
+- 状态：完成
 - 前置：核对 T11 已完成的导航与余额显隐基线；与 T1–T10 无业务组件文件冲突，共享 CSS 避免并发修改。
 - 范围：将返回/同步与标题/副信息收紧为两层，保留 `role="status"` 和状态文字；校准 B 样式有/无 `has-overview` 的网格行映射，压缩 ≤700px 顶部留白。保留既有手机顶栏记账隐藏和底部入口，不重做导航。
 - 文件范围：`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`（拟新增，后续任务递增维护）。
 - Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；页头紧凑、状态可读、B 网格无空行错位且无溢出，原导航、余额显隐、按钮可访问名称与路由参数不变；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+完成记录：
+- 基线：`bfa2be2`
+- 提交：`cff95b0`（两层页头结构、B 网格行校准与 `ui-polish-ux-ui.py` 新增）、`14f05a9`（B 手机顶部留白收紧限定至 `:has(.book-workspace)` 并补全 700/701/1000/1001 断点与 A/B 全矩阵空/错恢复断言）
+- 改动文件：`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块）通过、`python -X utf8 -m py_compile tests/web/ui-polish-ux-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/ui-polish-ux-ui.py`（覆盖 A/B × 1440/360/390 正常/空/503 错误重试恢复、B 样式 1001/1000/701/700 断点边界、connecting/live/offline 同步态、长标题自然换行、归档四槽/非归档五槽导航、键盘焦点与无溢出）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/expense-quick-entry-ui.py` 与 `tests/web/invitation-join-ui.py` 全部通过（退出 0）；实际目检 4 张仓库外临时 PNG 截图（`a-1440-overview-header.png`、`b-1440-overview-header.png`、`b-390-members-header.png`、`a-360-archived-header.png`）确认两层页头紧凑、B 右侧总览与页签对齐零多余空行、B 390px 非总览页头稳居顶部无错行。`tests/web/appearance-ui.py` 与 `tests/web/appearance-refinement-ui.py`（输出重定向至临时目录不覆盖旧证据）已实际复跑，均仅失败于早于 T12（T2/T3 快速记账文案变更引入）的旧定位器（“新增开销”与“备注”），未出现 T12 新增失败；`tests/m4/m4-preview-stale-ui.py` 仅做只读兼容性核对（保留 `?tab=settlement` 与结算按钮，未触碰结算组件），原真实 API 脚本未自动运行。所有接口/WS 隔离，无真实 API/数据库连接或写入。
+- Reviewer：首轮独立只读审查零 P0/P1、提出 2 项 P2（B 手机顶部留白限定 `:has(.book-workspace)`、补全中间断点及空/错矩阵）；收口后经独立只读终审（`invoke-codex.ps1 -Action review`，含完整 `strict-review/SKILL.md`、`appearance-ui.py`、`m4-preview-stale-ui.py` 及契约上下文，16 秒完成）结论：未发现 P0/P1/P2 问题，无待补上下文文件（基线 `bfa2be2`，目标 `14f05a9`，范围仅上述 4 个 T12 文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）。
 
 ### T13 — 增强统计页占比条与快捷期间
 

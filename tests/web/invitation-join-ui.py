@@ -106,6 +106,11 @@ class JoinMockApi(baseline.MockApi):
                     }})
                     return
                 if path == "/invitations/preview":
+                    if self.mode == "preview-failure":
+                        await route.fulfill(status=410, json={"error": {
+                            "code": "INVITATION_GONE", "message": "邀请已过期"
+                        }})
+                        return
                     data = dict(bookId=BOOK, bookName=self.data["book"]["name"],
                                 alreadyJoined=False, rejoining=False)
                 elif path == "/invitations/accept":
@@ -192,7 +197,9 @@ async def new_page(browser, origin, mode="normal", anonymous=False, interface="a
         expected = ((mode == "error" and parsed.path == "/api/v1/books"
                      and message.text == "Failed to load resource: the server responded with a status of 503 (Service Unavailable)")
                     or (anonymous and parsed.path == "/api/v1/auth/me"
-                        and message.text == "Failed to load resource: the server responded with a status of 401 (Unauthorized)"))
+                        and message.text == "Failed to load resource: the server responded with a status of 401 (Unauthorized)")
+                    or (mode == "preview-failure" and parsed.path == "/api/v1/invitations/preview"
+                        and message.text == "Failed to load resource: the server responded with a status of 410 (Gone)"))
         if not expected:
             page.ui_errors.append("console")
     page.on("console", console)
@@ -354,6 +361,85 @@ async def check_valid(browser, origin):
         await context.close()
 
 
+async def check_preview_failure_draft(browser, origin):
+    context, page, api = await new_page(browser, origin, mode="preview-failure")
+    try:
+        await page.goto(origin + "/books", wait_until="networkidle")
+        modal, field = await open_dialog(page)
+        value = origin + "/join#" + TOKEN
+        await field.fill(value)
+        await field.press("Enter")
+        await expect(page).to_have_url(origin + "/join")
+        await expect(page.get_by_role("alert")).to_contain_text("邀请已过期")
+        require(sum(r["path"] == "/invitations/preview" for r in api.requests) == 1,
+                "预览失败场景未恰好请求一次")
+        await page.get_by_role("button", name="取消", exact=True).click()
+        await expect(page).to_have_url(origin + "/books")
+        modal, field = await open_dialog(page)
+        await expect(field).to_have_value(value)
+        storage = await storage_snapshot(page)
+        require(all(value not in item for store in storage.values() for item in store.values()),
+                "邀请草稿写入了 sessionStorage 或 localStorage")
+        require(not page.leaked, "控制台出现邀请凭证")
+        isolated(api, page)
+    finally:
+        await context.close()
+
+
+async def check_account_draft_isolation(browser, origin):
+    context, page, api = await new_page(browser, origin)
+    try:
+        await page.goto(origin + "/books", wait_until="networkidle")
+        modal, field = await open_dialog(page)
+        value = origin + "/join#" + TOKEN
+        await field.fill(value)
+        await field.press("Enter")
+        await expect(page).to_have_url(origin + "/join")
+        # 路由切换期间模拟当前会话换成另一位用户，再由 JoinView 返回账本页。
+        await page.evaluate("""async () => {
+          const {session} = await import('/src/api.ts');
+          session.user = {...session.user, id: 'different-user'};
+        }""")
+        await page.get_by_role("button", name="取消", exact=True).click()
+        await expect(page).to_have_url(origin + "/books")
+        modal, field = await open_dialog(page)
+        await expect(field).to_have_value("")
+        require(not page.leaked, "控制台出现邀请凭证")
+        isolated(api, page)
+    finally:
+        await context.close()
+
+
+async def check_path_variant_navigation_failure(browser, origin):
+    for path in ("/books/", "/Books"):
+        context, page, api = await new_page(browser, origin)
+        try:
+            await page.goto(origin + path, wait_until="networkidle")
+            await expect(page.get_by_role("heading", name="我的账本", exact=True)).to_be_visible()
+            modal, field = await open_dialog(page, keyboard=True)
+            value = origin + "/join#" + TOKEN
+            await field.fill(value)
+            await page.evaluate("""async () => {
+              const {router} = await import('/src/router.ts');
+              window.__removeJoinGuard = router.beforeEach(to => to.path === '/join' ? false : true);
+            }""")
+            await field.press("Enter")
+            modal = dialog(page)
+            await expect(modal).to_be_visible()
+            await expect(modal.get_by_role("alert")).to_contain_text("暂时无法打开邀请")
+            await expect(modal.get_by_role("textbox", name="邀请链接", exact=True)).to_have_value(value)
+            await expect(modal.get_by_role("textbox", name="邀请链接", exact=True)).to_be_focused()
+            await page.evaluate("window.__removeJoinGuard?.()")
+            await page.keyboard.press("Escape")
+            await expect(modal).to_be_hidden()
+            await expect(entry(page)).to_be_focused()
+            require(not api.requests or not any(r["path"] == "/invitations/preview" for r in api.requests),
+                    "取消导航错误触发了邀请预览")
+            isolated(api, page)
+        finally:
+            await context.close()
+
+
 async def check_login_restore(browser, origin):
     context, page, api = await new_page(browser, origin, anonymous=True)
     try:
@@ -413,6 +499,12 @@ async def main(origin):
                 print("PASS 入口、键盘焦点、保留输入及非法链接零请求：" + mode, flush=True)
             await check_valid(browser, origin)
             print("PASS 合法链接预览、hash 清理与明确确认", flush=True)
+            await check_preview_failure_draft(browser, origin)
+            print("PASS 预览 410 后返回账本仍保留内存输入", flush=True)
+            await check_account_draft_isolation(browser, origin)
+            print("PASS 切换账号后不泄露旧账号邀请草稿", flush=True)
+            await check_path_variant_navigation_failure(browser, origin)
+            print("PASS 路径变体的取消导航反馈与键盘焦点", flush=True)
             await check_login_restore(browser, origin)
             print("PASS 匿名邀请登录恢复与明确确认", flush=True)
             await check_layouts(browser, origin)

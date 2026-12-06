@@ -1,5 +1,20 @@
+<script lang="ts">
+import { watch } from 'vue';
+import { session } from '../api.ts';
+
+let invitationDraftUserId: string | null = null;
+let invitationDraft = '';
+
+watch(() => session.user?.id ?? null, userId => {
+  if (invitationDraftUserId !== userId) {
+    invitationDraftUserId = userId;
+    invitationDraft = '';
+  }
+}, { immediate: true, flush: 'sync' });
+</script>
+
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api.ts';
 import { invitationTokenFromLink } from '../invitation-link.ts';
@@ -9,11 +24,24 @@ async function load(){loading.value=true;error.value='';try{books.value=await ap
 async function create(){if(busy.value)return;busy.value=true;error.value='';try{const book=await api<BookDto>('/books','POST',{name:name.value});await router.push('/books/'+book.id)}catch(cause){error.value=cause instanceof Error?cause.message:'无法创建账本'}finally{busy.value=false}}
 const joinDialog=ref<HTMLDialogElement|null>(null),joinTrigger=ref<HTMLButtonElement|null>(null),joinInput=ref<HTMLInputElement|null>(null);
 const invitationLink=ref(''),joinError=ref(''),joining=ref(false);
+let booksViewMounted=false;
+watch(()=>session.user?.id??null,userId=>{
+  if(!userId){invitationDraftUserId=null;invitationDraft='';invitationLink.value='';return}
+  if(invitationDraftUserId!==userId){invitationDraftUserId=userId;invitationDraft=''}
+  invitationLink.value=invitationDraft;
+},{immediate:true,flush:'sync'});
+watch(invitationLink,value=>{
+  const userId=session.user?.id??null;
+  if(!userId){invitationDraftUserId=null;invitationDraft='';return}
+  if(invitationDraftUserId===userId)invitationDraft=value;
+},{flush:'sync'});
 function openJoin(){joinError.value='';joinDialog.value?.showModal();joinInput.value?.focus()}
 function closeJoin(){joinDialog.value?.close()}
+function isBooksRoute(){return router.currentRoute.value.matched.some(record=>record.path==='/books')}
+function showJoinFailure(){joinError.value='暂时无法打开邀请，请重试。';joinDialog.value?.showModal();joinInput.value?.focus()}
 function restoreJoinFocus(){
   // 导航成功后组件会卸载，不能把焦点从新页面拉回旧入口。
-  if(!joining.value&&router.currentRoute.value.path==='/books')joinTrigger.value?.focus({preventScroll:true});
+  if(booksViewMounted&&!joining.value&&isBooksRoute())joinTrigger.value?.focus({preventScroll:true});
 }
 function joinBackdrop(event:MouseEvent){
   if(event.target!==joinDialog.value||!joinDialog.value)return;
@@ -25,15 +53,19 @@ async function continueJoin(){
   const token=invitationTokenFromLink(invitationLink.value,window.location.origin);
   if(!token){joinError.value='邀请链接无效，请粘贴当前站点的完整邀请链接，不要附加查询参数。';return}
   joining.value=true;joinError.value='';closeJoin();
-  try{await router.push('/join#'+token)}catch{joinError.value='暂时无法打开邀请，请重试。'}
+  try{
+    const failure=await router.push('/join#'+token);
+    if(failure&&booksViewMounted&&isBooksRoute())showJoinFailure();
+  }catch{
+    if(booksViewMounted&&isBooksRoute())showJoinFailure();
+  }
   finally{
     joining.value=false;
-    if(router.currentRoute.value.path==='/books'){
-      joinError.value='暂时无法打开邀请，请重试。';joinDialog.value?.showModal();joinInput.value?.focus();
-    }
+    if(booksViewMounted&&isBooksRoute()&&!joinDialog.value?.open)showJoinFailure();
   }
 }
-onMounted(load);
+onMounted(()=>{booksViewMounted=true;load()});
+onBeforeUnmount(()=>{booksViewMounted=false});
 </script>
 <template>
   <header class="page-heading books-heading"><div><p class="eyebrow">共同记账</p><h1>我的账本</h1><p class="muted">聚餐、旅行、合租，各有一本清楚的账。</p></div><button ref="joinTrigger" type="button" class="secondary join-book-trigger" aria-haspopup="dialog" @click="openJoin">加入账本</button></header>

@@ -1,4 +1,4 @@
-"""T7 加入入口回归；由调用者启动本地 Vue，HTTP/WS 全 Mock，不连接真实服务。
+"""T7/T8 加入入口和邀请分享回归；由调用者启动本地 Vue，HTTP/WS 全 Mock，不连接真实服务。
 
 仅输出固定场景摘要，不保存请求体、浏览器日志、截图或邀请凭证。
 后续 T8/T10 可在此隔离基础上递增覆盖分享及邀请状态。
@@ -85,6 +85,14 @@ class JoinMockApi(baseline.MockApi):
                     }})
                     return
                 await super().route(route)
+                return
+            if request.method == "POST" and path == BASE + "/invitations":
+                self.requests.append(dict(method="POST", path=path))
+                await route.fulfill(status=201, json={"data": {"id": "mock-invitation-id", "token": TOKEN}})
+                return
+            if request.method == "POST" and path == BASE + "/invitations/mock-invitation-id/revoke":
+                self.requests.append(dict(method="POST", path=path))
+                await route.fulfill(status=200, json={"data": {"revoked": True}})
                 return
             if request.method == "POST" and path in (
                 "/invitations/preview", "/invitations/accept", "/auth/login"
@@ -497,6 +505,147 @@ async def check_layouts(browser, origin):
                     await context.close()
 
 
+async def open_invitation(browser, origin, width=1440, interface="a"):
+    context, page, api = await new_page(browser, origin, interface=interface, width=width)
+    try:
+        await page.goto(origin + BASE + "?tab=members", wait_until="networkidle")
+        await expect(page.get_by_role("heading", name="邀请朋友加入", exact=True)).to_be_visible()
+        await page.get_by_role("button", name="生成一次性邀请", exact=True).click()
+        link = page.get_by_role("textbox", name="邀请链接", exact=True)
+        await expect(link).to_be_visible()
+        value = await link.input_value()
+        require(value == origin + "/join#" + TOKEN, "模拟邀请链接不符")
+        for name in ("复制邀请链接", "分享邀请", "撤销邀请"):
+            button = page.get_by_role("button", name=name, exact=True)
+            await expect(button).to_be_visible()
+            require((await button.bounding_box())["height"] >= 44, "邀请操作按钮高度不足")
+        await expect(page.locator(".invitation-panel")).to_contain_text("24小时")
+        await expect(page.locator(".invitation-panel")).to_contain_text("一人一条")
+        return context, page, api, value
+    except BaseException:
+        await context.close()
+        raise
+
+
+async def setup_share(page, mode):
+    await page.evaluate("""mode => {
+      window.__shareCalls = []; window.__clipboardWrites = [];
+      Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText: async value => window.__clipboardWrites.push(value)}});
+      Object.defineProperty(navigator, 'share', {configurable:true, value: payload => {
+        window.__shareCalls.push(payload);
+        if (mode === 'pending') return new Promise(resolve => window.__shareResolve = resolve);
+        if (mode === 'abort') return Promise.reject(Object.assign(new Error('private token ' + payload.url), {name:'AbortError'}));
+        if (mode === 'failure') return Promise.reject(new Error('private token ' + payload.url));
+        return Promise.resolve();
+      }});
+      Object.defineProperty(navigator, 'canShare', {configurable:true, value: payload => mode !== 'unsupported'});
+    }""", mode)
+
+
+async def storage_and_token_clean(page, value):
+    storage = await storage_snapshot(page)
+    forbidden = (value, TOKEN, TOKEN[:-1], TOKEN[1:])
+    require(all(secret not in str(key) and secret not in str(item)
+                for secret in forbidden for store in storage.values()
+                for key, item in store.items()), "浏览器存储泄露邀请凭证")
+    require(not page.leaked, "日志泄露邀请凭证")
+
+
+async def invitation_status(page, value, message):
+    status = page.locator(".success-note[role='status']")
+    await expect(status).to_contain_text(message)
+    text = await status.inner_text()
+    require(TOKEN not in text and value not in text, "邀请状态提示泄露凭证")
+
+
+async def check_sharing(browser, origin):
+    for mode in ("success", "abort", "failure", "unsupported"):
+        context, page, api, value = await open_invitation(browser, origin)
+        try:
+            await setup_share(page, mode)
+            before = len(api.requests)
+            await page.get_by_role("button", name="复制邀请链接", exact=True).click()
+            await page.wait_for_function("() => window.__clipboardWrites.length === 1")
+            require(await page.evaluate("window.__clipboardWrites[0]") == value, "复制内容与邀请链接不同")
+            require(len(api.requests) == before, "复制邀请触发额外 API 请求")
+            await page.get_by_role("button", name="分享邀请", exact=True).click()
+            if mode == "success":
+                await invitation_status(page, value, "已打开系统分享")
+                payload = await page.evaluate("window.__shareCalls[0]")
+                require(payload["url"] == value and payload["title"] == "加入共享账本：模拟合租账本"
+                        and payload["text"] == "邀请你加入「模拟合租账本」共享账本（一次性链接，24小时内有效）", "系统分享载荷不符")
+            elif mode == "abort":
+                await invitation_status(page, value, "已取消系统分享")
+                require(await page.evaluate("window.__clipboardWrites.length") == 1, "取消分享意外写入剪贴板")
+            elif mode == "failure":
+                await invitation_status(page, value, "请点击「复制邀请链接」")
+                require("private" not in await page.locator(".success-note[role='status']").inner_text(), "提示透出底层异常")
+                require(await page.evaluate("window.__clipboardWrites.length") == 1, "分享失败意外写入剪贴板")
+                await page.get_by_role("button", name="复制邀请链接", exact=True).click()
+                await page.wait_for_function("() => window.__clipboardWrites.length === 2")
+            else:
+                await invitation_status(page, value, "不支持系统分享")
+                require(await page.evaluate("window.__shareCalls.length === 0 && window.__clipboardWrites.length === 1"), "能力检测失败仍调用分享或剪贴板")
+                await page.get_by_role("button", name="复制邀请链接", exact=True).click()
+                await page.wait_for_function("() => window.__clipboardWrites.length === 2")
+            require(not any(r["path"] in ("/invitations/preview", "/invitations/accept") for r in api.requests), "分享触发预览或消费邀请")
+            await storage_and_token_clean(page, value)
+            isolated(api, page)
+        finally:
+            await context.close()
+
+    context, page, api, value = await open_invitation(browser, origin)
+    try:
+        require(await page.evaluate("""() => { Object.defineProperty(navigator, 'share', {configurable:true, value:undefined}); window.__clipboardWrites=[]; Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async v=>window.__clipboardWrites.push(v)}}); return typeof navigator.share !== 'function'; }"""), "navigator.share 模拟仍可调用")
+        await page.get_by_role("button", name="分享邀请", exact=True).click()
+        await invitation_status(page, value, "不支持系统分享")
+        require(await page.evaluate("window.__clipboardWrites.length") == 0, "缺少 share 时意外复制")
+        await page.get_by_role("button", name="复制邀请链接", exact=True).click()
+        await page.wait_for_function("() => window.__clipboardWrites.length === 1")
+        require(await page.evaluate("window.__clipboardWrites[0]") == value, "缺少 share 时复制内容不符")
+        await storage_and_token_clean(page, value)
+        isolated(api, page)
+    finally:
+        await context.close()
+
+
+async def check_share_revoke_race(browser, origin):
+    context, page, api, value = await open_invitation(browser, origin)
+    try:
+        await setup_share(page, "pending")
+        await page.get_by_role("button", name="分享邀请", exact=True).click()
+        await page.wait_for_function("() => window.__shareCalls.length === 1")
+        await page.get_by_role("button", name="撤销邀请", exact=True).click()
+        await invitation_status(page, value, "邀请已撤销")
+        await page.evaluate("window.__shareResolve()")
+        await page.wait_for_timeout(50)
+        await invitation_status(page, value, "邀请已撤销")
+        await expect(page.get_by_role("button", name="生成一次性邀请", exact=True)).to_be_visible()
+        await storage_and_token_clean(page, value)
+        isolated(api, page)
+    finally:
+        await context.close()
+
+
+async def check_invitation_layouts(browser, origin):
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            context, page, api, value = await open_invitation(browser, origin, width, interface)
+            try:
+                await setup_share(page, "success")
+                await page.get_by_role("button", name="分享邀请", exact=True).click()
+                await invitation_status(page, value, "已打开系统分享")
+                await no_overflow(page)
+                for name in ("复制邀请链接", "分享邀请", "撤销邀请"):
+                    await expect(page.get_by_role("button", name=name, exact=True)).to_be_visible()
+                    box = await page.get_by_role("button", name=name, exact=True).bounding_box()
+                    require(box["x"] >= 0 and box["x"] + box["width"] <= width, "邀请操作按钮被遮挡或越界")
+                await storage_and_token_clean(page, value)
+                isolated(api, page)
+            finally:
+                await context.close()
+
+
 async def main(origin):
     expect.set_options(timeout=baseline.TIMEOUT)
     async with async_playwright() as playwright:
@@ -517,6 +666,12 @@ async def main(origin):
             print("PASS 匿名邀请登录恢复与明确确认", flush=True)
             await check_layouts(browser, origin)
             print("PASS A/B × 1440/360/390：已有、空、错、加载、对话框及反馈无溢出", flush=True)
+            await check_sharing(browser, origin)
+            print("PASS T8 复制、系统分享成功/取消/失败及能力降级，剪贴板与存储隔离", flush=True)
+            await check_share_revoke_race(browser, origin)
+            print("PASS T8 分享挂起期间撤销不被旧结果覆盖", flush=True)
+            await check_invitation_layouts(browser, origin)
+            print("PASS T8 A/B × 1440/360/390：邀请操作及状态无溢出", flush=True)
         finally:
             await browser.close()
 
@@ -527,9 +682,9 @@ if __name__ == "__main__":
     try:
         asyncio.run(main(parser.parse_args().origin))
     except CheckFailure as error:
-        print("FAIL T7：" + str(error), file=sys.stderr)
+        print("FAIL T7/T8：" + str(error), file=sys.stderr)
         sys.exit(1)
     except Exception as error:
         # Playwright 异常可能携带输入值、地址和 DOM；只输出固定摘要，不打印 traceback。
-        print("FAIL T7 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
+        print("FAIL T7/T8 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
         sys.exit(1)

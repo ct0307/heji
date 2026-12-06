@@ -275,6 +275,12 @@ fieldset { min-width: 0; }
 .member-list li { border-color: var(--line); min-width: 0; }
 .member-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .member-list .push-right { flex: 0 0 auto; }
+.invitation-panel { min-width: 0; }
+.invitation-panel > label { display: grid; min-width: 0; gap: 8px; }
+.invitation-panel > label input { width: 100%; min-width: 0; }
+.invitation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.invitation-actions button { min-height: 44px; }
+.invitation-actions .primary { flex: 0 1 auto; }
 .audit-list > li { border-color: var(--line); font-size: 13px; }
 .audit-list time { color: var(--muted); font-size: 12px; }
 .join-panel { margin: 20px auto; }
@@ -558,6 +564,9 @@ fieldset { min-width: 0; }
   .audit-list > li { display: grid; gap: 6px; }
   .audit-list time { white-space: normal; }
   .member-list .push-right { font-size: 12px; }
+  .invitation-actions { gap: 8px; }
+  .invitation-actions button { flex: 1 1 135px; min-width: 0; }
+  .invitation-actions .primary { flex-basis: 100%; }
   .join-panel { margin: 0; }
   .fields { grid-template-columns: 1fr; }
   :root[data-interface='b'] .sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: 13px 18px 0; gap: 8px 15px; }

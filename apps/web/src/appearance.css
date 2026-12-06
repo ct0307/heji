@@ -636,3 +636,25 @@ fieldset { min-width: 0; }
   :root[data-interface='b'] .book-workspace.has-overview>.book-tabs{grid-column:1;grid-row:5}
   :root[data-interface='b'] .book-workspace.has-overview>.book-content{grid-column:1;grid-row:6}
 }
+
+/* T7：账本页加入入口与原生模态；颜色跟随 A/B 主题变量。 */
+.books-heading { flex-wrap: wrap; }
+.books-heading > div { flex: 1 1 280px; }
+.join-book-trigger { flex: none; min-height: 44px; white-space: nowrap; }
+.join-book-dialog { width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 24px 100px #172a2529; }
+.join-book-dialog::backdrop { background: #17252c66; backdrop-filter: blur(3px); }
+.join-book-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.join-book-heading h2 { font-size: 24px; }
+.join-book-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-size: 25px; }
+.join-book-close:hover { background: var(--page); color: var(--ink); }
+.join-book-dialog > .muted { margin-top: 14px; line-height: 1.8; }
+.join-book-dialog form { display: grid; gap: 18px; margin-top: 24px; }
+.join-book-dialog input { width: 100%; min-width: 0; }
+.join-book-dialog .error { margin: 0; overflow-wrap: anywhere; }
+.join-book-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.join-book-actions button { min-height: 44px; min-width: 88px; }
+@media (max-width: 700px) {
+  .books-heading > div { flex-basis: 100%; }
+  .join-book-dialog { padding: 24px 20px; }
+  .join-book-heading h2 { font-size: 22px; }
+}

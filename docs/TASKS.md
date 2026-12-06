@@ -130,10 +130,17 @@
 
 ### T10 — 完成邀请流程隔离浏览器验收
 
-- 状态：待执行
+- 状态：完成
 - 前置：T6–T8 完成；T9 若未获依赖许可则明确标为未实现，不阻塞其余验收。
 - 范围：无效/过期/撤销/已使用邀请，明确确认、复制/分享、空状态和 A/B 桌面/手机布局。
 - Done When：隔离回归及项目测试、类型检查、构建通过；无真实 API、数据库、账号或邀请写入；验收记录不含 token。
+
+完成记录：
+- 基线：`a804b08`
+- 提交：`30a838f`（`test(web): complete invitation join isolated acceptance and handoff (T10)`）
+- 改动文件：`tests/web/invitation-join-ui.py`、`docs/development/evidence/invitation-join-ux-20261206.json`、`docs/development/invitation-join-ux-plan.md`、`docs/development/task_plan.md`、`docs/development/progress.md`、`docs/development/findings.md`、`docs/TASKS.md`（未修改业务源码或依赖；T9 本地二维码继续保持阻塞未实现）
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块，904ms）通过、`python -X utf8 -m py_compile tests/web/invitation-join-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `python -X utf8 tests/web/invitation-join-ui.py --origin http://127.0.0.1:58146 --evidence docs/development/evidence/invitation-join-ux-20261206.json --shots-dir "$env:TEMP\heji-t10-shots-20261206"` 全量 14/14 PASS（覆盖 T7/T8 原 11 项 + 服务端 404/410/409 状态矩阵、已加入/重新加入预览、同页邀请刷新、`mock-book-b` 隔离切换），同端口复跑 `tests/web/mobile-book-navigation-ui.py` 与 `tests/web/expense-quick-entry-ui.py` 全部通过（退出 0）；脱敏证据 JSON 核验 0 token/敏感信息残留，且明确标注 `t9LocalQr: "unimplemented_blocked_pending_dependency_approval"`；已实际目检 6 张仓库外临时 PNG 截图（`a-1440-books-dialog.png`、`a-360-books-empty-dialog-error.png`、`b-1440-members-share.png`、`b-390-members-share.png`、`a-390-join-preview.png`、`b-360-join-revoked.png`）确认无溢出、无截断。所有接口/WS 隔离，无真实 API/数据库/账号/邀请写入，不代表真实数据库、跨设备扫码、真实系统分享面板或生产验收。
+- Reviewer：独立只读审查（`invoke-codex.ps1 -Action review`，含完整 `strict-review/SKILL.md`、`mysql-store.ts`、`JoinView.vue`、`appearance-ui.py` 及契约上下文，18 秒完成）结论：未发现 P0/P1/P2 问题，无待补上下文文件（基线 `a804b08`，目标 `30a838f`，范围仅上述 6 个 T10 文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）。
 
 ## 手机导航与余额区域
 

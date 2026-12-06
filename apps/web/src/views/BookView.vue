@@ -31,10 +31,14 @@ document.addEventListener('visibilitychange',visibility);onBeforeUnmount(()=>{se
 </script>
 <template>
   <section class="book-workspace" :class="{'has-overview':activeTab==='overview'}">
-  <RouterLink class="text-button book-back" to="/books">← 我的账本</RouterLink><p v-if="loading&&!book" role="status">正在核对账本与余额…</p><p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="reload">重新加载</button></p>
+  <div class="book-utility-bar">
+    <RouterLink class="text-button book-back" to="/books">← 我的账本</RouterLink>
+    <p v-if="book&&snapshot" class="sync-status" :data-state="syncState" role="status">{{ syncLabel }}</p>
+  </div>
+  <p v-if="loading&&!book" role="status">正在核对账本与余额…</p>
+  <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="reload">重新加载</button></p>
   <template v-if="book&&snapshot">
     <header class="page-heading book-heading"><div class="book-heading-copy"><p class="eyebrow">共享账本 · 人民币</p><h1>{{ book.name }}</h1><p class="muted book-meta">{{ members.filter(m=>m.status==='ACTIVE').length }}位成员 · {{ book.isArchived?'已归档，仅可查看':'共同维护，收付有据' }}</p></div><div class="heading-actions"><button class="text-button" :disabled="loading" @click="reload">刷新账本</button><button v-if="!book.isArchived" class="primary record-expense" @click="addExpense">＋ 记一笔</button></div></header>
-    <p class="sync-status" :data-state="syncState" role="status">{{ syncLabel }}</p>
     <section v-if="activeTab==='overview'" class="ledger-overview" aria-label="当前账本概览"><div class="personal-balance" :data-direction="BigInt(ownBalance)>0n?'receivable':BigInt(ownBalance)<0n?'payable':'settled'"><p class="overview-label">{{ balanceTitle }}</p><strong class="hero-number"><span class="overview-currency">¥</span>{{ money((BigInt(ownBalance)<0n?-BigInt(ownBalance):BigInt(ownBalance)).toString()) }}</strong><span class="small overview-caption">{{ !hasExpenses?'记下第一笔后显示成员应收与应付':snapshot.isSettled?'当前账本已结清':snapshot.pendingCount?'还有登记等待双方核对':'仅已确认转账计入余额' }}</span></div><div class="overview-detail"><p class="overview-label">共同消费</p><strong>¥{{ money(snapshot.expenseTotalFen) }}</strong><span class="small muted overview-caption">当前有效开销</span></div><button type="button" class="overview-detail pending-shortcut" @click="selectTab('settlement')"><p class="overview-label">待确认登记</p><strong>{{ snapshot.pendingCount }} <span class="small">笔</span></strong><span class="small muted overview-caption">{{ snapshot.pendingCount?'待双方核对 · 尚未计入余额':'暂无待确认登记' }} →</span></button></section>
     <nav class="book-tabs" aria-label="账本导航"><button v-for="tab in tabs" :key="tab.id" type="button" :class="{active:primaryTab===tab.id,'settlement-tab':tab.id==='settlement'}" :aria-current="primaryTab===tab.id?'page':undefined" @click="selectTab(tab.id)"><span>{{ tab.id==='settlement'?'结算与确认':tab.title }}</span><span v-if="tab.id==='settlement'" class="mobile-tab-label">结算</span><span v-if="tab.id==='settlement'&&snapshot.pendingCount" class="count-badge">{{ snapshot.pendingCount }}</span></button></nav>
     <nav class="mobile-book-nav" :class="{'is-archived':book.isArchived}" aria-label="手机快捷导航">

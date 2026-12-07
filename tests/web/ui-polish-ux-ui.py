@@ -455,6 +455,286 @@ async def report_layouts(browser, origin, shots_dir):
                     await context.close()
 
 
+class SettlementMockApi(baseline.MockApi):
+    """T14 的读取、冲突和短时窗口均在内存模拟，未知请求仍由基类拒绝。"""
+    def __init__(self, origin, mode="normal"):
+        super().__init__(origin, mode)
+        self.list_error = False
+        self.preview_error = False
+        self.stale = False
+        self.confirms = []
+        self.preview_reads = 0
+        self.window_gate = None
+        self.window_posts = 0
+        self.window_closed = False
+        if mode != "empty":
+            self.data["snapshot"]["suggestions"].append(dict(
+                fromMemberId=baseline.OWN, toMemberId=baseline.OTHER, amountFen="12345"))
+            original = self.data["requests"][0]
+            self.data["requests"] = [dict(original, id=original["id"] if i == 0 else f"pending-{i}",
+                kind="NORMAL" if i < 2 else "REVERSAL",
+                counterpartyMemberId=baseline.OWN if i % 2 == 0 else baseline.OTHER,
+                initiatorMemberId=baseline.OTHER if i % 2 == 0 else baseline.OWN,
+                note="用于核对长说明自然换行与手机操作区域" * 3) for i in range(4)]
+            self.data["members"][1]["displayName"] = "用于结算核对的长姓名成员"
+
+    def window(self):
+        result = super().window()
+        if self.window_started:
+            now = baseline.datetime.now(baseline.timezone.utc)
+            expires = self.window_started + baseline.timedelta(seconds=6)
+            result["expiresAt"] = expires.isoformat()
+            if self.window_closed or now >= expires:
+                result.update(state="CLOSED" if self.window_closed else "EXPIRED", canClose=False)
+        return result
+
+    async def route(self, route):
+        request = route.request
+        path = urlsplit(request.url).path.removeprefix("/api/v1")
+        base = f"/books/{BOOK}"
+        preview_path = f"{base}/transfer-requests/{baseline.REQUEST}/preview"
+        confirm_path = preview_path.removesuffix("preview") + "confirm"
+        window_path = preview_path.removesuffix("preview") + "settlement-window"
+        handled = (request.method == "GET" and path == preview_path or
+                   request.method == "GET" and path == base + "/transfer-requests" and self.list_error or
+                   request.method == "POST" and path in (confirm_path, window_path, base + "/settlement-windows/mock-window/close"))
+        if not handled:
+            await super().route(route)
+            return
+        self.requests.append(dict(method=request.method, path=path))
+        if request.method == "GET" and path == base + "/transfer-requests" or path == preview_path and self.preview_error:
+            await route.fulfill(status=503, json={"error": {"code": "MOCK_UNAVAILABLE", "message": "模拟加载转账失败"}})
+            return
+        if path == preview_path:
+            self.preview_reads += 1
+            data = self.data["preview"]
+        elif path == confirm_path:
+            self.confirms.append(dict(body=request.post_data_json, key=request.headers.get("idempotency-key")))
+            if self.stale and len(self.confirms) == 1:
+                self.data["preview"] = copy.deepcopy(self.data["preview"])
+                self.data["preview"].update(expectedRequestRevision="2", expectedFinancialVersion="8")
+                self.data["preview"]["request"]["revision"] = "2"
+                self.data["preview"]["beforeBalances"][0]["balanceFen"] = "6050"
+                await route.fulfill(status=409, json={"error": {"code": "PREVIEW_STALE", "message": "预览已过期"}})
+                return
+            self.data["requests"] = []
+            data = {}
+        elif path == window_path:
+            self.window_posts += 1
+            if self.window_gate:
+                await self.window_gate.wait()
+            self.window_started = baseline.datetime.now(baseline.timezone.utc)
+            data = dict(window=self.window(), preview=self.data["preview"])
+        else:
+            self.window_closed = True
+            data = self.window()
+        await route.fulfill(json={"data": copy.deepcopy(data)})
+
+
+async def settlement_page(browser, origin, mode="normal"):
+    context, page, api = await new_page(browser, origin, api_mode=mode, api_class=SettlementMockApi)
+    await context.add_init_script("""(() => {
+      window.previewScrolls = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function(options) {
+        if (this.matches('[aria-label="转账确认预览"]')) window.previewScrolls.push(options);
+        return original.call(this, options);
+      };
+    })();""")
+    return context, page, api
+
+
+async def settlement_layout(page, label):
+    await no_overflow(page, label)
+    # 文本及操作自身不裁切；只查可见的结算内容，保留长姓名自然换行。
+    nodes = page.locator('.book-content > :is(div, section):visible '
+                         ':is(h2, .row-amount, .status-pill, button, .window-controls p):visible')
+    assert await nodes.evaluate_all("""nodes => nodes.length > 0 && nodes.every(el =>
+        el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)"""), label
+    nav = page.get_by_role("navigation", name="手机快捷导航", exact=True)
+    if await nav.is_visible():
+        await page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        last = page.get_by_text("双方确认后，记录会出现在这里。", exact=True)
+        content_box, nav_box = await last.bounding_box(), await nav.bounding_box()
+        assert content_box and nav_box and content_box["y"] + content_box["height"] <= nav_box["y"], label
+
+
+async def settlement_layouts(browser, origin, shots_dir):
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            for mode in ("normal", "empty", "error", "archived"):
+                context, page, api = await settlement_page(browser, origin, "empty" if mode == "empty" else "normal")
+                try:
+                    api.list_error = mode == "error"
+                    api.data["book"]["isArchived"] = mode == "archived"
+                    await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+                    await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                    await open_book(page, origin, "settlement")
+                    if mode == "error":
+                        await expect(page.get_by_role("alert")).to_contain_text("模拟加载转账失败")
+                        await settlement_layout(page, f"{interface}/{width}/error")
+                        api.list_error = False
+                        await page.get_by_role("button", name="刷新登记", exact=True).click()
+                        await expect(page.locator(".transfer-list > li")).to_have_count(4)
+                    elif mode == "empty":
+                        await expect(page.get_by_text("当前净余额已平。没有需要结清的金额。", exact=True)).to_be_visible()
+                        await expect(page.get_by_text("没有待确认的转账或冲正请求。", exact=True)).to_be_visible()
+                    elif mode == "archived":
+                        await expect(page.locator(".settlement-columns form")).to_have_count(0)
+                        await expect(page.get_by_role("button", name="填入登记表", exact=True)).to_have_count(0)
+                    else:
+                        rows = page.locator(".suggestion-list > li")
+                        await expect(rows.nth(0)).to_contain_text("待对方付款")
+                        await expect(rows.nth(0).get_by_role("button")).to_have_count(0)
+                        await rows.nth(1).get_by_role("button", name="填入登记表", exact=True).click()
+                        await expect(page.locator(".settlement-columns select")).to_have_value(baseline.OTHER)
+                        await expect(page.get_by_label("转账金额（元）", exact=True)).to_have_value("123.45")
+                        await expect(page.get_by_label("转账金额（元）", exact=True)).to_be_focused()
+                        await expect(page.get_by_role("status").filter(has_text="已填入建议金额")).to_be_visible()
+                        pending = page.locator(".transfer-list > li")
+                        for i in range(4):
+                            row = pending.nth(i)
+                            await expect(row).to_contain_text("待自己核对" if i % 2 == 0 else "待对方核对")
+                            if i >= 2:
+                                await expect(row).to_contain_text("撤销错误登记")
+                            await expect(row.get_by_role("button", name="核对并预览", exact=True)).to_have_count(1 if i % 2 == 0 else 0)
+                            await expect(row.get_by_role("button", name="拒绝登记", exact=True)).to_have_count(1 if i % 2 == 0 else 0)
+                            await expect(row.get_by_role("button", name="取消登记", exact=True)).to_have_count(i % 2)
+                        assert await pending.nth(0).evaluate("el => getComputedStyle(el).borderLeftWidth") != await pending.nth(1).evaluate("el => getComputedStyle(el).borderLeftWidth")
+                        if interface == "a" and width == 1440:
+                            left, right = [await page.locator(".settlement-columns > section").nth(i).bounding_box() for i in (0, 1)]
+                            assert abs(left["y"] - right["y"]) < 1 and left["height"] < right["height"]
+                            await expect(page.locator(".settlement-columns")).to_have_css("align-items", "start")
+                            report_columns = page.locator(".report-columns")
+                            await expect(report_columns).to_have_count(1)
+                            assert await report_columns.evaluate("el => getComputedStyle(el).alignItems") != "start"
+                            if shots_dir:
+                                await page.screenshot(path=str(shots_dir / "a-1440-settlement-polish.png"), full_page=True)
+                        if interface == "b" and width == 360:
+                            await pending.nth(0).get_by_role("button", name="核对并预览", exact=True).click()
+                            await expect(page.locator('[aria-label="转账确认预览"] h2')).to_be_focused()
+                            if shots_dir:
+                                await page.screenshot(path=str(shots_dir / "b-360-settlement-preview.png"), full_page=True)
+                    await settlement_layout(page, f"{interface}/{width}/{mode}")
+                    baseline.assert_isolated(api, page)
+                finally:
+                    await context.close()
+
+
+async def open_settlement_preview(page):
+    await page.locator(".transfer-list > li").first.get_by_role("button", name="核对并预览", exact=True).click()
+    panel = page.get_by_role("region", name="转账确认预览", exact=True)
+    await expect(panel.locator("h2")).to_be_focused()
+    await expect(panel.locator("h2")).to_have_attribute("tabindex", "-1")
+    return panel
+
+
+async def settlement_focus_and_guards(browser, origin):
+    context, page, api = await settlement_page(browser, origin)
+    try:
+        await open_book(page, origin, "settlement")
+        for motion, behavior in (("no-preference", "smooth"), ("reduce", "auto")):
+            await page.emulate_media(reduced_motion=motion)
+            panel = await open_settlement_preview(page)
+            assert await page.evaluate("previewScrolls.at(-1).behavior") == behavior
+            await panel.get_by_role("button", name="暂不确认", exact=True).click()
+        api.preview_error = True
+        # 原生 disabled 按钮会失去焦点，用稳定的金额输入记录是否被主动抢焦点。
+        amount = page.get_by_label("转账金额（元）", exact=True)
+        await amount.focus()
+        await page.locator(".transfer-list > li").first.get_by_role("button", name="核对并预览", exact=True).evaluate("el => el.click()")
+        await expect(page.get_by_role("alert")).to_contain_text("模拟加载转账失败")
+        await expect(amount).to_be_focused()
+        assert await page.evaluate("previewScrolls.length") == 2
+        api.preview_error = False
+        panel = await open_settlement_preview(page)
+        check = panel.get_by_role("checkbox")
+        confirm = panel.get_by_role("button", name="确认收到款项", exact=True)
+        await check.check()
+        await amount.focus()
+        scrolls = await page.evaluate("previewScrolls.length")
+        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await expect(check).not_to_be_checked()
+        await expect(confirm).to_be_disabled()
+        await expect(amount).to_be_focused()
+        await page.get_by_role("button", name="刷新账本", exact=True).evaluate("el => el.click()")
+        await expect(page.get_by_role("button", name="刷新登记", exact=True)).to_be_enabled()
+        await expect(amount).to_be_focused()
+        assert await page.evaluate("previewScrolls.length") == scrolls
+        api.stale = True
+        before = await panel.locator(".preview-balances").inner_text()
+        await check.check()
+        await amount.focus()
+        reads = api.preview_reads
+        await confirm.evaluate("el => el.click()")
+        await expect(panel.get_by_role("status").filter(has_text="以下是最新预览，请重新核对后确认。")).to_be_visible()
+        await expect(check).not_to_be_checked()
+        await expect(confirm).to_be_disabled()
+        assert await panel.locator(".preview-balances").inner_text() != before
+        await expect(panel.locator(".preview-balances")).to_contain_text("60.50")
+        await expect(amount).to_be_focused()
+        await page.wait_for_timeout(150)
+        assert len(api.confirms) == 1 and api.preview_reads == reads + 1
+        assert await page.evaluate("previewScrolls.length") == scrolls
+        await check.check()
+        await confirm.click()
+        await expect(page.get_by_role("status").filter(has_text="双方确认已保存")).to_be_visible()
+        assert [item["body"] for item in api.confirms] == [
+            dict(expectedRequestRevision="1", expectedFinancialVersion="7"),
+            dict(expectedRequestRevision="2", expectedFinancialVersion="8")]
+        assert all(item["key"] for item in api.confirms) and api.confirms[0]["key"] != api.confirms[1]["key"]
+        baseline.assert_isolated(api, page, mutations=2)
+    finally:
+        await context.close()
+
+    context, page, api = await settlement_page(browser, origin)
+    try:
+        await open_book(page, origin, "settlement")
+        panel = await open_settlement_preview(page)
+        api.window_gate = asyncio.Event()
+        apply = panel.get_by_role("button", name="申请短时结算窗口", exact=True)
+        await apply.evaluate("el => { el.click(); el.click(); }")
+        await expect(panel.get_by_role("button", name="重试原窗口申请", exact=True)).to_be_disabled()
+        await expect(panel.get_by_role("checkbox")).to_be_disabled()
+        await page.wait_for_timeout(150)
+        assert api.window_posts == 1
+        api.window_gate.set()
+        await expect(panel.get_by_role("status").filter(has_text="窗口剩余")).to_be_visible()
+        await expect(panel.locator(".window-controls")).to_contain_text("窗口不会自动续期")
+        check = panel.get_by_role("checkbox")
+        confirm = panel.get_by_role("button", name="确认收到款项", exact=True)
+        await expect(check).to_be_enabled()
+        await check.check()
+        amount = page.get_by_label("转账金额（元）", exact=True)
+        await amount.focus()
+        scrolls = await page.evaluate("previewScrolls.length")
+        reads = len(api.requests)
+        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await expect(check).not_to_be_checked()
+        await expect(confirm).to_be_disabled()
+        await expect(amount).to_be_focused()
+        assert len(api.requests) > reads
+        await check.check()
+        # 同一 Vue 组件切页隐藏/恢复：不重新导航或重建实例。
+        await page.get_by_role("navigation", name="账本导航", exact=True).get_by_role("button", name="总览", exact=True).click()
+        await page.get_by_role("navigation", name="账本导航", exact=True).get_by_role("button", name=re.compile("^结算")).click()
+        await expect(check).not_to_be_checked()
+        await expect(confirm).to_be_disabled()
+        assert await page.evaluate("document.activeElement.tagName") != "H2"
+        await check.check()
+        await expect(check).to_be_disabled(timeout=10000)
+        await expect(check).not_to_be_checked()
+        await expect(confirm).to_be_disabled()
+        await expect(panel.get_by_role("button", name="重新打开预览", exact=True)).to_be_visible()
+        assert await page.evaluate("previewScrolls.length") == scrolls
+        await panel.get_by_role("button", name="关闭窗口", exact=True).click()
+        await expect(panel.get_by_role("status").filter(has_text="结算窗口已结束。请重新打开预览")).to_be_visible()
+        assert api.window_closed and api.window_posts == 1 and not api.confirms
+        baseline.assert_isolated(api, page, mutations=2)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -476,10 +756,13 @@ async def main():
             await focus_case(browser, origin)
             await report_dates(browser, origin)
             await report_layouts(browser, origin, shots_dir)
+            await settlement_layouts(browser, origin, shots_dir)
+            await settlement_focus_and_guards(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
     print("T13 isolated browser regression passed: local periods, BigInt ratios and A/B report states.")
+    print("T14 isolated browser regression passed: A/B settlement states, focus, stale recovery and window guards.")
 
 
 if __name__ == "__main__":

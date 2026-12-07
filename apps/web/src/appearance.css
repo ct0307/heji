@@ -179,6 +179,7 @@ fieldset { min-width: 0; }
 .sync-status[data-state='live']::before { background: #3c7752; }
 .sync-status[data-state='offline']::before { background: #9c752a; }
 .finance-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+.settlement-columns { align-items: start; }
 .book-content > div > .panel, .book-content > div > .finance-columns { margin-bottom: 24px; }
 .expense-editor { border-top: 3px solid var(--accent); }
 .amount-input { min-height: 68px; font-family: var(--number-font); font-size: 32px; font-variant-numeric: tabular-nums; background: var(--page); }
@@ -250,6 +251,9 @@ fieldset { min-width: 0; }
 .receivable { color: var(--accent); }
 .suggestion-list > li { grid-template-columns: minmax(0, 1fr) auto; border-color: var(--line); padding: 18px 0; font-size: 14px; }
 .suggestion-list p { overflow-wrap: anywhere; }
+.settlement-columns .suggestion-amount { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 10px; min-width: 0; }
+.settlement-columns .suggestion-amount .row-amount { white-space: nowrap; }
+.transfer-list > li.is-own-action { border-left: 3px solid var(--field-border); padding-left: 12px; background: linear-gradient(to right, var(--accent-soft), transparent 75%); }
 .transfer-list > li { grid-template-columns: minmax(0, 1fr) auto; padding: 23px 0; border-color: var(--line); min-width: 0; }
 .transfer-list > li > div { min-width: 0; }
 .transfer-list h3 { font-size: 14px; overflow-wrap: anywhere; margin: 9px 0 6px; }
@@ -261,6 +265,12 @@ fieldset { min-width: 0; }
 .window-controls { margin: 23px 0; padding: 16px 18px; background: var(--accent-soft); border-radius: 6px; line-height: 1.8; }
 .window-controls .actions { gap: 4px 18px; margin-top: 9px; }
 .window-controls .notice { margin-top: 12px; }
+.confirmation-panel .window-controls { margin: 16px 0; padding: 10px 12px; font-size: 12px; line-height: 1.7; }
+.confirmation-panel .window-controls p { font-size: 12px; overflow-wrap: anywhere; }
+.confirmation-panel .window-controls .actions { gap: 0 12px; margin-top: 4px; }
+.confirmation-panel .window-controls .text-button { min-height: 44px; padding: 5px 0; font-size: 12px; font-weight: 400; }
+.confirmation-panel .window-controls .text-button:first-child { font-weight: 600; }
+.confirmation-panel .window-controls .notice { margin-top: 6px; }
 .preview-balances { gap: 16px; margin: 24px 0; }
 .preview-balances > div { background: #edf4ee; padding: 17px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; font-size: 13px; }
 .preview-balances strong { display: block; min-width: 0; overflow-wrap: anywhere; }
@@ -623,6 +633,7 @@ fieldset { min-width: 0; }
   .transfer-list > li > .row-amount { justify-self: start; }
   .suggestion-list > li { grid-template-columns: minmax(0, 1fr); }
   .suggestion-list > li > .row-amount { justify-self: start; }
+  .settlement-columns .suggestion-amount { justify-self: start; justify-content: flex-start; }
   .section-title .status-pill { max-width: 100px; }
   .account strong, :root[data-interface='b'] .account strong { max-width: 82px; }
 }

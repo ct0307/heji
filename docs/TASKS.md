@@ -195,11 +195,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T14 — 优化结算页布局平衡与确认聚焦
 
-- 状态：待执行
+- 状态：完成
 - 前置：核对既有 `useSuggestion()`、窗口与过期预览保护；与 T1–T10 无业务组件文件冲突，共享 CSS 串行合并。
 - 范围：结算双栏顶部对齐，他人付款建议加「待对方付款」且无误导按钮，待本人核对项加温和强调；预览成功在 `nextTick()` 后滚动并聚焦标题，尊重减少动态效果；预填聚焦金额输入并反馈但不提交；收紧窗口条带，全部原窗口/防呆逻辑与按钮文案不变。
 - 文件范围：`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
 - Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；身份提示、成功/失败聚焦、预填不提交、减少动态效果、倒计时/勾选/防连点/可见性补查与过期重核对均有断言；不破坏既有 UI 回归，复跑三项隔离回归，隔离覆盖 M4 行为但不运行其真实 API 脚本；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+
+完成记录：
+- 基线：`4ad8ac5`
+- 提交：`90b7c4d`（结算双栏顶部对齐、他人付款「待对方付款」提示、待本人核对左侧边条与文字区分、预览/预填聚焦、紧凑窗口条带及 `ui-polish-ux-ui.py` 扩充）、`28eee0b`（预览聚焦提前至 `nextTick()` 不等待 `syncWindow()`、移焦/切页取消聚焦保护，以及显式等待响应与 `hidden->visible` 回归补强）
+- 改动文件：`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
+- 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块，1.06s）通过、`python -X utf8 -m py_compile tests/web/ui-polish-ux-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/ui-polish-ux-ui.py`（T12/T13 原断言 + T14 结算全量断言通过，覆盖 A/B × 1440/360/390 正常/空/503 错误恢复/归档、A 1440 左栏不拉伸且 `.report-columns` 未受影响、「待对方付款」无误导按钮、预填零 POST 并聚焦金额、普通/冲正待自己与待对方核对边条与按钮权限、默认 `smooth` 与 `prefers-reduced-motion: reduce` 下 `auto` 滚动聚焦、预览 503/刷新账本/`hidden->visible` 补查/延迟移焦切页均不抢焦点、隔离模拟 `PREVIEW_STALE` 单次刷新/清勾选/重确认与 `Idempotency-Key` 轮换、短时窗口防连点/倒计时/切页补查/到期禁用/关闭窗口）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/expense-quick-entry-ui.py` 与 `tests/web/invitation-join-ui.py` 全部通过（退出 0）；实际目检 2 张仓库外临时 PNG 截图（`a-1440-settlement-polish.png`、`b-360-settlement-preview.png`）确认无溢出、无截断、双栏顶部对齐与窗口条带紧凑。`tests/web/appearance-ui.py` 结算专项 `settlement()` 隔离实测 2/2 通过（普通结算预览与短时窗口勾选切换保留），其全量入口（输出重定向至临时目录）与 `tests/web/appearance-refinement-ui.py` 均仅在早于 T14（T2/T3）的既有旧定位器（`button[name="新增开销"]` 与 `textbox[name="备注"]`）处停止，无 T14 新退化，仓库旧证据未改写；`tests/m4/m4-preview-stale-ui.py` 为真实 API 写入脚本未运行，仅作只读兼容性核对并在 `ui-polish-ux-ui.py` 隔离覆盖其关键行为。所有接口/WS 隔离，无真实 API/数据库连接或写入。
+- Reviewer：首轮独立只读审查（基线 `4ad8ac5`，目标 `90b7c4d`）零 P0/P1、提出 3 项 P2（预览聚焦不等待 `syncWindow()` 与期间移焦/切页保护、刷新/可见性断言显式等待响应、补跑两项旧基线）；收口并补齐完整样式与基线上下文后，经全新独立只读 Reviewer 终审（基线 `4ad8ac5`，目标 `28eee0b`，范围仅上述 3 个 T14 文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）结论：未发现 P0/P1 问题，保留 2 项不阻断交付的可选 P2（预览挂起期间“移焦至控件后再失焦回 `body`”极边缘路径、以及布局用例补充合法大额金额样本）。
 
 ### T15 — 打磨明细行排布与操作历史空态
 

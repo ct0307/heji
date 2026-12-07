@@ -159,7 +159,7 @@
 
 ## UI 视觉与交互抛光
 
-详细设计：[`development/ui-polish-ux-plan.md`](development/ui-polish-ux-plan.md)。仅登记计划，本轮不执行 T12–T15。后续实现严格限于 `apps/web/src/**` 与对应隔离回归 `tests/web/**`，零新依赖、不改领域/契约/API/数据库或财务、授权、窗口、幂等语义。
+详细设计：[`development/ui-polish-ux-plan.md`](development/ui-polish-ux-plan.md)。T12–T15 均已按单任务流程串行完成并通过独立只读审查。实现严格限于 `apps/web/src/**` 与对应隔离回归 `tests/web/**`，零新依赖、不改领域/契约/API/数据库或财务、授权、窗口、幂等语义。
 
 T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共享 `appearance.css`，不可理解为完全没有文件重叠。各任务按单任务流程串行执行，共享样式和隔离脚本按任务审查合并。
 
@@ -210,11 +210,17 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T15 — 打磨明细行排布与操作历史空态
 
-- 状态：待执行
+- 状态：完成
 - 前置：建议排在 T5 与 T8 之后执行，避免与快速记账和邀请分享并发修改 `ExpensePanel.vue` / `MembersPanel.vue`；共享 CSS 与隔离脚本同样串行合并。
 - 范围：垫付者/录入者相同时副标题去重；桌面/手机明细行紧凑，390px 下详情按钮不独占第三行，保留语义按钮及可访问名称；最近开销金额单行；历史增加 `auditLoading` 与无错误、未加载且 `audit.length === 0` 时的说明，保留错误重试。
 - 文件范围：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
 - Done When：A/B 桌面 1440px 与 360px/390px 手机正常/空/错隔离回归通过；本人垫付/代录文案、长文本/大额排布、详情键盘操作、历史加载/空/错误重试可验证，无溢出或金额折行；不破坏既有 UI 回归，复跑三项隔离回归并按专项说明核对 M4；`npm test`、`npm run typecheck`、`npm run build` 通过；无真实 API/数据库连接或写入。
+- 完成记录：
+  - 基线：`9a652e0`
+  - 提交：`5094ad9`（`feat(web): compact expense rows, deduplicate byline, and add audit loading/empty states (T15)`）
+  - 改动文件：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`、`docs/development/ui-polish-ux-plan.md`、`docs/development/progress.md`
+  - 验证：宿主 `npm.cmd test` 198/198 通过、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（62 模块，1.14s）通过、`python -X utf8 -m py_compile tests/web/ui-polish-ux-ui.py` 与 `git diff --check` 通过；宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/ui-polish-ux-ui.py`（T12–T14 原断言 + T15 全量断言通过，覆盖 A/B × 1440/360/390 明细正常/空/503 错误恢复、本人垫付去重与代录显示、作废标记、390px/360px 手机两行排布且「查看详情」不独占第三行、键盘 Tab/Enter 与 `busy` 禁用、大额 `¥1000000.00` 单行不折断、总览最近开销与成员净额 360px 零溢出、操作历史加载/空态/503 错误重试/成功列表严格互斥）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/expense-quick-entry-ui.py` 与 `tests/web/invitation-join-ui.py`（14/14）全部通过（退出 0）；实际目检 3 张仓库外临时 PNG 截图（`a-390-expenses-polish.png`、`b-360-overview-polish.png`、`a-390-members-audit-empty.png`）确认无溢出、无截断。`tests/web/appearance-ui.py` 与 `tests/web/appearance-refinement-ui.py`（输出隔离，仓库旧证据未改写）均仅在早于 T15（T2/T3）的既有旧定位器（`button[name="新增开销"]` / `textbox[name="备注"]`）处停止，无 T15 新退化；`tests/m4/m4-preview-stale-ui.py` 为真实 API 写入脚本未运行，仅作只读兼容性核对。所有接口/WS 隔离，无真实 API/数据库连接或写入。
+  - Reviewer：独立只读审查（`invoke-codex.ps1 -Action review`，基线 `9a652e0`，目标 `5094ad9`，范围仅上述 5 个 T15 实现与测试文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`）结论：未发现 P0/P1 问题，保留 3 项不阻断交付的可选 P2（键盘连续重试焦点恢复、乱序请求/切账本并发测试、桌面/手机额外坐标断言）；已核实 `apps/web/src/main.ts` 导入顺序（`appearance.css` 位于 `m3.css` 之后）。
 
 上述三项既有隔离回归指 `tests/web/appearance-ui.py`、`tests/web/appearance-refinement-ui.py`、`tests/web/mobile-book-navigation-ui.py`；`tests/m4/m4-preview-stale-ui.py` 为真实 API 脚本，仅只读核对并在 `tests/web/**` 隔离覆盖其关键行为，不得把未运行写成通过。验收矩阵及证据输出限制统一遵循专项方案。
 

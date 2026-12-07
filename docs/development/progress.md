@@ -1,5 +1,11 @@
 # 开发进度
 
+## 2026-12-07 UI 视觉与交互抛光 T12–T15 完成
+- T12–T15 按单任务流程串行完成并通过独立只读审查；提交记录见 `docs/TASKS.md`，本轮实现提交为 T15 `5094ad9`（基线 `9a652e0`）。
+- 宿主验证：`npm.cmd test` 198/198、`npm.cmd run typecheck`、标准 `npm.cmd run build`（62 模块，1.14s）、Python 编译与 `git diff --check` 均通过。
+- 隔离回归：临时隔离 Vite 上 `ui-polish-ux-ui.py`（含 T12–T15 断言）、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`（14/14）通过；实测 A/B 桌面/手机布局、正常/空/错误恢复及键盘操作，截图目检无溢出或截断。真实 API M4 脚本 `tests/m4/m4-preview-stale-ui.py` 未运行，仅作只读兼容性核对，未连接或写入真实 API/数据库。
+- 旧基线核对：`appearance-ui.py` 与 `appearance-refinement-ui.py` 在 T2/T3 既有旧定位器处停止，未发现 T15 新退化，旧证据未改写。独立只读审查未发现 P0/P1，保留 3 项不阻断交付的可选 P2，详见 `docs/TASKS.md`。
+
 ## 2026-12-06 邀请与加入账本 T6–T8 与 T10 隔离验收完成
 - 本轮执行 T10（基线 `a804b08`），在保留 T7/T8 全部 11 项回归基础上扩展 `tests/web/invitation-join-ui.py`，补齐服务端 404 不存在 / 410 过期 / 410 撤销 / 409 已使用矩阵、已加入/重新加入预览、同页邀请刷新（`pendingInvitationVersion`）、`--evidence` 脱敏证据落盘与 `--shots-dir` 仓库外截图；不修改业务源码、样式、后端、数据库或依赖。
 - **T9 本地二维码状态**：未获单独依赖安装许可，继续保持阻塞未实现，不阻断 T6–T8 与 T10 隔离验收。

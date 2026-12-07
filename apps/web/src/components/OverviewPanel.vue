@@ -46,7 +46,7 @@ watch(()=>[props.book.id,props.refreshNumber],()=>void load());
             <time :datetime="row.occurredOn">{{ row.occurredOn }}</time>
             <div class="overview-expense-copy">
               <strong>{{ row.note||categoryNames[row.category] }}</strong>
-              <span>{{ categoryNames[row.category] }} · {{ name(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId!==row.paidByMemberId"> · {{ name(row.createdByMemberId) }}录入</span></span>
+              <span class="overview-expense-byline">{{ categoryNames[row.category] }} · {{ name(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId!==row.paidByMemberId"> · {{ name(row.createdByMemberId) }}录入</span></span>
             </div>
             <strong class="overview-expense-amount">¥{{ money(row.amountFen) }}</strong>
           </li>

@@ -231,16 +231,24 @@ fieldset { min-width: 0; }
 .filter-chevron { width: 16px; height: 16px; margin-left: auto; transition: transform 140ms ease; }
 .expense-filter-disclosure[open] .filter-chevron { transform: rotate(180deg); }
 .expense-filters { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; padding: 7px 0 20px; margin-bottom: 0; }
-.expense-rows > li { grid-template-columns: 90px minmax(0, 1fr) auto 75px; gap: 18px; padding: 22px 0; border-color: var(--line); }
+.expense-rows > li { grid-template-columns: 80px minmax(0, 1fr) auto max-content; gap: 14px; padding: 14px 0; border-color: var(--line); }
+.expense-rows > li > .text-button { grid-column: auto; justify-self: end; min-height: 44px; white-space: nowrap; }
 .expense-rows > li:first-child { border-top: 0; }
 .expense-date, .expense-description > p { color: var(--muted); font-size: 12px; }
-.expense-description > strong { font-size: 15px; font-weight: 600; line-height: 1.65; }
-.expense-description > p { margin-top: 7px; }
-.expense-byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; line-height: 1.8; }
+.expense-description { min-width: 0; }
+.expense-description > strong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+.expense-description > p { margin-top: 4px; }
+.expense-byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; line-height: 1.6; }
 .expense-byline > span { min-width: 0; overflow-wrap: anywhere; }
 .expense-category { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; color: var(--muted); background: var(--page); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; white-space: nowrap; }
 .row-amount { min-width: 0; font-family: var(--number-font); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+.expense-rows .row-amount { white-space: nowrap; }
 .voided { color: var(--muted); }
+.overview-expense-list > li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; padding: 11px 0; }
+.overview-expense-copy, .overview-expense-copy strong, .overview-expense-copy span { min-width: 0; overflow-wrap: anywhere; }
+.overview-expense-amount { white-space: nowrap; flex-shrink: 0; text-align: right; }
+.overview-member-list > li > span { min-width: 0; overflow-wrap: anywhere; }
+.overview-member-list > li > strong { white-space: nowrap; }
 .empty-inline { padding: 34px 0 30px; font-size: 15px; line-height: 1.8; }
 .empty-inline p { max-width: 480px; font-size: 13px; }
 .balance-list > li { border-color: var(--line); padding: 16px 0; font-size: 14px; align-items: baseline; }
@@ -370,10 +378,9 @@ fieldset { min-width: 0; }
 :root[data-interface='b'] .amount-input, :root[data-interface='b'] .participants { background: var(--page); }
 :root[data-interface='b'] .split-preview { background: #edf2f6; border-color: #9aacbe; }
 :root[data-interface='b'] .expense-rows { position: relative; margin-top: 8px; }
-:root[data-interface='b'] .expense-rows::before { content: ''; position: absolute; left: 7px; top: 24px; bottom: 28px; width: 1px; background: var(--line); pointer-events: none; }
-:root[data-interface='b'] .expense-rows > li { position: relative; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 8px 16px; margin-left: 27px; padding: 22px 0 18px; }
-:root[data-interface='b'] .expense-rows > li::before { content: ''; position: absolute; left: -24px; top: 29px; width: 9px; height: 9px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
-:root[data-interface='b'] .expense-rows > li > .text-button { grid-column: 2 / -1; justify-self: start; min-height: 44px; }
+:root[data-interface='b'] .expense-rows::before { content: ''; position: absolute; left: 7px; top: 23px; bottom: 28px; width: 1px; background: var(--line); pointer-events: none; }
+:root[data-interface='b'] .expense-rows > li { position: relative; gap: 12px; margin-left: 27px; padding: 13px 0; }
+:root[data-interface='b'] .expense-rows > li::before { content: ''; position: absolute; left: -24px; top: 22px; width: 9px; height: 9px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
 :root[data-interface='b'] .expense-date { font-family: var(--number-font); align-self: start; padding-top: 3px; }
 :root[data-interface='b'] .expense-description > strong { font-weight: 600; }
 :root[data-interface='b'] .expense-rows .row-amount { color: var(--ink); font-weight: 600; font-size: 22px; }
@@ -401,18 +408,11 @@ fieldset { min-width: 0; }
   .ledger-overview > div, .ledger-overview > button { padding: 22px; }
   .finance-columns { grid-template-columns: 1fr; }
   .expense-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .expense-rows > li { grid-template-columns: 80px minmax(0, 1fr) auto; gap: 12px 15px; }
-  .expense-rows > li > .text-button { grid-column: 2 / -1; justify-self: start; }
   .period-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   :root[data-interface='b'] .sidebar { padding-inline: 30px; gap: 20px; }
   :root[data-interface='b'] .sidebar nav { margin-left: 18px; }
   :root[data-interface='b'] .sidebar-tools { gap: 20px; }
   :root[data-interface='b'] .app-shell main { padding-inline: 30px; }
-}
-
-@media (min-width: 1100px) {
-  :root[data-interface='b'] .expense-rows > li { grid-template-columns: 80px minmax(0, 1fr) auto 75px; gap: 16px; padding: 20px 0; }
-  :root[data-interface='b'] .expense-rows > li > .text-button { grid-column: auto; align-self: center; }
 }
 
 @media (max-width: 1000px) {
@@ -556,9 +556,13 @@ fieldset { min-width: 0; }
   .filter-applied { margin-left: 0; }
   .expense-filters { gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .expense-filters > label:first-child, .expense-filters > button { grid-column: 1 / -1; }
-  .expense-rows > li { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; padding: 21px 0; }
-  .expense-date { grid-column: 1 / -1; }
-  .expense-rows > li > .text-button { grid-column: 1 / -1; }
+  .expense-rows > li { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 10px 0 12px; }
+  .expense-rows > li > .expense-date { grid-column: 1; grid-row: 1; align-self: center; }
+  .expense-rows > li > .text-button { grid-column: 2; grid-row: 1; }
+  .expense-rows > li > .expense-description { grid-column: 1; grid-row: 2; align-self: start; }
+  .expense-rows > li > .row-amount { grid-column: 2; grid-row: 2; align-self: start; }
+  .overview-expense-list > li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; }
+  .overview-expense-amount { font-size: 14px; }
   .row-amount { font-size: 21px; }
   .participants { padding: 15px; }
   .participant-row { gap: 10px; }
@@ -612,11 +616,10 @@ fieldset { min-width: 0; }
   :root[data-interface='b'] .book-content .finance-columns { grid-template-columns: 1fr; }
   :root[data-interface='b'] .expense-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   :root[data-interface='b'] .expense-rows { margin-top: 8px; }
-  :root[data-interface='b'] .expense-rows::before { left: 4px; top: 24px; bottom: 28px; }
-  :root[data-interface='b'] .expense-rows > li { grid-template-columns: minmax(0, 1fr) auto; margin-left: 22px; padding: 19px 0; gap: 11px; }
-  :root[data-interface='b'] .expense-rows > li::before { left: -22px; top: 25px; }
-  :root[data-interface='b'] .expense-rows > li > .text-button { grid-column: 1 / -1; }
-  :root[data-interface='b'] .expense-date { padding-top: 0; grid-column: 1 / -1; }
+  :root[data-interface='b'] .expense-rows::before { left: 4px; top: 32px; }
+  :root[data-interface='b'] .expense-rows > li { margin-left: 19px; padding: 10px 0 12px; gap: 3px 10px; }
+  :root[data-interface='b'] .expense-rows > li::before { left: -19px; top: 27.5px; }
+  :root[data-interface='b'] .expense-rows > li > .expense-date { padding-top: 0; align-self: center; }
   :root[data-interface='b'] .expense-rows .row-amount { font-size: 21px; }
   :root[data-interface='b'] .book-content .confirmation-panel { padding: 24px 22px; }
   :root[data-interface='b'] .confirmation-amount { font-size: 40px; }

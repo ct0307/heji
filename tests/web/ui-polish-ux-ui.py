@@ -1,4 +1,4 @@
-"""T12 独立账本页头回归；所有 API 与 WebSocket 均使用本地隔离模拟。"""
+"""T12–T15 账本界面回归；所有 API 与 WebSocket 均使用本地隔离模拟。"""
 import argparse
 import asyncio
 import importlib.util
@@ -825,6 +825,302 @@ async def settlement_focus_and_guards(browser, origin):
         await context.close()
 
 
+T15_LONG_NAME = "ABCDEFGHIJ" * 4
+T15_LONG_NOTE = "用于核对换行的超长共同开销用途" * 6
+T15_AUDIT_EMPTY = "还没有操作记录。成员变动、开销修改和转账确认都会按时间记录在这里。"
+T15_AUDIT_LOADING = "正在读取操作历史…"
+T15_AUDIT_ERROR = "模拟加载操作历史失败"
+T15_EXPENSE_ERROR = "模拟加载开销失败"
+
+
+class ExpenseAuditMockApi(baseline.MockApi):
+    def __init__(self, origin, mode="normal"):
+        super().__init__(origin, mode)
+        self.data["members"][1]["displayName"] = T15_LONG_NAME
+        self.expenses_fail = False
+        self.detail_gate = asyncio.Event()
+        self.audit_gate = asyncio.Event()
+        self.audit_fail = False
+        self.audit_events = []
+        if self.data["expenses"]:
+            own = self.data["expenses"][0]
+            self.data["expenses"] += [
+                dict(own, id="mock-proxy", paidByMemberId=baseline.OTHER,
+                     occurredOn="2026-11-17", note="代录的交通费", category="TRANSPORT"),
+                dict(own, id="mock-large", paidByMemberId=baseline.OTHER,
+                     occurredOn="2026-11-16", note=T15_LONG_NOTE, amountFen="100000000",
+                     shares=[dict(memberId=member, amountFen="50000000")
+                             for member in (baseline.OWN, baseline.OTHER)]),
+                dict(own, id="mock-voided", occurredOn="2026-11-15", note="已撤销的晚餐",
+                     isVoided=True, revision="2"),
+            ]
+
+    async def route(self, route):
+        request = route.request
+        path = urlsplit(request.url).path
+        base = f"/api/v1/books/{BOOK}/"
+        if request.method != "GET" or not path.startswith(base):
+            await super().route(route)
+            return
+        resource = path.removeprefix(base)
+        message = ""
+        if resource == "expenses" and self.expenses_fail:
+            message = T15_EXPENSE_ERROR
+        elif resource == "expenses/mock-expense":
+            await self.detail_gate.wait()
+            data = self.data["expenses"][0]
+        elif resource == "expenses/mock-expense/history":
+            data = self.data["expenses"][:1]
+        elif resource == "audit-events":
+            gate, failed, events = self.audit_gate, self.audit_fail, self.audit_events
+            await gate.wait()
+            message = T15_AUDIT_ERROR if failed else ""
+            data = events
+        else:
+            await super().route(route)
+            return
+        self.requests.append(dict(method="GET", path=path.removeprefix("/api/v1")))
+        if message:
+            await route.fulfill(status=503, json={"error": {"code": "MOCK_UNAVAILABLE", "message": message}})
+        else:
+            await route.fulfill(json={"data": copy.deepcopy(data)})
+
+
+async def expense_audit_page(browser, origin, interface, width, mode="normal"):
+    context, page, api = await new_page(browser, origin, api_mode=mode, api_class=ExpenseAuditMockApi)
+    await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+    await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+    return context, page, api
+
+
+T15_TEXT_LAYOUT = """el => {
+    const rows = new Set();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const bounds = el.getBoundingClientRect();
+    let fits = el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (!rect.width) continue;
+        rows.add(Math.round(rect.top));
+        fits &&= rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
+                 rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+      }
+    }
+    return { rows: rows.size, fits, nowrap: getComputedStyle(el).whiteSpace === 'nowrap' };
+}"""
+
+
+async def assert_t15_amounts(amounts, expected, label):
+    await expect(amounts).to_have_text(expected)
+    for amount in await amounts.all():
+        layout = await amount.evaluate(T15_TEXT_LAYOUT)
+        assert layout == dict(rows=1, fits=True, nowrap=True), f"{label} 金额折行或裁切：{layout}"
+
+
+async def assert_t15_clearance(page, last, label):
+    dimensions = await no_overflow(page, label)
+    assert dimensions["body"] <= dimensions["width"], f"{label} 正文横向溢出：{dimensions}"
+    nav = page.get_by_role("navigation", name="手机快捷导航", exact=True)
+    if await nav.is_visible():
+        await page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        content_box, nav_box = await last.bounding_box(), await nav.bounding_box()
+        assert content_box and nav_box and content_box["y"] + content_box["height"] <= nav_box["y"] + 1, (
+            f"{label} 正文末尾被底部导航遮挡"
+        )
+
+
+async def expense_row_layout(page, width, label):
+    rows = page.locator(".expense-rows > li:visible")
+    await expect(rows).to_have_count(4)
+    await expect(rows.nth(0).locator(".expense-byline")).to_contain_text("林清（模拟）垫付")
+    await expect(rows.nth(0).locator(".expense-byline")).not_to_contain_text("录入")
+    await expect(rows.nth(1).locator(".expense-byline")).to_contain_text(
+        f"{T15_LONG_NAME}垫付 · 林清（模拟）录入"
+    )
+    await expect(rows.nth(1).locator(".expense-category")).to_have_text("交通")
+    await expect(rows.last.locator(".status-pill")).to_have_text("已作废")
+    await expect(rows.last.locator(".row-amount.voided")).to_have_count(1)
+    await assert_t15_amounts(rows.locator(".row-amount"),
+                             ["¥120.00", "¥120.00", "¥1000000.00", "¥120.00"], label)
+    assert await rows.nth(2).locator(".expense-description > strong").evaluate(
+        """el => { const range = document.createRange(); range.selectNodeContents(el);
+                   return range.getClientRects().length; }"""
+    ) > 1, f"{label} 长用途未换行"
+    for row in await rows.all():
+        detail = row.get_by_role("button", name="查看详情", exact=True)
+        await expect(detail).to_have_attribute("type", "button")
+        await expect(detail).to_be_enabled()
+        layout = await detail.evaluate(T15_TEXT_LAYOUT)
+        assert layout["fits"] and layout["rows"] == 1, f"{label} 详情按钮文字裁切：{layout}"
+        if width <= 700:
+            date, button, description, amount = [
+                await node.bounding_box() for node in (
+                    row.locator(".expense-date"), detail,
+                    row.locator(".expense-description"), row.locator(".row-amount")
+                )
+            ]
+            assert date and button and description and amount, label
+            assert button["height"] >= 44 and button["y"] <= date["y"], label
+            assert date["y"] + date["height"] <= button["y"] + button["height"] + 1, label
+            assert description["y"] >= button["y"] + button["height"] - 1, label
+            assert abs(description["y"] - amount["y"]) <= 1, f"{label} 描述和金额分行"
+            assert description["x"] + description["width"] <= amount["x"] + 1, label
+    await assert_t15_clearance(page, rows.last, label)
+
+
+async def expense_details_keyboard(page, api):
+    details = page.locator(".expense-rows > li:visible").get_by_role("button", name="查看详情", exact=True)
+    await page.locator(".expense-filter-disclosure > summary:visible").focus()
+    await page.keyboard.press("Tab")
+    await expect(details.first).to_be_focused()
+    editor = page.get_by_role("region", name="开销录入表单", exact=True)
+    try:
+        async with page.expect_request(lambda request: is_settlement_get(request, "expenses/mock-expense")):
+            await page.keyboard.press("Enter")
+        for detail in await details.all():
+            await expect(detail).to_be_disabled()
+        await expect(editor).to_be_hidden()
+    finally:
+        api.detail_gate.set()
+    await expect(editor.get_by_role("heading", name="开销详情", exact=True)).to_be_visible()
+    await expect(editor.get_by_label("开销金额（元）", exact=True)).to_have_value("120.00")
+    await expect(details.first).to_be_enabled()
+
+
+async def overview_expense_layout(page, recent, width, label):
+    rows = recent.locator(".overview-expense-list > li")
+    await expect(rows).to_have_count(3)
+    await expect(rows.nth(0)).to_contain_text("林清（模拟）垫付")
+    await expect(rows.nth(0)).not_to_contain_text("录入")
+    await expect(rows.nth(1)).to_contain_text(f"{T15_LONG_NAME}垫付 · 林清（模拟）录入")
+    await assert_t15_amounts(rows.locator(".overview-expense-amount"),
+                             ["¥120.00", "¥120.00", "¥1000000.00"], label)
+    copy = rows.nth(2).locator(".overview-expense-copy")
+    for selector, minimum_rows in (("strong", 2), (".overview-expense-byline", 2 if width <= 700 else 1)):
+        node = copy.locator(selector)
+        layout = await node.evaluate(T15_TEXT_LAYOUT)
+        assert layout["rows"] >= minimum_rows and layout["fits"], f"{label} 最近开销长文本排布异常：{layout}"
+    for row in await rows.all():
+        summary, amount = [await row.locator(selector).bounding_box() for selector in
+                           (".overview-expense-copy", ".overview-expense-amount")]
+        assert summary and amount and summary["x"] + summary["width"] <= amount["x"] + 1, label
+    view_all = recent.get_by_role("button", name="查看全部明细 →", exact=True)
+    button = await view_all.bounding_box()
+    first = await rows.first.bounding_box()
+    assert button and first and button["y"] + button["height"] <= first["y"] + 1, label
+    assert (await view_all.evaluate(T15_TEXT_LAYOUT))["fits"], label
+    await assert_t15_clearance(page, page.locator(".overview-columns:visible"), label)
+    return view_all
+
+
+async def expense_and_overview_states(browser, origin, interface, width, shots_dir):
+    for tab in ("expenses", "overview"):
+        for mode in ("normal", "empty", "error"):
+            label = f"{interface}/{width}/{tab}/{mode}"
+            context, page, api = await expense_audit_page(
+                browser, origin, interface, width, "empty" if mode == "empty" else "normal"
+            )
+            api.audit_gate.set()
+            api.expenses_fail = mode == "error"
+            try:
+                await open_book(page, origin, tab)
+                await expect(page.locator("html")).to_have_attribute("data-interface", interface)
+                is_expenses = tab == "expenses"
+                panel = page.locator(".expense-list:visible" if is_expenses else ".overview-recent:visible")
+                if mode == "empty":
+                    await expect(panel.get_by_text("还没有共同开销", exact=True)).to_be_visible()
+                    await expect(panel.locator("li")).to_have_count(0)
+                    await expect(page.get_by_role("alert")).to_have_count(0)
+                    await assert_t15_clearance(page, panel, label)
+                elif mode == "error":
+                    alert = page.get_by_role("alert").filter(has_text=T15_EXPENSE_ERROR)
+                    await expect(alert).to_be_visible()
+                    await expect(panel.locator("li")).to_have_count(0)
+                    await assert_t15_clearance(page, panel, label)
+                    api.expenses_fail = False
+                    await alert.get_by_role("button", name="重新加载明细" if is_expenses else "重新加载",
+                                            exact=True).click()
+                    await expect(alert).to_have_count(0)
+                    await expect(panel.locator("li")).to_have_count(4 if is_expenses else 3)
+                    await assert_t15_clearance(page, panel, label + "/恢复")
+                elif is_expenses:
+                    await expense_row_layout(page, width, label)
+                    if shots_dir and (interface, width) == ("a", 390):
+                        await page.evaluate("scrollTo(0, 0)")
+                        await page.screenshot(path=str(shots_dir / "a-390-expenses-polish.png"), full_page=True)
+                    await expense_details_keyboard(page, api)
+                else:
+                    view_all = await overview_expense_layout(page, panel, width, label)
+                    if shots_dir and (interface, width) == ("b", 360):
+                        await page.evaluate("scrollTo(0, 0)")
+                        await page.screenshot(path=str(shots_dir / "b-360-overview-polish.png"), full_page=True)
+                    await view_all.click()
+                    await expect(page.locator(".expense-list:visible")).to_be_visible()
+                    await expect(page).to_have_url(re.compile(r"[?&]tab=expenses(?:&|$)"))
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+
+async def audit_history_states(browser, origin, interface, width, shots_dir):
+    context, page, api = await expense_audit_page(browser, origin, interface, width)
+    panel = page.locator("section.panel:visible").filter(has=page.get_by_role("heading", name="操作历史", exact=True))
+    loading = panel.get_by_role("status").filter(has_text=T15_AUDIT_LOADING)
+    error = panel.get_by_role("alert")
+    empty = panel.locator(".empty-inline")
+    events = panel.locator(".audit-list")
+
+    async def check_state(current, label):
+        for state in (loading, error, empty, events):
+            if state is current:
+                await expect(state).to_be_visible()
+            else:
+                await expect(state).to_have_count(0)
+        await assert_t15_clearance(page, panel, f"{interface}/{width}/audit/{label}")
+
+    try:
+        # 门控请求仍在进行时进入页面，避免等待 networkidle。
+        await page.goto(f"{origin}/books/{BOOK}?tab=members", wait_until="domcontentloaded")
+        await check_state(loading, "loading")
+        await expect(loading).to_have_text(T15_AUDIT_LOADING)
+        api.audit_gate.set()
+        await check_state(empty, "empty")
+        await expect(empty).to_have_text(T15_AUDIT_EMPTY)
+        if shots_dir and (interface, width) == ("a", 390):
+            await page.screenshot(path=str(shots_dir / "a-390-members-audit-empty.png"), full_page=True)
+
+        api.audit_fail = True
+        await page.get_by_role("button", name="刷新账本", exact=True).click()
+        await check_state(error, "error")
+        await expect(error).to_contain_text(T15_AUDIT_ERROR)
+        retry = error.get_by_role("button", name="重新读取历史", exact=True)
+        await expect(retry).to_have_attribute("type", "button")
+        api.audit_fail = False
+        api.audit_gate = asyncio.Event()
+        api.audit_events = [dict(id="mock-audit-event", actorUserId=baseline.USER,
+                                 eventType="EXPENSE_UPDATED", createdAt="2026-11-18T12:00:00Z")]
+        async with page.expect_request(lambda request: is_settlement_get(request, "audit-events")):
+            await retry.click()
+        await check_state(loading, "retry-loading")
+        api.audit_gate.set()
+        await check_state(events, "success")
+        await expect(events.locator("li")).to_have_text([re.compile(r"林清（模拟） · 修改开销")])
+        baseline.assert_isolated(api, page)
+    finally:
+        api.audit_gate.set()
+        await context.close()
+
+
+async def expense_and_audit_regression(browser, origin, shots_dir):
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            await expense_and_overview_states(browser, origin, interface, width, shots_dir)
+            await audit_history_states(browser, origin, interface, width, shots_dir)
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -849,11 +1145,13 @@ async def main():
             await settlement_layouts(browser, origin, shots_dir)
             await settlement_delayed_preview_focus(browser, origin)
             await settlement_focus_and_guards(browser, origin)
+            await expense_and_audit_regression(browser, origin, shots_dir)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
     print("T13 isolated browser regression passed: local periods, BigInt ratios and A/B report states.")
     print("T14 isolated browser regression passed: A/B settlement states, focus, stale recovery and window guards.")
+    print("T15 isolated browser regression passed: expense rows, overview amounts and audit states.")
 
 
 if __name__ == "__main__":

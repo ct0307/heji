@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router';
 import type { BookDto,MemberDto,FinanceSnapshotDto } from '../../../../packages/contracts/src/index.ts';
 import { api,session } from '../api.ts';
 import { createIntent } from '../finance.ts';
+import InvitationQr from './InvitationQr.vue';
 const props=defineProps<{book:BookDto;members:MemberDto[];snapshot:FinanceSnapshotDto;refreshNumber:number}>(),emit=defineEmits<{changed:[]}>();
 const router=useRouter(),busy=ref(false),sharing=ref(false),error=ref(''),notice=ref(''),newName=ref(props.book.name),invitation=ref<{id:string;link:string}|null>(null),intent=createIntent(),mounted=ref(true);
+const showQr = ref(false);
 const owner=computed(()=>props.book.createdByUserId===session.user?.id),path=computed(()=>'/books/'+props.book.id);
 const pendingAction=ref<{path:string;title:string;description:string;leave?:boolean}|null>(null);
 const audit=ref<{id:string;actorUserId:string;eventType:string;createdAt:string}[]>([]),auditError=ref(''),auditLoading=ref(true);
@@ -36,8 +38,10 @@ function askRemove(member:MemberDto){pendingAction.value={path:path.value+`/memb
 function askArchive(){pendingAction.value={path:path.value+(props.book.isArchived?'/restore':'/archive'),title:props.book.isArchived?'恢复账本':'归档账本',description:props.book.isArchived?'恢复后可以继续共同记账，已有金额保持原样。':'所有成员余额为零且没有待确认登记时才能归档；归档后只读，创建者可以恢复。'}}
 function askLeave(){pendingAction.value={path:path.value+'/members/me/leave',title:'退出账本',description:'余额须为零且没有相关待确认登记。退出后无法查看账本；历史记录保留，重新加入需要新的邀请。',leave:true}}
 watch(()=>props.book.name,(value,previous)=>{if(newName.value===previous)newName.value=value});
+watch(invitation, () => { showQr.value = false; }, { flush: 'sync' });
 watch(()=>props.book.id,()=>{
   invitation.value=null;
+  showQr.value=false;
   notice.value='';
   error.value='';
   audit.value=[];
@@ -50,7 +54,20 @@ onBeforeUnmount(()=>{mounted.value=false});
 <template>
   <p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="notice" class="success-note" role="status">{{ notice }}</p>
   <div class="finance-columns"><section class="panel"><h2>一起记账的人</h2><ul class="member-list"><li v-for="member in members" :key="member.id"><span class="avatar">{{ member.displayName.slice(0,1) }}</span><div><strong>{{ member.displayName }}</strong><p class="muted small">{{ member.userId===book.createdByUserId?'创建者':member.status==='LEFT'?'已退出':'成员' }}{{ member.id===snapshot.memberId?' · 你':'' }}</p></div><button v-if="owner&&!book.isArchived&&member.status==='ACTIVE'&&member.userId!==book.createdByUserId" class="text-button push-right" type="button" :disabled="busy" @click="askRemove(member)">移除成员</button></li></ul></section>
-    <section v-if="owner&&!book.isArchived" class="panel invitation-panel"><p class="eyebrow">一人一条链接</p><h2>邀请朋友加入</h2><p class="muted section-copy">每个邀请供一位新成员使用，默认24小时有效。</p><button v-if="!invitation" class="primary" type="button" :disabled="busy" @click="invite">生成一次性邀请</button><template v-else><label>邀请链接<input :value="invitation.link" readonly aria-label="邀请链接"></label><div class="actions invitation-actions"><button class="primary" type="button" @click="copy">复制邀请链接</button><button class="secondary" type="button" :disabled="sharing" @click="share">分享邀请</button><button class="secondary" type="button" :disabled="busy" @click="revoke">撤销邀请</button></div></template></section>
+    <section v-if="owner&&!book.isArchived" class="panel invitation-panel"><p class="eyebrow">一人一条链接</p><h2>邀请朋友加入</h2><p class="muted section-copy">每个邀请供一位新成员使用，默认24小时有效。</p><button v-if="!invitation" class="primary" type="button" :disabled="busy" @click="invite">生成一次性邀请</button>
+      <template v-else>
+        <label>邀请链接<input :value="invitation.link" readonly aria-label="邀请链接"></label>
+        <div class="actions invitation-actions">
+          <button class="primary" type="button" @click="copy">复制邀请链接</button>
+          <button class="secondary" type="button" :disabled="sharing" @click="share">分享邀请</button>
+          <button class="secondary" type="button" aria-controls="invitation-qr-box" :aria-expanded="showQr" @click="showQr = !showQr">{{ showQr ? '收起二维码' : '显示二维码' }}</button>
+          <button class="secondary" type="button" :disabled="busy" @click="revoke">撤销邀请</button>
+        </div>
+      </template>
+      <div v-if="invitation && showQr" id="invitation-qr-box" class="invitation-qr-box">
+        <InvitationQr :link="invitation.link" />
+      </div>
+    </section>
   </div>
   <section v-if="owner" class="panel"><h2>账本设置</h2><form v-if="!book.isArchived" class="inline-form" @submit.prevent="rename"><label>账本名称<input v-model="newName" maxlength="80" required></label><button class="secondary" :disabled="busy">保存名称</button></form><div class="actions"><button class="secondary" type="button" :disabled="busy" @click="askArchive">{{ book.isArchived?'恢复账本':'归档账本' }}</button><span class="muted small">归档须所有余额为零，且无待确认登记。</span></div></section>
   <section v-else-if="!book.isArchived" class="panel"><h2>成员资格</h2><p class="muted section-copy">退出前先核对余额，并处理涉及你的待确认登记。</p><button class="secondary" type="button" :disabled="busy" @click="askLeave">退出账本</button></section>

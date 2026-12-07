@@ -1,13 +1,13 @@
-"""T7/T8 加入入口和邀请分享回归；由调用者启动本地 Vue，HTTP/WS 全 Mock，不连接真实服务。
+"""T7–T10 加入入口、邀请分享及本地二维码回归；由调用者启动本地 Vue，HTTP/WS 全 Mock。
 
-仅输出固定场景摘要，不保存请求体、浏览器日志、截图或邀请凭证。
-后续 T8/T10 可在此隔离基础上递增覆盖分享及邀请状态。
+默认仅输出固定场景摘要；可选截图保存在仓库外。
 """
 import argparse
 import asyncio
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -697,6 +697,104 @@ async def check_invitation_layouts(browser, origin):
                 await context.close()
 
 
+def expected_qr(value):
+    # 模拟链接通过 stdin 交给 Node；输出仅包含尺寸和矩阵路径。
+    script = """
+      import { encode } from 'uqr';
+      const { size, data } = encode(LINK, { ecc: 'M', border: 4 });
+      const path = data.flatMap((row, y) => row.flatMap((black, x) =>
+        black ? [`M${x} ${y}h1v1h-1z`] : [])).join('');
+      process.stdout.write(JSON.stringify({size, path}));
+    """
+    result = subprocess.run(["node", "--input-type=module", "-"],
+                            cwd=Path(__file__).resolve().parents[2],
+                            input="const LINK = " + json.dumps(value) + ";\n" + script,
+                            capture_output=True, encoding="utf-8", timeout=10)
+    require(result.returncode == 0, "Node 无法生成基准二维码")
+    return json.loads(result.stdout)
+
+
+async def check_local_qr(browser, origin, shots_dir):
+    expected = expected_qr(origin + "/join#" + TOKEN)
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            context, page, api, value = await open_invitation(browser, origin, width, interface)
+            try:
+                box = page.locator("#invitation-qr-box")
+                show = page.get_by_role("button", name="显示二维码", exact=True)
+                hide = page.get_by_role("button", name="收起二维码", exact=True)
+                revoke = page.get_by_role("button", name="撤销邀请", exact=True)
+                field = page.get_by_role("textbox", name="邀请链接", exact=True)
+                await expect(revoke).to_be_enabled()
+                created = dict(method="POST", path=BASE + "/invitations")
+                audit = dict(method="GET", path=BASE + "/audit-events")
+                require(api.requests.count(created) == 1 and
+                        api.requests[api.requests.index(created):] == [created, audit],
+                        "生成邀请的模拟请求序列不符")
+                before = len(api.requests)
+                await expect(box).to_have_count(0)
+                for attr, expected_value in (("type", "button"), ("aria-expanded", "false"),
+                                             ("aria-controls", "invitation-qr-box")):
+                    await expect(show).to_have_attribute(attr, expected_value)
+                await setup_share(page, "success")
+                await page.get_by_role("button", name="复制邀请链接", exact=True).click()
+                await page.wait_for_function("() => window.__clipboardWrites.length === 1")
+                require(await page.evaluate("window.__clipboardWrites[0]") == value,
+                        "复制内容与二维码基准链接不符")
+
+                await show.click()
+                await expect(hide).to_have_attribute("aria-expanded", "true")
+                svg = box.get_by_role("img", name="邀请加入账本二维码", exact=True)
+                await expect(svg).to_be_visible()
+                require(await svg.evaluate("e => e instanceof SVGSVGElement"), "二维码不是原生 SVG")
+                size = expected["size"]
+                await expect(svg).to_have_attribute("viewBox", f"0 0 {size} {size}")
+                await expect(svg).to_have_attribute("shape-rendering", "crispEdges")
+                rect = svg.locator("rect")
+                for attr, expected_value in (("width", "100%"), ("height", "100%"), ("fill", "#ffffff")):
+                    await expect(rect).to_have_attribute(attr, expected_value)
+                path = await svg.locator("path").get_attribute("d")
+                require(bool(path) and path == expected["path"], "页面二维码路径与基准矩阵不一致")
+                await expect(box).to_contain_text("与上方邀请链接完全一致，供一次性加入（24小时内有效）")
+                await expect(box.locator(".notice")).to_have_text(
+                    "当前地址为本机回环地址，此二维码仅本机可用；跨设备扫码请使用可达的局域网地址或部署域名。"
+                )
+                await expect(box).not_to_contain_text("当面扫码即可打开同一邀请确认页")
+                html = await box.evaluate("e => e.outerHTML")
+                require(TOKEN not in html and value not in html, "二维码区域包含明文邀请凭证")
+                await no_overflow(page)
+                for control in (box, svg, *await page.locator(".invitation-actions button").all()):
+                    bounds = await control.bounding_box()
+                    require(bounds is not None and bounds["x"] >= 0
+                            and bounds["x"] + bounds["width"] <= width, "二维码或操作按钮横向越界")
+                if (interface, width) in (("a", 390), ("b", 1440)):
+                    await take_shot(page, shots_dir, f"{interface}-{width}-members-qr.png", mask=[field])
+                await storage_and_token_clean(page, value)
+
+                await hide.click()
+                await expect(box).to_have_count(0)
+                await expect(show).to_have_attribute("aria-expanded", "false")
+                await show.focus()
+                await page.keyboard.press("Enter")
+                await expect(svg).to_be_visible()
+                await expect(hide).to_have_attribute("aria-expanded", "true")
+                require(len(api.requests) == before, "复制或切换二维码触发额外 API 请求")
+
+                await revoke.click()
+                await invitation_status(page, value, "邀请已撤销")
+                await expect(box).to_have_count(0)
+                generate = page.get_by_role("button", name="生成一次性邀请", exact=True)
+                await expect(generate).to_be_enabled()
+                require(api.requests[before:] == [
+                    dict(method="POST", path=BASE + "/invitations/mock-invitation-id/revoke"), audit,
+                ], "撤销邀请的模拟请求序列不符")
+                await storage_and_token_clean(page, value)
+                require(api.external == [], "二维码流程触发外部请求")
+                isolated(api, page)
+            finally:
+                await context.close()
+
+
 async def check_status_matrix(browser, origin):
     cases = (("not-found",404,"邀请不存在或已失效"),("expired",410,"邀请已过期，请联系创建者"),
              ("revoked",410,"邀请已撤销，请联系创建者"),("used",409,"邀请已使用，请联系创建者"))
@@ -782,7 +880,7 @@ def shots_directory(value):
     return directory
 
 
-async def take_shot(page, directory, name):
+async def take_shot(page, directory, name, mask=None):
     if directory is None:
         return
     require(re.fullmatch(r"[ab]-(1440|360|390)-[a-z0-9-]+\.png", name) is not None,
@@ -790,12 +888,12 @@ async def take_shot(page, directory, name):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
     require(not path.exists(), "截图已存在，拒绝覆盖")
-    await page.screenshot(path=str(path), full_page=True)
+    await page.screenshot(path=str(path), full_page=True, mask=mask)
 
 
 def make_evidence(scenarios, layouts, api_calls, websockets):
     return dict(status="passed", task="T10", scope="本地 Vue；全部 API/WS 隔离；无 MySQL/真实账号/真实邀请写入",
-                t9LocalQr="unimplemented_blocked_pending_dependency_approval",
+                t9LocalQr="passed",
                 scenarios=scenarios, layouts=layouts, isolation="passed",
                 finishedAt=datetime.now(timezone.utc).isoformat(), mockApiCallsTotal=api_calls,
                 mockWebsocketsTotal=websockets)
@@ -896,6 +994,9 @@ async def main(origin, shots_dir):
             scenarios["T10_same_page_invitation_refresh"] = "passed"
             print("PASS T10 同页邀请刷新从 A 切换至 B 并消费 B", flush=True)
             scenarios["T10_layouts_books_and_members"] = "passed"
+            await check_local_qr(browser, origin, shots_dir)
+            scenarios["T9_local_qr"] = "passed"
+            print("PASS T9 A/B × 1440/360/390：本地二维码与复制链接逐模块一致，撤销清理及请求隔离", flush=True)
             for interface in ("a", "b"):
                 for width in (1440,360,390):
                     layouts.append(dict(interface=interface,width=width,books={state:"passed" for state in ("existing","empty","error","loading","dialog")},members="passed"))
@@ -918,9 +1019,9 @@ if __name__ == "__main__":
             write_evidence(args.evidence, evidence)
         print(json.dumps(evidence, ensure_ascii=False, indent=2), flush=True)
     except CheckFailure as error:
-        print("FAIL T7/T8/T10：" + str(error), file=sys.stderr)
+        print("FAIL T7–T10：" + str(error), file=sys.stderr)
         sys.exit(1)
     except Exception as error:
         # Playwright 异常可能携带输入值、地址和 DOM；只输出固定摘要，不打印 traceback。
-        print("FAIL T7/T8/T10 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
+        print("FAIL T7–T10 隔离回归：" + type(error).__name__ + "；异常原文已隐藏，避免输出邀请凭证。", file=sys.stderr)
         sys.exit(1)

@@ -10,6 +10,7 @@ const toMember=ref(''),amount=ref(''),date=ref(today()),note=ref(''),preview=ref
 const reversal=ref<ConfirmedTransferDto|null>(null),reversalNote=ref(''),reversalDate=ref(today()),intents=createIntentStore();
 const windowStatus=ref<SettlementWindowDto|null>(null),reviewWindow=ref<SettlementWindowDto|null>(null),windowMode=ref(false),windowChecked=ref(false),windowIssue=ref('');
 const deadline=ref(0),tick=ref(performance.now());let timer:ReturnType<typeof setInterval>|undefined,windowRead=0;
+let focusToken=0;
 const remaining=computed(()=>Math.max(0,Math.ceil((deadline.value-tick.value)/1000)));
 const reviewValid=computed(()=>props.visible&&(!windowMode.value||(windowChecked.value&&windowReviewValid(reviewWindow.value,reviewWindow.value?.windowId??'',preview.value?.request.id??'',deadline.value,tick.value))));
 const path=computed(()=>'/books/'+props.book.id),pending=computed(()=>items.value.filter(x=>x.status==='PENDING'));
@@ -71,17 +72,23 @@ async function dismissPreview(){
 async function openPreview(item:TransferRequestDto){
   if(busy.value)return;
   if(reviewWindow.value?.state==='ACTIVE'&&remaining.value>0){error.value='请先关闭当前结算窗口，再重新打开预览。';return}
+  const token=++focusToken,trigger=document.activeElement;
   error.value='';previewNotice.value='';busy.value=true;acknowledged.value=false;preview.value=null;reviewWindow.value=null;windowMode.value=false;
   intents.reset(path.value+`/transfer-requests/${item.id}/settlement-window`);
   try{
     const opened=await api<TransferPreviewDto>(path.value+`/transfer-requests/${item.id}/preview`);
-    preview.value=opened;const active=preview.value;await syncWindow();await nextTick();
-    // 仅主动打开成功时聚焦；关闭、切页或替换预览后不再移动焦点。
-    if(preview.value?.request.id===opened.request.id&&preview.value===active&&props.visible&&document.visibilityState==='visible'){
+    preview.value=opened;
+    const active=preview.value;
+    await nextTick();
+    const currentFocus=document.activeElement;
+    const focusUntouched=!currentFocus||currentFocus===document.body||currentFocus===document.documentElement||currentFocus===trigger;
+    // 仅在页面持续可见且用户未聚焦其他控件时，将焦点移至本次预览。
+    if(token===focusToken&&preview.value?.request.id===opened.request.id&&preview.value===active&&props.visible&&document.visibilityState==='visible'&&focusUntouched){
       const reducedMotion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       previewPanel.value?.scrollIntoView({behavior:reducedMotion?'auto':'smooth',block:'start'});
       previewHeading.value?.focus({preventScroll:true});
     }
+    await syncWindow();
   }catch(cause){error.value=cause instanceof Error?cause.message:'无法获取预览'}finally{busy.value=false}
 }
 async function confirm(){
@@ -106,8 +113,8 @@ async function confirm(){
 }
 async function act(item:TransferRequestDto,action:'reject'|'cancel'){if(busy.value)return;busy.value=true;error.value='';try{await mutate(path.value+`/transfer-requests/${item.id}/${action}`,{expectedRequestRevision:item.revision});preview.value=null;notice.value=action==='cancel'?'登记已取消':'登记已拒绝';await load();emit('changed')}catch(cause){error.value=cause instanceof Error?cause.message:'操作失败'}finally{busy.value=false}}
 async function submitReversal(){if(!reversal.value||busy.value)return;busy.value=true;error.value='';try{if(!reversalNote.value.trim())throw new Error('请说明原登记为什么有误');await mutate(path.value+`/transfers/${reversal.value.id}/reversals`,{occurredOn:reversalDate.value,note:reversalNote.value});reversal.value=null;reversalNote.value='';notice.value='撤销错误登记的请求已提交，等待另一方确认。';await load();emit('changed')}catch(cause){error.value=cause instanceof Error?cause.message:'冲正请求失败'}finally{busy.value=false}}
-function onVisibility(){if(props.visible&&document.visibilityState==='visible'){acknowledged.value=false;windowChecked.value=false;void syncWindow()}}
-watch(()=>props.visible,visible=>{acknowledged.value=false;windowChecked.value=false;if(visible&&document.visibilityState==='visible')void syncWindow()},{flush:'sync'});
+function onVisibility(){++focusToken;if(props.visible&&document.visibilityState==='visible'){acknowledged.value=false;windowChecked.value=false;void syncWindow()}}
+watch(()=>props.visible,visible=>{++focusToken;acknowledged.value=false;windowChecked.value=false;if(visible&&document.visibilityState==='visible')void syncWindow()},{flush:'sync'});
 watch(()=>props.refreshNumber,()=>{void load();void syncWindow()});
 onMounted(()=>{void load();void syncWindow();document.addEventListener('visibilitychange',onVisibility);timer=setInterval(()=>{tick.value=performance.now();if(windowMode.value&&remaining.value===0){acknowledged.value=false;windowChecked.value=false}},250)});
 onUnmounted(()=>{++windowRead;if(timer)clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility)});

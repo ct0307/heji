@@ -464,6 +464,8 @@ class SettlementMockApi(baseline.MockApi):
         self.stale = False
         self.confirms = []
         self.preview_reads = 0
+        self.preview_gate = None
+        self.window_read_gate = None
         self.window_gate = None
         self.window_posts = 0
         self.window_closed = False
@@ -495,6 +497,8 @@ class SettlementMockApi(baseline.MockApi):
         preview_path = f"{base}/transfer-requests/{baseline.REQUEST}/preview"
         confirm_path = preview_path.removesuffix("preview") + "confirm"
         window_path = preview_path.removesuffix("preview") + "settlement-window"
+        if request.method == "GET" and path == base + "/settlement-window" and self.window_read_gate:
+            await self.window_read_gate.wait()
         handled = (request.method == "GET" and path == preview_path or
                    request.method == "GET" and path == base + "/transfer-requests" and self.list_error or
                    request.method == "POST" and path in (confirm_path, window_path, base + "/settlement-windows/mock-window/close"))
@@ -507,6 +511,8 @@ class SettlementMockApi(baseline.MockApi):
             return
         if path == preview_path:
             self.preview_reads += 1
+            if self.preview_gate:
+                await self.preview_gate.wait()
             data = self.data["preview"]
         elif path == confirm_path:
             self.confirms.append(dict(body=request.post_data_json, key=request.headers.get("idempotency-key")))
@@ -629,6 +635,83 @@ async def open_settlement_preview(page):
     return panel
 
 
+def is_settlement_get(request, resource):
+    return request.method == "GET" and urlsplit(request.url).path == f"/api/v1/books/{BOOK}/{resource}"
+
+
+async def hide_and_restore_settlement(page):
+    async with page.expect_response(lambda response: is_settlement_get(response.request, "settlement-window")) as window:
+        await page.evaluate("""() => {
+          const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+          try {
+            for (const state of ['hidden', 'visible']) {
+              Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+              document.dispatchEvent(new Event('visibilitychange'));
+            }
+          } finally {
+            if (original) Object.defineProperty(document, 'visibilityState', original);
+            else delete document.visibilityState;
+          }
+        }""")
+    assert await (await window.value).finished() is None
+
+
+async def settlement_delayed_preview_focus(browser, origin):
+    context, page, api = await settlement_page(browser, origin)
+    try:
+        await open_book(page, origin, "settlement")
+        trigger = page.locator(".transfer-list > li").first.get_by_role("button", name="核对并预览", exact=True)
+        amount = page.get_by_label("转账金额（元）", exact=True)
+        panel = page.get_by_role("region", name="转账确认预览", exact=True)
+        dismiss = panel.get_by_role("button", name="暂不确认", exact=True)
+        nav = page.get_by_role("navigation", name="账本导航", exact=True)
+        preview_resource = f"transfer-requests/{baseline.REQUEST}/preview"
+        scrolls = await page.evaluate("previewScrolls.length")
+
+        for switch_tab in (False, True):
+            api.preview_gate = asyncio.Event()
+            try:
+                async with page.expect_request(lambda request: is_settlement_get(request, preview_resource)):
+                    await trigger.click()
+                await expect(panel).to_be_hidden()
+                if switch_tab:
+                    await nav.get_by_role("button", name="总览", exact=True).click()
+                    await expect(amount).to_be_hidden()
+                    await nav.get_by_role("button", name=re.compile("^结算")).click()
+                    await expect(amount).to_be_visible()
+                    # 清除导航按钮焦点，单独验证切页代次的保护。
+                    await page.evaluate("document.activeElement.blur()")
+                    assert await page.evaluate("document.activeElement === document.body")
+                else:
+                    await amount.focus()
+                    await expect(amount).to_be_focused()
+            finally:
+                api.preview_gate.set()
+
+            await expect(panel).to_be_visible()
+            await expect(trigger).to_be_enabled()
+            if switch_tab:
+                assert await page.evaluate("document.activeElement === document.body")
+            else:
+                await expect(amount).to_be_focused()
+            assert await page.evaluate("previewScrolls.length") == scrolls
+            await dismiss.click()
+
+        api.window_read_gate = asyncio.Event()
+        try:
+            async with page.expect_request(lambda request: is_settlement_get(request, "settlement-window")):
+                await trigger.click()
+            await expect(panel.locator("h2")).to_be_focused()
+            await expect(dismiss).to_be_disabled()
+            assert await page.evaluate("previewScrolls.length") == scrolls + 1
+        finally:
+            api.window_read_gate.set()
+        await expect(dismiss).to_be_enabled()
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def settlement_focus_and_guards(browser, origin):
     context, page, api = await settlement_page(browser, origin)
     try:
@@ -653,12 +736,20 @@ async def settlement_focus_and_guards(browser, origin):
         await check.check()
         await amount.focus()
         scrolls = await page.evaluate("previewScrolls.length")
-        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        refresh = page.get_by_role("button", name="刷新账本", exact=True)
+        async with page.expect_response(lambda response: is_settlement_get(response.request, "settlement-window")) as window:
+            async with page.expect_response(lambda response: is_settlement_get(response.request, "transfer-requests")) as requests:
+                await refresh.evaluate("el => el.click()")
+        for response in (await window.value, await requests.value):
+            assert await response.finished() is None
+        await expect(page.get_by_role("button", name="刷新登记", exact=True)).to_be_enabled()
+        await expect(amount).to_be_focused()
+        assert await page.evaluate("previewScrolls.length") == scrolls
+        await expect(check).to_be_checked()
+        await expect(confirm).to_be_enabled()
+        await hide_and_restore_settlement(page)
         await expect(check).not_to_be_checked()
         await expect(confirm).to_be_disabled()
-        await expect(amount).to_be_focused()
-        await page.get_by_role("button", name="刷新账本", exact=True).evaluate("el => el.click()")
-        await expect(page.get_by_role("button", name="刷新登记", exact=True)).to_be_enabled()
         await expect(amount).to_be_focused()
         assert await page.evaluate("previewScrolls.length") == scrolls
         api.stale = True
@@ -708,12 +799,11 @@ async def settlement_focus_and_guards(browser, origin):
         amount = page.get_by_label("转账金额（元）", exact=True)
         await amount.focus()
         scrolls = await page.evaluate("previewScrolls.length")
-        reads = len(api.requests)
-        await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        await hide_and_restore_settlement(page)
         await expect(check).not_to_be_checked()
         await expect(confirm).to_be_disabled()
         await expect(amount).to_be_focused()
-        assert len(api.requests) > reads
+        assert await page.evaluate("previewScrolls.length") == scrolls
         await check.check()
         # 同一 Vue 组件切页隐藏/恢复：不重新导航或重建实例。
         await page.get_by_role("navigation", name="账本导航", exact=True).get_by_role("button", name="总览", exact=True).click()
@@ -757,6 +847,7 @@ async def main():
             await report_dates(browser, origin)
             await report_layouts(browser, origin, shots_dir)
             await settlement_layouts(browser, origin, shots_dir)
+            await settlement_delayed_preview_focus(browser, origin)
             await settlement_focus_and_guards(browser, origin)
         finally:
             await browser.close()

@@ -28,12 +28,12 @@ test('邀请二维码与原始链接的编码矩阵逐模块一致，保留四�
   assert.equal(/https?/i.test(JSON.stringify(qr)), false);
 });
 
-test('二维码区分不同邀请，去除首尾空白后编码同一链接', () => {
+test('二维码区分不同邀请，并拒绝带首尾空白的链接', () => {
   const qr = buildInvitationQr(link, origin);
   const padded = buildInvitationQr(` \t\n${link}\r\n `, origin);
   const other = buildInvitationQr(`${origin}/join#${token.slice(0, -1)}A`, origin);
-  assert.ok(qr && padded && other);
-  assert.ok(qr.path === padded.path, '相同邀请应生成同一路径');
+  assert.ok(qr && other);
+  assert.equal(padded, null);
   assert.ok(qr.path !== other.path, '不同邀请应生成不同路径');
   const lan = 'http://192.168.1.20:5174';
   assert.equal(buildInvitationQr(`${lan}/join#${token}`, lan)?.isLoopback, false);
@@ -53,6 +53,18 @@ test('跨源、错误路径、查询、非法凭证或来源的链接安全降�
     [link, ''],
     [link, `${origin}\t`],
   ] as const) assert.equal(buildInvitationQr(value, source) === null, true);
+});
+
+test('二维码拒绝可被 URL 规范化的非法来源且不抛异常', () => {
+  for (const source of [
+    'http://127.0.0.1:5174\\',
+    'http://127.0.0.1:5174\\books\\..',
+    'http://@127.0.0.1:5174',
+    origin + '?',
+    origin + '#',
+  ]) {
+    assert.doesNotThrow(() => assert.equal(buildInvitationQr(link, source), null, source));
+  }
 });
 
 test('回环、本机绑定及无效来源均视为仅本机可用', () => {

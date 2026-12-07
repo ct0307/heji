@@ -59,6 +59,7 @@ class JoinMockApi(baseline.MockApi):
         self.violations = []
         self.websockets_total = 0
         self.invitation_statuses = []
+        self.invitations_created = 0
         self.books_requested = asyncio.Event()
         self.release_books = asyncio.Event()
         self.allowed_reads = {"/auth/csrf", "/auth/me", "/books", BASE, "/books/mock-book-b"}
@@ -100,26 +101,30 @@ class JoinMockApi(baseline.MockApi):
                     elif suffix == "/members":
                         payload = self.data["members"]
                     elif suffix == "/balances":
-                        payload = self.data["balances"]
+                        payload = self.data["snapshot"]
                     elif suffix == "/expenses":
-                        payload = self.data["expenses"]
+                        payload = dict(items=self.data["expenses"], nextCursor=None)
                     elif suffix == "/transfer-requests":
                         payload = self.data["requests"]
                     elif suffix == "/transfers":
-                        payload = self.data["transfers"]
+                        payload = []
                     elif suffix == "/reports":
-                        payload = self.data["reports"]
+                        payload = self.data["report"]
                     elif suffix == "/audit-events":
-                        payload = self.data["audit"]
+                        payload = []
                     else:
-                        payload = self.data["window"]
+                        payload = self.window()
                     await route.fulfill(status=200, json={"data": payload})
                     return
                 await super().route(route)
                 return
             if request.method == "POST" and path == BASE + "/invitations":
+                self.invitations_created += 1
+                invitation_id, token = ("mock-invitation-id-b", TOKEN_B) if self.invitations_created == 2 else (
+                    "mock-invitation-id", TOKEN
+                )
                 self.requests.append(dict(method="POST", path=path))
-                await route.fulfill(status=201, json={"data": {"id": "mock-invitation-id", "token": TOKEN}})
+                await route.fulfill(status=201, json={"data": {"id": invitation_id, "token": token}})
                 return
             if request.method == "POST" and path == BASE + "/invitations/mock-invitation-id/revoke":
                 self.requests.append(dict(method="POST", path=path))
@@ -715,7 +720,10 @@ def expected_qr(value):
 
 
 async def check_local_qr(browser, origin, shots_dir):
-    expected = expected_qr(origin + "/join#" + TOKEN)
+    qr_link = origin + "/join#" + TOKEN
+    next_qr_link = origin + "/join#" + TOKEN_B
+    expected = expected_qr(qr_link)
+    expected_next = expected_qr(next_qr_link)
     for interface in ("a", "b"):
         for width in (1440, 360, 390):
             context, page, api, value = await open_invitation(browser, origin, width, interface)
@@ -739,7 +747,7 @@ async def check_local_qr(browser, origin, shots_dir):
                 await setup_share(page, "success")
                 await page.get_by_role("button", name="复制邀请链接", exact=True).click()
                 await page.wait_for_function("() => window.__clipboardWrites.length === 1")
-                require(await page.evaluate("window.__clipboardWrites[0]") == value,
+                require(await page.evaluate("window.__clipboardWrites[0]") == qr_link,
                         "复制内容与二维码基准链接不符")
 
                 await show.click()
@@ -768,6 +776,7 @@ async def check_local_qr(browser, origin, shots_dir):
                     require(bounds is not None and bounds["x"] >= 0
                             and bounds["x"] + bounds["width"] <= width, "二维码或操作按钮横向越界")
                 if (interface, width) in (("a", 390), ("b", 1440)):
+                    # 矩阵已精确比对；截图仅用于仓库外临时人工目检，使用模拟凭证，非真实邀请。
                     await take_shot(page, shots_dir, f"{interface}-{width}-members-qr.png", mask=[field])
                 await storage_and_token_clean(page, value)
 
@@ -789,6 +798,27 @@ async def check_local_qr(browser, origin, shots_dir):
                     dict(method="POST", path=BASE + "/invitations/mock-invitation-id/revoke"), audit,
                 ], "撤销邀请的模拟请求序列不符")
                 await storage_and_token_clean(page, value)
+
+                await generate.click()
+                await expect(revoke).to_be_enabled()
+                await expect(field).to_have_value(next_qr_link)
+                await expect(svg).to_have_count(0)
+                await expect(show).to_have_attribute("aria-expanded", "false")
+                await show.click()
+                await expect(svg).to_be_visible()
+                next_path = await svg.locator("path").get_attribute("d")
+                require(next_path == expected_next["path"] and next_path != path,
+                        "重新生成的二维码未精确匹配第二条邀请链接")
+                await storage_and_token_clean(page, next_qr_link)
+
+                next_book = "/books/mock-book-b?tab=members"
+                await page.evaluate("async path => (await import('/src/router.ts')).router.push(path)", next_book)
+                await expect(page).to_have_url(origin + next_book)
+                await expect(generate).to_be_enabled()
+                await expect(field).to_have_count(0)
+                await expect(svg).to_have_count(0)
+                await expect(box).to_have_count(0)
+                await expect(show).to_have_count(0)
                 require(api.external == [], "二维码流程触发外部请求")
                 isolated(api, page)
             finally:

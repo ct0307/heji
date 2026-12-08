@@ -9,17 +9,27 @@
 .report-columns,.report-columns>.panel,.report-period,.report-ranking{min-width:0}
 .report-category-list{list-style:none;margin:20px 0 0;padding:0}
 .report-category-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;padding:16px 0;border-top:1px solid var(--line);align-items:center}
+.report-donut-layout{display:grid;grid-template-columns:minmax(88px,29%) minmax(0,1fr);gap:14px;align-items:center;margin-top:16px}
+.report-donut-layout .report-category-list{min-width:0;margin:0}
+.report-donut{display:grid;place-items:center;width:min(100%,140px);justify-self:center}
+.report-donut-svg,.donut-center{grid-area:1/1}
+.report-donut-svg{display:block;width:100%;aspect-ratio:1;fill:none}
+.donut-center{display:grid;gap:2px;text-align:center;font-size:11px;line-height:1.35}
+.donut-center strong{font-size:13px}
 .category-name,.report-member-name,.rank-name{min-width:0;overflow-wrap:anywhere}
 .category-bar{display:block;height:7px;min-width:0;overflow:hidden;border-radius:4px}
 .category-bar-fill{display:block;height:100%;border-radius:inherit}
 .category-percentage{justify-self:end;font-variant-numeric:tabular-nums}
 .report-contributions .report-members>li{grid-template-columns:minmax(0,1fr);gap:10px}
 .report-contributions .report-member-name{grid-column:1/-1}
-.report-metric{display:grid;grid-template-columns:auto max-content;justify-content:space-between;gap:12px;align-items:baseline;min-width:0}
+.report-metric{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 12px;align-items:baseline;min-width:0}
+.member-bar{grid-column:1/-1;display:block;height:5px;border-radius:3px}
+.member-bar-fill{display:block;height:100%;border-radius:inherit}
 .report-amount{display:block;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.5}
 .report-ranking .consumption-ranking>li{position:relative;isolation:isolate;grid-template-columns:35px minmax(0,1fr) max-content;padding:17px 8px}
 .rank-bar{position:absolute;z-index:-1;inset:5px auto 5px 0;pointer-events:none;border-radius:4px}
 @media(max-width:700px){
+  .report-donut-layout{grid-template-columns:minmax(0,1fr)}
   .report-ranking .consumption-ranking>li{grid-template-columns:25px minmax(0,1fr);gap:8px 10px}
   .report-ranking .consumption-ranking .report-amount{grid-column:2;justify-self:end}
 }

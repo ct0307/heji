@@ -13,6 +13,30 @@ const name=(id:string)=>props.members.find(x=>x.id===id)?.displayName??'历史�
 const highestShare=computed(()=>report.value?.ranking.reduce((highest,item)=>{
   const amount=BigInt(item.amountFen);return amount>highest?amount:highest;
 },0n)??0n);
+const highestMemberMetric=computed(()=>{
+  let highest=0n;
+  for(const member of report.value?.members??[]){
+    const paid=BigInt(member.paidFen),share=BigInt(member.shareFen);
+    if(paid>highest)highest=paid;
+    if(share>highest)highest=share;
+  }
+  return highest;
+});
+const activeCategories=computed(()=>report.value?.categories.filter(item=>BigInt(item.amountFen)>0n)??[]);
+const activeCategoryCount=computed(()=>activeCategories.value.length);
+const donutCircumference=2*Math.PI*48;
+const donutSegments=computed(()=>{
+  const total=BigInt(report.value?.expenseTotalFen??'0');
+  let offset=0;
+  return activeCategories.value.flatMap(item=>{
+    const percentage=ratio(item.amountFen,total);
+    if(!percentage)return [];
+    const length=donutCircumference*percentage/100;
+    const segment={category:item.category,offset:-offset,dash:percentage===100?undefined:`${length} ${donutCircumference}`};
+    offset+=length;
+    return [segment];
+  });
+});
 // 仅将截断且限制在 0–1000 的比例转成 Number，金额始终使用 BigInt。
 function ratio(amount:Fen,total:bigint){
   const value=BigInt(amount);
@@ -55,18 +79,38 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
   <div class="finance-columns report-columns">
     <section class="panel report-categories"><h2>消费花在哪里</h2>
       <p v-if="report.expenseTotalFen==='0'" class="empty-inline muted">这段时间没有共同消费，可调整日期或录入开销。</p>
-      <ul class="report-category-list"><li v-for="item in report.categories" :key="item.category">
-        <span class="category-name">{{ categoryNames[item.category] }}</span>
-        <strong class="report-category-amount report-amount">¥{{ money(item.amountFen) }}</strong>
-        <span class="category-bar" aria-hidden="true"><span class="category-bar-fill" :style="{width:ratio(item.amountFen,BigInt(report.expenseTotalFen))+'%'}"></span></span>
-        <span class="category-percentage">{{ ratio(item.amountFen,BigInt(report.expenseTotalFen)).toFixed(1) }}%</span>
-      </li></ul>
+      <div class="report-donut-layout">
+        <div class="report-donut">
+          <svg class="report-donut-svg" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="donut-track" cx="60" cy="60" r="48" stroke-width="11" />
+            <circle v-for="segment in donutSegments" :key="segment.category" class="donut-segment"
+              :data-category="segment.category" cx="60" cy="60" r="48" stroke-width="11"
+              :stroke-dasharray="segment.dash" :stroke-dashoffset="segment.offset" transform="rotate(-90 60 60)" />
+          </svg>
+          <div class="donut-center">
+            <template v-if="report.expenseTotalFen!=='0'&&activeCategoryCount">
+              <strong>{{ activeCategoryCount }} 项分类</strong><span>消费构成</span>
+            </template>
+            <strong v-else>暂无消费</strong>
+          </div>
+        </div>
+        <ul class="report-category-list"><li v-for="item in report.categories" :key="item.category">
+          <span class="category-name"><span class="category-dot" :data-category="item.category" aria-hidden="true"></span>{{ categoryNames[item.category] }}</span>
+          <strong class="report-category-amount report-amount">¥{{ money(item.amountFen) }}</strong>
+          <span class="category-bar" aria-hidden="true"><span class="category-bar-fill" :data-category="item.category" :style="{width:ratio(item.amountFen,BigInt(report.expenseTotalFen))+'%'}"></span></span>
+          <span class="category-percentage">{{ ratio(item.amountFen,BigInt(report.expenseTotalFen)).toFixed(1) }}%</span>
+        </li></ul>
+      </div>
     </section>
     <section class="panel report-contributions"><h2>垫付与承担，分别查看</h2>
       <ul class="report-members"><li v-for="member in report.members" :key="member.memberId">
         <strong class="report-member-name">{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong>
-        <span class="report-metric"><span class="report-metric-label">垫付</span><span class="report-amount">¥{{ money(member.paidFen) }}</span></span>
-        <span class="report-metric"><span class="report-metric-label">承担</span><span class="report-amount">¥{{ money(member.shareFen) }}</span></span>
+        <span class="report-metric"><span class="report-metric-label">垫付</span><span class="report-amount">¥{{ money(member.paidFen) }}</span>
+          <span class="member-bar" aria-hidden="true"><span class="member-bar-fill is-paid" :style="{width:ratio(member.paidFen,highestMemberMetric)+'%'}"></span></span>
+        </span>
+        <span class="report-metric"><span class="report-metric-label">承担</span><span class="report-amount">¥{{ money(member.shareFen) }}</span>
+          <span class="member-bar" aria-hidden="true"><span class="member-bar-fill is-share" :style="{width:ratio(member.shareFen,highestMemberMetric)+'%'}"></span></span>
+        </span>
       </li></ul><p class="muted small">垫付是实际先付的钱，承担是消费分摊；两者都不等于当前净余额。</p>
     </section>
   </div>

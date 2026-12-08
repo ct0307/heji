@@ -3,10 +3,34 @@ import { computed,nextTick,onMounted,ref,watch } from 'vue';
 import type { BookDto,MemberDto,FinanceSnapshotDto,ExpenseDto,ExpensePageDto,ShareDto } from '../../../../packages/contracts/src/index.ts';
 import { parseYuan,splitEqual } from '../../../../packages/domain/src/ledger.ts';
 import { api,ClientFault } from '../api.ts';
-import { categoryNames,createIntent,money,shareYuan,today } from '../finance.ts';
+import { categoryNames,createIntent,money,moneyParts,shareYuan,today } from '../finance.ts';
 import { showToast } from '../toast.ts';
 const props=defineProps<{book:BookDto;members:MemberDto[];snapshot:FinanceSnapshotDto;refreshNumber:number}>(),emit=defineEmits<{changed:[]}>();
 const rows=ref<ExpenseDto[]>([]),nextCursor=ref<string|null>(null),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
+const monthKey=(row:ExpenseDto)=>row.occurredOn.slice(0,7);
+const lastMonthKey=computed(()=>rows.value.at(-1)?.occurredOn.slice(0,7));
+const monthGroups=computed(()=>{
+  const groups=new Map<string,{count:number;sumFen:bigint}>();
+  for(const row of rows.value){
+    const key=monthKey(row);
+    const group=groups.get(key)??{count:0,sumFen:0n};
+    if(!row.isVoided){
+      group.count++;
+      group.sumFen+=BigInt(row.amountFen);
+    }
+    groups.set(key,group);
+  }
+  return groups;
+});
+function monthHeader(index:number){
+  return index===0||rows.value[index-1]?.occurredOn.slice(0,7)!==rows.value[index]?.occurredOn.slice(0,7);
+}
+function monthSummary(key:string){
+  const group=monthGroups.value.get(key)!;
+  return nextCursor.value&&key===lastMonthKey.value
+    ? `已加载 ${group.count} 笔有效`
+    : `已加载 ${group.count} 笔 · 小计 ¥${money(group.sumFen.toString())}`;
+}
 const hasMorePages=ref(false),newerAvailable=ref(false);let sequence=0;
 const categoryFilter=ref(''),from=ref(''),to=ref('');let applied={category:'',from:'',to:''};
 const showForm=ref(false),editing=ref<ExpenseDto|null>(null),history=ref<ExpenseDto[]>([]),conflicted=ref(false);
@@ -85,7 +109,23 @@ onMounted(()=>load());watch(()=>props.refreshNumber,()=>{if(hasMorePages.value)n
     </details>
     <p v-if="newerAvailable" class="refresh-notice" role="status">账本可能有更新，当前阅读位置已保留。<button class="text-button" type="button" @click="load()">读取最新明细</button></p>
     <p v-if="loading" class="muted" role="status">正在读取开销…</p><div v-else-if="!rows.length" class="empty-inline"><template v-if="applied.category||applied.from||applied.to"><strong>当前筛选下没有开销</strong><p class="muted">可调整分类或日期后再次筛选。</p></template><template v-else><strong>还没有共同开销</strong><p class="muted">先记一笔晚餐、车费或房租，余额会随实际分摊生成。</p></template></div>
-    <ul class="expense-rows"><li v-for="row in rows" :key="row.id"><time class="expense-date" :datetime="row.occurredOn">{{ row.occurredOn }}</time><div class="expense-description"><strong>{{ row.note||categoryNames[row.category] }}</strong><p class="expense-byline"><span v-if="row.note" class="expense-category">{{ categoryNames[row.category] }}</span><span>{{ name(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId!==row.paidByMemberId"> · {{ name(row.createdByMemberId) }}录入</span></span></p><span v-if="row.isVoided" class="status-pill">已作废</span></div><strong class="row-amount" :class="{voided:row.isVoided}">¥{{ money(row.amountFen) }}</strong><button type="button" class="text-button" :disabled="busy" @click="open(row)">查看详情</button></li></ul>
+    <ul class="expense-rows">
+      <li v-for="(row,index) in rows" :key="row.id" :class="{'has-month-header':monthHeader(index)}">
+        <div v-if="monthHeader(index)" class="expense-month-header">
+          <strong>{{ row.occurredOn.slice(0,4) }}年{{ row.occurredOn.slice(5,7) }}月</strong>
+          <span>{{ monthSummary(monthKey(row)) }}</span>
+        </div>
+        <time class="expense-date" :datetime="row.occurredOn">{{ row.occurredOn }}</time>
+        <div class="expense-description">
+          <strong v-if="row.note">{{ row.note }}</strong>
+          <strong v-else><span class="expense-category"><span class="category-dot" :data-category="row.category" aria-hidden="true"></span>{{ categoryNames[row.category] }}</span></strong>
+          <p class="expense-byline"><span v-if="row.note" class="expense-category"><span class="category-dot" :data-category="row.category" aria-hidden="true"></span>{{ categoryNames[row.category] }}</span><span>{{ name(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId!==row.paidByMemberId"> · {{ name(row.createdByMemberId) }}录入</span></span></p>
+          <span v-if="row.isVoided" class="status-pill">已作废</span>
+        </div>
+        <strong class="row-amount" :class="{voided:row.isVoided}">¥{{ moneyParts(row.amountFen).integer }}<span class="amount-frac-inline">{{ moneyParts(row.amountFen).fraction }}</span></strong>
+        <button type="button" class="text-button" :disabled="busy" @click="open(row)">查看详情</button>
+      </li>
+    </ul>
     <button v-if="nextCursor" type="button" class="secondary full" :disabled="loading" @click="load(true)">加载更多</button>
   </section>
 </template>

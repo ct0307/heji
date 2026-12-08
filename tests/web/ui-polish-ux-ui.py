@@ -1252,6 +1252,86 @@ async def t18_settlement_toast_cases(browser, origin):
                 await context.close()
 
 
+class T19MockApi(ReportMockApi):
+    async def route(self, route):
+        request = route.request
+        parsed = urlsplit(request.url)
+        if request.method == "GET" and parsed.path == f"/api/v1/books/{BOOK}/expenses":
+            self.requests.append(dict(method="GET", path=f"/books/{BOOK}/expenses"))
+            pages = {
+                None: (self.data["expenses"][:4], "mock-next-month-page"),
+                "mock-next-month-page": (self.data["expenses"][4:], None),
+            }
+            items, cursor = pages[parse_qs(parsed.query).get("cursor", [None])[0]]
+            await route.fulfill(json={"data": {"items": items, "nextCursor": cursor}})
+            return
+        await super().route(route)
+
+
+async def t19_expense_report_cases(browser, origin):
+    context, page, api = await new_page(browser, origin, api_class=T19MockApi)
+    try:
+        own = api.data["expenses"][0]
+        api.data["expenses"] = [
+            dict(own, occurredOn="2026-11-18", amountFen="100000000000000001"),
+            dict(own, id="t19-nov", occurredOn="2026-11-17", amountFen="1200", category="TRANSPORT"),
+            dict(own, id="t19-void", occurredOn="2026-11-16", isVoided=True),
+            dict(own, id="t19-oct", occurredOn="2026-10-30", amountFen="345", category="HOUSING"),
+            dict(own, id="t19-oct-more", occurredOn="2026-10-29", amountFen="55", category="OTHER"),
+        ]
+        for interface in ("a", "b"):
+            for width in (1440, 360, 390):
+                await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                await open_book(page, origin, "expenses")
+                await set_interface(page, interface)
+                label = f"t19/{interface}/{width}"
+                await expect(page.locator(".expense-rows")).to_have_count(1)
+                await expect(page.locator(".expense-rows > li")).to_have_count(4)
+                headers = page.locator(".expense-rows > li > .expense-month-header")
+                november = re.compile(r"^2026年11月\s*已加载 2 笔 · 小计 ¥1000000000000012\.01$")
+                await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 1 笔有效$")])
+                await expect(page.locator(".expense-category > .category-dot[data-category='TRANSPORT']")).to_be_visible()
+                await no_overflow(page, f"{label}/expenses")
+                await page.get_by_role("button", name="加载更多", exact=True).click()
+                await expect(page.locator(".expense-rows > li")).to_have_count(5)
+                await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 2 笔 · 小计 ¥4\.00$")])
+                await no_overflow(page, f"{label}/expenses-appended")
+
+        report_fixture(api, False)
+        for state, expected_arcs, center in (("normal", 3, "3 项分类"), ("single", 1, "1 项分类"), ("zero", 0, "暂无消费")):
+            report = api.data["report"]
+            if state == "single":
+                report["categories"] = [dict(category="FOOD", amountFen=report["expenseTotalFen"])]
+            if state == "zero":
+                report["expenseTotalFen"] = "0"
+                report["categories"][0]["amountFen"] = "0"
+                for member in report["members"]:
+                    member.update(paidFen="0", shareFen="0")
+                for item in report["ranking"]:
+                    item["amountFen"] = "0"
+            await open_book(page, origin, "reports")
+            donut = page.locator(".report-donut-svg")
+            await expect(donut).to_be_visible()
+            await expect(page.locator(".donut-center")).to_contain_text(center)
+            await expect(donut.locator(".donut-segment")).to_have_count(expected_arcs)
+            assert not re.search(r"NaN|Infinity", await donut.evaluate("node => node.outerHTML"))
+            if state == "single":
+                assert await donut.locator(".donut-segment").get_attribute("stroke-dasharray") is None
+            for metric in ("paid", "share"):
+                fills = page.locator(f".member-bar-fill.is-{metric}")
+                await expect(fills).to_have_count(len(report["members"]))
+                expected = ["0%"] * 3 if state == "zero" else ["100%", "100%", "100%" if metric == "paid" else "0%"]
+                assert await fills.evaluate_all("nodes => nodes.map(node => node.style.width)") == expected
+            for interface in ("a", "b"):
+                await set_interface(page, interface)
+                for width in (1440, 360, 390):
+                    await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                    await no_overflow(page, f"t19/{interface}/{width}/reports/{state}")
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1279,12 +1359,14 @@ async def main():
             await expense_and_audit_regression(browser, origin, shots_dir)
             await t17_layout_cases(browser, origin)
             await t18_settlement_toast_cases(browser, origin)
+            await t19_expense_report_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
     print("T13 isolated browser regression passed: local periods, BigInt ratios and A/B report states.")
     print("T14 isolated browser regression passed: A/B settlement states, focus, stale recovery and window guards.")
     print("T15 isolated browser regression passed: expense rows, overview amounts and audit states.")
+    print("T19 isolated browser regression passed: paginated month groups, donut and member bars.")
 
 
 if __name__ == "__main__":

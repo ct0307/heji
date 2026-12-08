@@ -291,13 +291,44 @@ fieldset { min-width: 0; }
 .expense-rows > li { grid-template-columns: 80px minmax(0, 1fr) auto max-content; gap: 14px; padding: 14px 0; border-color: var(--line); }
 .expense-rows > li > .text-button { grid-column: auto; justify-self: end; min-height: 44px; white-space: nowrap; }
 .expense-rows > li:first-child { border-top: 0; }
+.expense-rows > li.has-month-header { border-top: 0; }
+.expense-rows > li.has-month-header > :is(.expense-date, .expense-description, .row-amount, .text-button) { grid-row: 2; }
+.expense-month-header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.expense-month-header strong { color: var(--ink); }
+.expense-month-header > span { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .expense-date, .expense-description > p { color: var(--muted); font-size: 12px; }
 .expense-description { min-width: 0; }
 .expense-description > strong { font-size: 15px; font-weight: 600; line-height: 1.5; }
 .expense-description > p { margin-top: 4px; }
 .expense-byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; line-height: 1.6; }
 .expense-byline > span { min-width: 0; overflow-wrap: anywhere; }
-.expense-category { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; color: var(--muted); background: var(--page); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; white-space: nowrap; }
+.expense-category { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.expense-description > strong .expense-category { color: inherit; font-size: inherit; }
+.category-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  vertical-align: .14em;
+  background: var(--category-color, var(--accent));
+}
+[data-category='FOOD'] { --category-color: var(--cat-food); }
+[data-category='TRANSPORT'] { --category-color: var(--cat-transport); }
+[data-category='HOUSING'] { --category-color: var(--cat-housing); }
+[data-category='OTHER'] { --category-color: var(--cat-other); }
 .row-amount { min-width: 0; font-family: var(--number-font); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em; white-space: normal; overflow-wrap: anywhere; text-align: right; }
 .expense-rows .row-amount { white-space: nowrap; }
 .voided { color: var(--muted); }
@@ -439,6 +470,7 @@ fieldset { min-width: 0; }
 :root[data-interface='b'] .expense-rows::before { content: ''; position: absolute; left: 7px; top: 23px; bottom: 28px; width: 1px; background: var(--line); pointer-events: none; }
 :root[data-interface='b'] .expense-rows > li { position: relative; gap: 12px; margin-left: 27px; padding: 13px 0; }
 :root[data-interface='b'] .expense-rows > li::before { content: ''; position: absolute; left: -24px; top: 22px; width: 9px; height: 9px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
+:root[data-interface='b'] .expense-rows > li.has-month-header::before { grid-row: 2 / 3; top: 9px; }
 :root[data-interface='b'] .expense-date { font-family: var(--number-font); align-self: start; padding-top: 3px; }
 :root[data-interface='b'] .expense-description > strong { font-weight: 600; }
 :root[data-interface='b'] .expense-rows .row-amount { color: var(--ink); font-weight: 600; font-size: 22px; }
@@ -629,6 +661,8 @@ fieldset { min-width: 0; }
   .expense-rows > li > .text-button { grid-column: 2; grid-row: 1; }
   .expense-rows > li > .expense-description { grid-column: 1; grid-row: 2; align-self: start; }
   .expense-rows > li > .row-amount { grid-column: 2; grid-row: 2; align-self: start; }
+  .expense-rows > li.has-month-header > :is(.expense-description, .row-amount) { grid-row: 3; }
+  .expense-month-header { font-size: 11px; }
   .overview-expense-list > li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; }
   .overview-expense-amount { font-size: 14px; }
   .row-amount { font-size: 21px; }
@@ -688,6 +722,7 @@ fieldset { min-width: 0; }
   :root[data-interface='b'] .expense-rows::before { left: 4px; top: 32px; }
   :root[data-interface='b'] .expense-rows > li { margin-left: 19px; padding: 10px 0 12px; gap: 3px 10px; }
   :root[data-interface='b'] .expense-rows > li::before { left: -19px; top: 27.5px; }
+  :root[data-interface='b'] .expense-rows > li.has-month-header::before { top: 17.5px; }
   :root[data-interface='b'] .expense-rows > li > .expense-date { padding-top: 0; align-self: center; }
   :root[data-interface='b'] .expense-rows .row-amount { font-size: 21px; }
   :root[data-interface='b'] .book-content .confirmation-panel { padding: 24px 22px; }
@@ -771,7 +806,14 @@ fieldset { min-width: 0; }
 .report-category-list { font-size: 14px; }
 .report-category-list .report-category-amount { font-family: var(--number-font); font-size: 15px; text-align: right; }
 .category-bar { background: var(--accent-soft); }
-.category-bar-fill { background: var(--accent); }
+.category-bar-fill { background: var(--category-color, var(--accent)); }
+.donut-track { stroke: var(--accent-soft); }
+.donut-segment { stroke: var(--category-color, var(--accent)); }
+.donut-center { color: var(--muted); }
+.donut-center strong { color: var(--ink); }
+.member-bar { background: var(--accent-soft); }
+.member-bar-fill.is-paid { background: var(--accent); }
+.member-bar-fill.is-share { background: var(--payable); }
 .category-percentage { color: var(--muted); font-size: 12px; }
 .report-contributions .report-members > li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .report-contributions .report-member-name { grid-column: 1 / -1; }

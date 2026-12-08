@@ -1,6 +1,11 @@
 import { formatYuan,parseYuan } from '../../../packages/domain/src/ledger.ts';
 import type { SettlementWindowDto } from '../../../packages/contracts/src/index.ts';
 export const money=(fen: string)=>formatYuan(BigInt(fen));
+export function moneyParts(fen: string): { sign: string; integer: string; fraction: string } {
+  const amount = money(fen);
+  const sign = amount.startsWith('-') ? '-' : '';
+  return { sign, integer: amount.slice(sign.length, -3), fraction: amount.slice(-3) };
+}
 export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
 export const categoryNames: Record<string,string>={FOOD:'餐饮',TRANSPORT:'交通',HOUSING:'住宿 / 合租',OTHER:'其他'};
 export const statusNames: Record<string,string>={PENDING:'待确认',CONFIRMED:'已确认',REJECTED:'已拒绝',CANCELLED:'已取消'};

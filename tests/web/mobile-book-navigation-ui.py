@@ -137,14 +137,14 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
-            for interface in ("a", "b"):
+            for interface in ("a", "b", "c"):
                 for width in (1440, 390, 360):
                     await check_nav(browser, origin, interface, width)
                 await check_routes(browser, origin, interface)
             await check_empty_archived_and_error(browser, origin)
         finally:
             await browser.close()
-    print("T11 browser regression passed: A/B, desktop/mobile, routes/states, zero business writes.")
+    print("T11/T21 browser regression passed: A/B/C, desktop/mobile, routes/states, zero business writes.")
 
 
 if __name__ == "__main__":

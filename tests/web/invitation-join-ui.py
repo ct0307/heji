@@ -321,7 +321,7 @@ async def check_dialog(browser, origin, mode):
     try:
         await page.goto(origin + "/books", wait_until="networkidle")
         await expect(page.get_by_role("heading", name="我的账本", exact=True)).to_be_visible()
-        await expect(page.get_by_role("heading", name="创建新账本", exact=True)).to_be_visible()
+        await expect(page.get_by_role("button", name=re.compile("新建一本账"))).to_be_visible()
         await expect(page.locator(".book-card")).to_have_count(0 if mode == "empty" else 1)
         modal, field = await open_dialog(page, keyboard=True)
         await field.fill("保留尚未提交的文字")
@@ -541,7 +541,7 @@ async def check_layouts(browser, origin):
                     elif mode == "error":
                         await expect(page.get_by_role("alert")).to_contain_text("模拟账本暂不可用")
                     else:
-                        await expect(page.get_by_role("heading", name="创建新账本", exact=True)).to_be_visible()
+                        await expect(page.get_by_role("button", name=re.compile("新建一本账"))).to_be_visible()
                     await no_overflow(page)
                     modal, field = await open_dialog(page)
                     await no_overflow(page)

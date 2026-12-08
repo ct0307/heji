@@ -16,6 +16,8 @@ let originalOverflow: { property: string; value: string; priority: string }[] = 
 
 function resyncTopLayersFrom(startIndex: number) {
   if (startIndex < 0 || startIndex >= dialogLayers.length) return;
+  const currentTop = dialogLayers.at(-1)?.dialogEl.value;
+  const focusedBefore = currentTop?.contains(document.activeElement) ? document.activeElement : null;
   for (let i = dialogLayers.length - 1; i > startIndex; i--) {
     const upperLayer = dialogLayers[i]!;
     const dialog = upperLayer.dialogEl.value;
@@ -27,6 +29,11 @@ function resyncTopLayersFrom(startIndex: number) {
   for (let i = startIndex; i < dialogLayers.length; i++) {
     const dialog = dialogLayers[i]!.dialogEl.value;
     if (dialog && !dialog.open) dialog.showModal();
+  }
+  const newTop = dialogLayers.at(-1)?.dialogEl.value;
+  if (focusedBefore instanceof HTMLElement && focusedBefore.isConnected &&
+    !focusedBefore.hasAttribute('disabled') && newTop?.contains(focusedBefore)) {
+    focusedBefore.focus({ preventScroll: true });
   }
 }
 
@@ -157,7 +164,7 @@ export function useDialogLayer(
     });
   }, { immediate: true });
 
-  return { titleId, requestClose };
+  return { titleId, dialogEl, requestClose };
 }
 </script>
 
@@ -179,8 +186,17 @@ const props = withDefaults(defineProps<{
   closeOnBackdrop: true,
   locked: false,
 });
-const emit = defineEmits<{ requestClose: [] }>();
-const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose'));
+const emit = defineEmits<{ requestClose: []; close: [] }>();
+const { titleId, dialogEl, requestClose } = useDialogLayer(props, () => emit('requestClose'));
+function handleBackdropClick(event: MouseEvent) {
+  const dialog = dialogEl.value;
+  if (event.target !== dialog || !dialog) return;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+    event.clientY < bounds.top || event.clientY > bounds.bottom) {
+    if (props.closeOnBackdrop) requestClose();
+  }
+}
 </script>
 
 <template>
@@ -190,14 +206,15 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
       ref="dialogEl"
       class="ui-dialog-backdrop ui-modal"
       :class="{ 'ui-modal--sheet': mobileSheet }"
+      :style="{ '--modal-width': maxWidth }"
       :aria-labelledby="titleId"
       @cancel.prevent="requestClose"
-      @click.self="closeOnBackdrop && requestClose()"
+      @click="handleBackdropClick"
+      @close="emit('close')"
     >
       <section
         ref="panel"
         class="ui-dialog-panel ui-modal__panel"
-        :style="{ '--modal-width': maxWidth }"
         tabindex="-1"
       >
         <header class="ui-dialog-header">
@@ -219,14 +236,9 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
   margin: 0;
   padding: 0;
   border: 0;
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
   background: transparent;
   overflow: visible;
 }
-.ui-dialog-backdrop[open] { display: flex; }
 .ui-dialog-backdrop::backdrop {
   background: rgba(35, 32, 27, 0.25);
   backdrop-filter: blur(3px);
@@ -286,11 +298,16 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
 
 <style scoped>
 .ui-modal {
-  align-items: center;
-  justify-content: center;
+  box-sizing: border-box;
+  width: min(var(--modal-width, 460px), calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  max-height: 88dvh;
+  margin: auto;
+  border-radius: var(--radius-modal);
+  overflow: hidden;
 }
 .ui-modal__panel {
-  width: min(var(--modal-width), calc(100% - 32px));
+  width: 100%;
   max-height: 88dvh;
   border-radius: var(--radius-modal);
   animation: ui-modal-enter 160ms ease-out;
@@ -299,9 +316,13 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
   from { opacity: 0; transform: translateY(8px); }
 }
 @media (max-width: 639px) {
-  .ui-modal--sheet { align-items: flex-end; }
-  .ui-modal--sheet .ui-modal__panel {
+  .ui-modal--sheet {
     width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+  .ui-modal--sheet .ui-modal__panel {
     padding-bottom: env(safe-area-inset-bottom);
     border-radius: 24px 24px 0 0;
   }

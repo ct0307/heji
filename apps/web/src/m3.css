@@ -68,13 +68,13 @@
   .overview-expense-list>li{grid-template-columns:minmax(0,1fr) auto;gap:7px 12px}
   .overview-expense-list time{grid-column:1/-1}
   .book-tabs{display:none}
-  .mobile-book-nav{position:fixed;z-index:20;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));min-height:68px;padding:5px 6px max(8px,env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+  .mobile-book-nav{position:fixed;z-index:35;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;min-height:68px;padding:6px 8px max(10px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg-surface) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--border-hairline);box-shadow:0 -4px 20px rgba(45,38,28,0.05)}
   .mobile-book-nav.is-archived{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .mobile-book-nav>button{display:grid;align-content:center;justify-items:center;gap:2px;min-width:0;min-height:50px;padding:4px 2px;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--muted);font-size:11px;white-space:nowrap}
-  .mobile-book-nav>button.active{background:var(--accent-soft);color:var(--accent);font-weight:700}
-  .mobile-book-nav .count-badge{min-width:17px;height:17px;margin-top:-2px;padding:0 4px}
-  .mobile-book-nav .mobile-add-shortcut{color:var(--accent);font-weight:700}
-  .mobile-add-shortcut>span:first-child{display:grid;place-items:center;width:30px;height:30px;border-radius:var(--radius);background:var(--accent);color:var(--surface);font-size:23px;line-height:1}
-  .book-content{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+  .mobile-book-nav>button{position:relative;display:grid;align-content:center;justify-items:center;gap:3px;min-width:0;min-height:50px;padding:4px 2px;border:0;border-radius:14px;background:transparent;color:var(--text-secondary);font-size:11px;font-weight:500;white-space:nowrap}
+  .mobile-book-nav>button.active{background:var(--bg-accent-soft);color:var(--brand-primary);font-weight:600}
+  .mobile-book-nav .count-badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:17px;height:17px;padding:0 4px;border-radius:var(--radius-pill);background:var(--status-payable-fg);color:#fff;font-size:10px}
+  .mobile-book-nav .mobile-add-shortcut{color:var(--brand-primary);font-weight:600}
+  .mobile-add-shortcut>span:first-child{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--radius-pill);background:var(--brand-primary);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--brand-primary) 30%,transparent)}
+  .book-content{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .heading-actions .record-expense{display:none}
 }

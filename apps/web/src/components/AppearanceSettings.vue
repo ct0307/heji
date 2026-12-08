@@ -33,9 +33,9 @@ function backdrop(event: MouseEvent) {
 }
 </script>
 <template>
-  <button ref="trigger" type="button" class="appearance-trigger" aria-haspopup="dialog" @click="open">
+  <button ref="trigger" type="button" class="appearance-trigger" title="界面设置" aria-haspopup="dialog" @click="open">
     <AppIcon name="palette" :size="18" />
-    <span>界面设置</span>
+    <span class="sr-only">界面设置</span>
   </button>
   <dialog ref="dialog" class="appearance-dialog" aria-labelledby="appearance-title" @close="restoreFocus" @click="backdrop">
     <div class="appearance-heading"><h2 id="appearance-title">界面设置</h2><button type="button" class="appearance-close" aria-label="关闭界面设置" @click="close">×</button></div>
@@ -62,7 +62,21 @@ function backdrop(event: MouseEvent) {
   </dialog>
 </template>
 <style scoped>
-.appearance-trigger{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;background:transparent;color:var(--muted);font-size:14px;border:1px solid transparent;text-align:left;white-space:nowrap}
+.appearance-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid;
+  border-color: var(--border-hairline);
+  background: transparent;
+  color: var(--muted);
+}
 .appearance-trigger:hover{background:var(--accent-soft);color:var(--accent)}
 .appearance-trigger svg{flex:none}
 .appearance-dialog{width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:28px;border:1px solid var(--line-strong);border-radius:var(--radius-modal);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-modal)}

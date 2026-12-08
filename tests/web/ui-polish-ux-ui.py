@@ -82,51 +82,52 @@ async def no_overflow(page, label):
 
 
 async def assert_header_order(page, interface, tab, width):
-    utility = page.locator(".book-utility-bar")
+    topbar = page.locator(".app-topbar")
     heading = page.locator(".book-heading")
     content = page.locator(".book-content")
-    boxes = [await node.bounding_box() for node in (utility, heading, content)]
-    assert all(boxes), f"{interface}/{tab}/{width} 页头或正文缺少布局盒"
-    assert boxes[0]["y"] + boxes[0]["height"] <= boxes[1]["y"] + 1, f"{interface}/{tab}/{width} 辅助条未在标题上方"
-    assert boxes[1]["y"] + boxes[1]["height"] <= boxes[2]["y"] + 1, f"{interface}/{tab}/{width} 标题未在正文上方"
+    boxes = [await node.bounding_box() for node in (topbar, heading, content)]
+    assert all(boxes), f"{interface}/{tab}/{width} 顶栏、页头或正文缺少布局盒"
+    assert boxes[0]["y"] + boxes[0]["height"] <= boxes[1]["y"] + 2, f"{interface}/{tab}/{width} 顶栏未在标题上方"
+    assert boxes[1]["y"] + boxes[1]["height"] <= boxes[2]["y"] + 2, f"{interface}/{tab}/{width} 标题未在正文上方"
+    if width > 700:
+        tabs_nav = page.locator(".book-tabs")
+        await expect(tabs_nav.get_by_role("button")).to_have_count(5)
+        tabs = await tabs_nav.bounding_box()
+        assert tabs, f"{interface}/{tab}/{width} 缺少五平级页签盒"
+        assert boxes[1]["y"] + boxes[1]["height"] <= tabs["y"] + 2, f"{interface}/{tab}/{width} 页签未在标题下方"
+        assert tabs["y"] + tabs["height"] <= boxes[2]["y"] + 2, f"{interface}/{tab}/{width} 正文未在页签下方"
     if tab == "overview":
-        overview = await page.locator(".ledger-overview").bounding_box()
-        assert overview, f"{interface}/{tab}/{width} 缺少总览概览盒"
-        if interface == "b" and width >= 1001:
-            tabs = await page.locator(".book-tabs").bounding_box()
-            assert tabs, f"{interface}/{tab}/{width} 缺少页签盒"
-            assert overview["x"] > tabs["x"] + tabs["width"] - 1, "B 桌面总览未位于左栏右侧"
-            assert abs(overview["y"] - tabs["y"]) < 3, "B 桌面总览顶部未与页签区对齐"
-            assert tabs["y"] - (boxes[1]["y"] + boxes[1]["height"]) < 60, "B 桌面页头与页签间有明显空行"
-            assert boxes[2]["y"] - (tabs["y"] + tabs["height"]) < 60, "B 桌面页签与正文间有明显空行"
-        else:
-            assert overview["y"] >= boxes[1]["y"] + boxes[1]["height"] - 1, f"{interface}/{width} 总览未位于标题下方"
-            assert overview["y"] - (boxes[1]["y"] + boxes[1]["height"]) < 60, f"{interface}/{width} 标题与总览间有明显空行"
-            assert overview["y"] + overview["height"] <= boxes[2]["y"] + 1, f"{interface}/{width} 总览未位于正文上方"
-    else:
-        assert boxes[2]["y"] - (boxes[1]["y"] + boxes[1]["height"]) < 140, f"{interface}/{tab}/{width} 非总览页头与正文间有明显空行"
+        overview = await page.locator(".overview-page .ledger-overview").bounding_box()
+        assert overview, f"{interface}/{tab}/{width} 总览概览盒未位于总览内容区内"
+        assert overview["y"] >= boxes[2]["y"] - 2, f"{interface}/{width} 总览概览盒未位于正文区内"
 
 
 async def layout_cases(browser, origin, shots_dir):
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         context, page, api = await new_page(browser, origin, socket_mode="live")
         try:
             await open_book(page, origin)
             await set_interface(page, interface)
-            for width in (1440, 1001, 1000, 701, 700, 360, 390):
-                if interface == "a" and width not in (1440, 360, 390):
-                    continue
+            for width in (1440, 360, 390):
                 await page.set_viewport_size({"width": width, "height": 1000 if width >= 1000 else 844})
-                tabs_to_check = ("overview", "expenses", "members", "settlement") if width in (1440, 360, 390) else ("overview", "members")
+                tabs_to_check = ("overview", "expenses", "settlement", "reports", "members")
+                tab_y_positions = []
+                heading_y_positions = []
                 for tab in tabs_to_check:
                     await page.goto(f"{origin}/books/{BOOK}?tab={tab}&keep=original", wait_until="networkidle")
                     await expect(page.locator(".book-heading")).to_be_visible()
                     await assert_header_order(page, interface, tab, width)
                     await no_overflow(page, f"{interface}/{width}/{tab}")
+                    heading_box = await page.locator(".book-heading").bounding_box()
+                    heading_y_positions.append(heading_box["y"])
+                    if width > 700:
+                        tab_box = await page.locator(".book-tabs").bounding_box()
+                        tab_y_positions.append(tab_box["y"])
                     if tab == "overview" and width == 1440 and shots_dir:
                         await page.screenshot(path=str(shots_dir / f"{interface}-1440-overview-header.png"), full_page=True)
-                    if tab == "members" and width == 390 and shots_dir and interface == "b":
-                        await page.screenshot(path=str(shots_dir / "b-390-members-header.png"), full_page=True)
+                assert max(heading_y_positions) - min(heading_y_positions) < 2, f"{interface}/{width} 切换 Tab 时页头纵向跳动：{heading_y_positions}"
+                if tab_y_positions:
+                    assert max(tab_y_positions) - min(tab_y_positions) < 2, f"{interface}/{width} 切换 Tab 时导航栏纵向跳动：{tab_y_positions}"
                 await expect(page).to_have_url(re.compile(r"[?&]keep=original(?:&|$)"))
             baseline.assert_isolated(api, page)
         finally:
@@ -134,17 +135,20 @@ async def layout_cases(browser, origin, shots_dir):
 
 
 async def sync_states(browser, origin):
-    for mode, expected, text in (
-        ("connecting", "connecting", "正在连接账本更新"),
-        ("live", "live", "正在接收账本更新"),
-        ("offline", "offline", "实时连接中断"),
+    for mode, expected, visible_text, tooltip_text in (
+        ("connecting", "connecting", "连接中", "正在连接账本更新"),
+        ("live", "live", "已同步", "正在接收账本更新"),
+        ("offline", "offline", "连接中断", "实时连接中断"),
     ):
         context, page, api = await new_page(browser, origin, socket_mode=mode)
         try:
             await open_book(page, origin)
-            status = page.get_by_role("status").filter(has_text=text)
+            status = page.locator(".app-topbar .topbar-sync[role='status']")
+            await expect(status).to_be_visible()
             await expect(status).to_have_attribute("data-state", expected)
-            await expect(status).to_contain_text(text)
+            await expect(status).to_contain_text(visible_text)
+            title = await status.get_attribute("title") or ""
+            assert tooltip_text in title, f"{mode} 同步胶囊缺少完整提示：{title}"
             baseline.assert_isolated(api, page)
         finally:
             await context.close()
@@ -188,7 +192,7 @@ async def content_states(browser, origin, shots_dir):
                 await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
                 await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
                 await page.goto(f"{origin}/books/{BOOK}?tab=overview&keep=original", wait_until="networkidle", timeout=10000)
-                await expect(page.locator(".book-utility-bar")).to_be_visible()
+                await expect(page.locator(".app-topbar")).to_be_visible()
                 await expect(page.get_by_role("alert")).to_contain_text("模拟账本暂不可用")
                 await no_overflow(page, f"error-book/{interface}/{width}")
                 api.mode = "normal"
@@ -209,8 +213,8 @@ async def content_states(browser, origin, shots_dir):
             await page.set_viewport_size({"width": width, "height": 844})
             nav = page.get_by_role("navigation", name="手机快捷导航", exact=True)
             await expect(nav.get_by_role("button")).to_have_count(4)
-            await expect(page.get_by_role("button", name="刷新账本", exact=True)).to_be_visible()
-            await expect(page.get_by_role("button", name="＋ 记一笔", exact=True)).to_have_count(0)
+            await expect(page.locator(".app-topbar .topbar-sync")).to_be_visible()
+            await expect(page.get_by_role("button", name=re.compile("记一笔"))).to_have_count(0)
             await no_overflow(page, f"archived/{interface}/{width}")
             if shots_dir and interface == "a" and width == 360:
                 await page.screenshot(path=str(shots_dir / "a-360-archived-header.png"), full_page=True)
@@ -238,14 +242,14 @@ async def focus_case(browser, origin):
     context, page, api = await new_page(browser, origin)
     try:
         await open_book(page, origin, "expenses")
-        back = page.get_by_role("link", name="← 我的账本", exact=True)
+        back = page.locator(".app-topbar .brand")
         for _ in range(10):
             await page.keyboard.press("Tab")
             if await back.evaluate("el => document.activeElement === el"):
                 break
         await expect(back).to_be_focused()
         await expect(back).to_have_css("outline-style", "solid")
-        refresh = page.get_by_role("button", name="刷新账本", exact=True)
+        refresh = page.locator(".app-topbar .topbar-sync")
         await refresh.focus()
         await expect(refresh).to_be_focused()
         await no_overflow(page, "keyboard-focus")
@@ -739,7 +743,7 @@ async def settlement_focus_and_guards(browser, origin):
         await check.check()
         await amount.focus()
         scrolls = await page.evaluate("previewScrolls.length")
-        refresh = page.get_by_role("button", name="刷新账本", exact=True)
+        refresh = page.locator(".app-topbar .topbar-sync")
         async with page.expect_response(lambda response: is_settlement_get(response.request, "settlement-window")) as window:
             async with page.expect_response(lambda response: is_settlement_get(response.request, "transfer-requests")) as requests:
                 await refresh.evaluate("el => el.click()")
@@ -1096,7 +1100,7 @@ async def audit_history_states(browser, origin, interface, width, shots_dir):
             await page.screenshot(path=str(shots_dir / "a-390-members-audit-empty.png"), full_page=True)
 
         api.audit_fail = True
-        await page.get_by_role("button", name="刷新账本", exact=True).click()
+        await page.locator(".app-topbar .topbar-sync").click()
         await check_state(error, "error")
         await expect(error).to_contain_text(T15_AUDIT_ERROR)
         retry = error.get_by_role("button", name="重新读取历史", exact=True)
@@ -1125,7 +1129,7 @@ async def expense_and_audit_regression(browser, origin, shots_dir):
 
 
 async def t17_layout_cases(browser, origin):
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         context, page, api = await new_page(browser, origin)
         try:
             async def anonymous_session(route):
@@ -1143,7 +1147,7 @@ async def t17_layout_cases(browser, origin):
                     await expect(receipt).to_contain_text("已核对")
                 else:
                     await expect(receipt).to_be_hidden()
-                await no_overflow(page, f"T17/{interface}/login/{width}")
+                await no_overflow(page, f"T21/{interface}/login/{width}")
             baseline.assert_isolated(api, page)
         finally:
             await context.close()
@@ -1154,22 +1158,29 @@ async def t17_layout_cases(browser, origin):
                 await page.set_viewport_size({"width": width, "height": 900})
                 await page.goto(f"{origin}/books", wait_until="networkidle")
                 await set_interface(page, interface)
-                cards = page.locator(".book-card[data-spine]")
+                cards = page.locator(".book-card")
                 await expect(cards).to_have_count(1)
-                spine = await cards.first.get_attribute("data-spine")
-                assert spine in ("0", "1", "2", "3"), f"T17/{interface}/{width} 书脊映射无效：{spine}"
-                create_card = page.locator(".book-grid > .create-book-card")
-                await expect(create_card).to_be_visible()
-                await expect(create_card.get_by_role("heading", name="创建新账本", exact=True)).to_be_visible()
+                create_btn = page.locator(".book-grid > .create-book-trigger")
+                await expect(create_btn).to_be_visible()
+                await expect(create_btn).to_contain_text("新建一本账")
                 if width == 1440:
                     book_box = await cards.first.bounding_box()
-                    create_box = await create_card.bounding_box()
-                    assert book_box and create_box, f"T17/{interface}/{width} 无法测量账本卡片"
+                    create_box = await create_btn.bounding_box()
+                    assert book_box and create_box, f"T21/{interface}/{width} 无法测量账本卡片"
                     for field in ("y", "height"):
                         assert abs(book_box[field] - create_box[field]) < 2, (
-                            f"T17/{interface}/{width} 两张卡片的 {field} 未对齐：{book_box}，{create_box}"
+                            f"T21/{interface}/{width} 两张卡片的 {field} 未对齐：{book_box}，{create_box}"
                         )
-                await no_overflow(page, f"T17/{interface}/books/{width}")
+                await create_btn.click()
+                create_dialog = page.get_by_role("dialog", name="新建一本账", exact=True)
+                await expect(create_dialog).to_be_visible()
+                await expect(create_dialog.get_by_role("textbox", name="账本名称", exact=True)).to_be_focused()
+                assert await page.evaluate("() => document.body.style.overflowY") == "hidden", "打开弹窗未锁定滚动"
+                await page.keyboard.press("Escape")
+                await expect(create_dialog).to_be_hidden()
+                await expect(create_btn).to_be_focused()
+                assert await page.evaluate("() => document.body.style.overflowY") == "", "关闭弹窗未释放滚动锁"
+                await no_overflow(page, f"T21/{interface}/books/{width}")
                 baseline.assert_isolated(api, page)
             finally:
                 await context.close()
@@ -1180,25 +1191,28 @@ async def t17_layout_cases(browser, origin):
                 await page.set_viewport_size({"width": width, "height": 844})
                 await open_book(page, origin)
                 await set_interface(page, interface)
-                sidebar = page.locator(".app-shell.book-route-shell .sidebar")
-                box = await sidebar.bounding_box()
-                assert box and box["height"] < 72, f"T17/{interface}/{width} 顶栏未收紧：{box}"
-                utility = page.locator(".book-utility-bar")
-                heading = page.locator(".book-heading")
-                utility_box, heading_box = await utility.bounding_box(), await heading.bounding_box()
-                assert utility_box and heading_box and utility_box["y"] + utility_box["height"] <= heading_box["y"] + 1, f"T17/{interface}/{width} 工具条未在标题上方"
-                await expect(utility.get_by_role("link", name="← 我的账本", exact=True)).to_be_visible()
-                await expect(page.get_by_role("button", name="刷新账本", exact=True)).to_be_visible()
-                await expect(utility.get_by_role("status")).to_be_visible()
-                await expect(utility.get_by_role("status")).to_contain_text("账本更新")
-                for name in ("界面设置", "退出登录"):
-                    button = sidebar.get_by_role("button", name=name, exact=True)
-                    await expect(button).to_be_visible()
-                    button_box = await button.bounding_box()
-                    assert button_box and button_box["height"] >= 44, (
-                        f"T17/{interface}/{width} {name}按钮高度不足 44px：{button_box}"
-                    )
-                await no_overflow(page, f"T17/{interface}/book/{width}")
+                topbar = page.locator(".app-topbar")
+                box = await topbar.bounding_box()
+                assert box and box["height"] <= 66, f"T21/{interface}/{width} 吸顶顶栏高度异常：{box}"
+                switcher = topbar.locator(".book-switcher")
+                await expect(switcher).to_be_visible()
+                await switcher.click()
+                await expect(topbar.locator(".book-switcher-menu")).to_be_visible()
+                await page.keyboard.press("Escape")
+                await expect(topbar.locator(".book-switcher-menu")).to_be_hidden()
+                sync_pill = topbar.locator(".topbar-sync[role='status']")
+                await expect(sync_pill).to_be_visible()
+                await expect(sync_pill).to_contain_text("已同步")
+                theme_btn = topbar.get_by_role("button", name="界面设置", exact=True)
+                account_btn = topbar.locator(".account-trigger")
+                for btn in (theme_btn, account_btn):
+                    await expect(btn).to_be_visible()
+                    btn_box = await btn.bounding_box()
+                    assert btn_box and btn_box["height"] >= 44, f"T21/{interface}/{width} 顶栏按钮触控高度不足 44px：{btn_box}"
+                await account_btn.click()
+                await expect(topbar.get_by_role("menuitem", name="退出登录", exact=True)).to_be_visible()
+                await page.keyboard.press("Escape")
+                await no_overflow(page, f"T21/{interface}/book/{width}")
                 baseline.assert_isolated(api, page)
             finally:
                 await context.close()

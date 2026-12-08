@@ -272,6 +272,50 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 - **Done When**：四套隔离回归、项目测试/类型检查/构建 100% 通过，并完成内置浏览器 A/B × 桌面/手机真实视觉终验。
 - **完成记录**：基线 `67eaab9`，提交 `01633d5`（终验目检顺手校准 `<=700px` `.book-utility-bar` 垂直居中）；宿主 `npm test`（203/203）、`npm run typecheck`、`npm run build`（67 模块）及 4 套隔离 Playwright 回归（含 `t19_expense_report_cases`）全部通过；独立只读 Reviewer 结论零 P0/P1；已实机渲染目检 A/B × 1440px / 390px 下 `/login`、`/books` 及总览/明细/结算/统计全部页面，确认对比度、对齐、留白与零遮挡达标。所有接口/WS 隔离，无真实 API/数据库连接或写入。
 
+## 手账风 UI 全面重构（路线 2）
+
+按 T20 → T21 → T22 → T23 → T24 串行执行，每项前置为上一项完成。详细设计与不可妥协红线见 [手账风 UI 全面重构方案](development/journal-ui-refactor-plan.md)。
+
+### T20 — 视觉底座、三套手账主题与公共原子组件（Phase 1）
+
+- **状态** `待执行`
+- **前置**：T19 完成且专项方案已登记。
+- **范围**：落地 3 套暖纸手账主题 CSS Variables（`a` 暖纸苔绿默认 / `b` 晨雾墨蓝 / `c` 暖杏陶土）、语义色/分类粉彩色/圆角/暖色弥散阴影/柔和聚焦环/数字 `tabular-nums` 规范；`appearance.ts` 扩展 `'a' | 'b' | 'c'`；新增 `ui-visuals.ts`（6 组莫兰迪头像色板确定性 Hash + 账本封面智能 Emoji 映射与 `localStorage` 自定义覆盖）；新增零依赖公共原子组件 `components/ui/`（`AppIcon`、`AmountText`、`CategoryBadge`、`MemberAvatar`、`AvatarStack`、`LedgerCoverIcon`、`EmptyState`、`UiModal`、`UiDrawer`）；升级 `AppearanceSettings.vue` 为 3 张手账主题微缩预览卡并支持实时换肤；补齐 `ui-appearance.test.ts` 与 `ui-visuals.test.ts` 单测。本轮在 `appearance.css` 中保持旧变量别名与既有页面布局兼容，不提前破坏未重构页面与现有 4 套隔离回归。
+- **文件范围**：`apps/web/src/appearance.ts`、`apps/web/src/ui-visuals.ts`、`apps/web/src/appearance.css`、`apps/web/src/components/AppearanceSettings.vue`、`apps/web/src/components/ui/*`、`tests/integration/ui-appearance.test.ts`、`tests/integration/ui-visuals.test.ts`。
+- **Done When**：3 套主题实时切换不丢态且非法偏好回退 `'a'`；全部公共原子组件强类型零报错、`<AppIcon>` 统一 `viewBox="0 0 24 24"` / `stroke-width="1.8"`；零新依赖；`npm test`、`npm run typecheck`、`npm run build` 与 4 套隔离回归全部通过；独立只读 Reviewer 零 P0/P1。
+
+### T21 — 单骨架吸顶顶栏、五平级 Tab、手机五槽底栏与首页手账封面墙（Phase 2）
+
+- **状态** `待执行`
+- **前置**：T20 完成。
+- **范围**：移除左侧固定侧边栏，落地吸顶顶栏（品牌 Logo + 账本快速切换胶囊下拉 + 4 态同步胶囊 + 调色盘主题按钮 + 用户彩色头像菜单）与 `max-width: 960px` 居中画布；`BookView.vue` 桌面端升级为 5 个平级胶囊 Tab（`总览` / `开销明细` / `结算与确认` / `统计分析` / `成员与记录`），将概览主卡移入 `总览` 消除切 Tab 跳动；`<= 700px` 手机端采用底部固定 5 槽导航（含居中突出 `+ 记一笔`、归档 4 槽）并为页面底部预留充足 `padding-bottom`（含 `env(safe-area-inset-bottom)`）；重构 `BooksView.vue` 为手账封面墙 + 虚线 `+ 新建一本账` 轻弹窗 + 手账风「加入账本」弹窗（保留同源链接校验、按账号隔离内存草稿与 `/join` 确认链路）；同步迁移 `mobile-book-navigation-ui.py`、`invitation-join-ui.py` 与 `ui-polish-ux-ui.py` 对应断言。
+- **文件范围**：`apps/web/src/App.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/views/BooksView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/mobile-book-navigation-ui.py`、`tests/web/invitation-join-ui.py`、`tests/web/ui-polish-ux-ui.py`。
+- **Done When**：3 主题 × 1440/390/360px 零横向溢出、切 5 Tab 页头零跳动、手机底栏零遮挡、同步 4 态可读、加入与邀请流程全通过；项目测试/构建及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
+
+### T22 — 「记一笔」极速弹窗、右侧详情抽屉与总览 Bento 布局（Phase 3）
+
+- **状态** `待执行`
+- **前置**：T21 完成。
+- **范围**：新增 `ExpenseModal.vue`（桌面 `460px` 弹窗 / 手机贴底 Bottom Sheet、Dirty Check 内置确认条、`Cmd/Ctrl+Enter`、金额自动聚焦与输入清洗、分类胶囊、头像 Chip 选付款人/分摊人、`EQUAL`/`EXACT` 实时校验、日期胶囊、失败保留草稿、成功 Toast 与 1.2s 高亮）与 `ExpenseDrawer.vue`（右侧 `420px` 详情/编辑/历史/作废抽屉，完整保留 `frozen` 冻结态、非录入人只读、412 冲突保草稿与版本刷新、归档只读）；移除原页内联表单；重构 `OverviewPanel.vue`（钱包感英雄主卡 + 7:5 Bento 最近开销与成员净额）与 `ExpensePanel.vue`（紧凑胶囊筛选 + 安全月分组头）；同步迁移 `expense-quick-entry-ui.py` 与 `ui-polish-ux-ui.py`。
+- **文件范围**：`apps/web/src/components/ExpenseModal.vue`、`apps/web/src/components/ExpenseDrawer.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`tests/web/ui-polish-ux-ui.py`。
+- **Done When**：新建 6 状态机 + 412/冻结/作废/归档/分页末月保护全覆盖；`npm test`、`npm run typecheck`、`npm run build` 及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
+
+### T23 — 结算流向卡片、暖色统计看板与成员时间轴页（Phase 4A）
+
+- **状态** `待执行`
+- **前置**：T22 完成。
+- **范围**：重构 `SettlementPanel.vue`（横向净额芯片卡、待确认操作卡、流向条建议一键回填高亮、头像点选收款人表单、日期胶囊，完整保留预览核对/30 秒锁窗倒计时/勾选门禁/`PREVIEW_STALE`/拒绝/取消/冲正）；重构 `ReportPanel.vue`（删除冗余「查看全部日期」按钮、日期胶囊、粉彩环形图与双色成员条，沿用 BigInt 安全比例）；重构 `MembersPanel.vue`（成员卡 + 邀请面板保留复制/系统分享/本地二维码/撤销 + 账本设置/改名/归档/退出 + 时间轴账本动态）；同步更新 `ui-polish-ux-ui.py` 与 `invitation-join-ui.py`。
+- **文件范围**：`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/components/ReportPanel.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`tests/web/invitation-join-ui.py`。
+- **Done When**：锁窗/预览/`PREVIEW_STALE`/建议回填不自动提交/BigInt 零除零/本地二维码零外链全绿；项目测试/构建及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
+
+### T24 — 全站去后台化文案核对、旧 CSS 收敛与三主题实机终验（Phase 4B）
+
+- **状态** `待执行`
+- **前置**：T23 完成。
+- **范围**：全站核对去后台化文案对照表、清理残留灰色眉标与 `m1/m2/m3.css` 冗余冲突样式，校准 `AuthView.vue` / `JoinView.vue` 手账风一致性；在 3 套主题（`a/b/c`）× 1440px / 390px / 360px 完成实机浏览器视觉终验（含弹窗、抽屉、正常/空/错态与底部安全区）。
+- **文件范围**：`apps/web/src/views/AuthView.vue`、`apps/web/src/views/JoinView.vue`、`apps/web/src/m1.css`、`apps/web/src/m2.css`、`apps/web/src/m3.css`、`apps/web/src/appearance.css`、`tests/web/*`。
+- **Done When**：4 套隔离回归 + 项目测试/类型检查/构建 100% 通过，完成 3 主题实机视觉目检，独立只读 Reviewer 零 P0/P1。
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

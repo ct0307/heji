@@ -9,7 +9,7 @@
 1. 仓库根目录 `AGENTS.md`：项目技术、领域和操作规则。
 2. 根目录《多人共享账本与费用分摊系统_设计文档_v1.0.docx》：功能基线。
 3. `AGENTS.md` 指定的综合 UI 推荐稿：界面基线。若当前任务无法确认该稿具体位置或内容，先检查已有项目文档；影响实现选择时暂停并询问，不得凭空补写基线。
-4. 当前功能的专项方案，例如[快速记账](development/expense-entry-ux-plan.md)、[邀请与加入账本](development/invitation-join-ux-plan.md)、[UI 视觉与交互抛光](development/ui-polish-ux-plan.md)：任务级设计和验收条件。
+4. 当前功能的专项方案，例如[快速记账](development/expense-entry-ux-plan.md)、[邀请与加入账本](development/invitation-join-ux-plan.md)、[UI 视觉与交互抛光](development/ui-polish-ux-plan.md)、[手账风 UI 全面重构](development/journal-ui-refactor-plan.md)：任务级设计和验收条件。
 5. `docs/TASKS.md`：本轮获准执行的单个任务及其完成标准。
 
 本文件不能放宽上述来源中的安全、财务、授权或数据库要求。Gemini 可以拟定规格与任务，但 Writer 必须先检查它们是否符合事实来源；冲突时不得照单实现。
@@ -45,6 +45,12 @@
 金额使用 BigInt 整数分与现有 `money()`；占比条和排行底色仅作视觉比例，先用 BigInt 安全乘除，再转换有界比例，0 元不除零，不篡改原金额或声称合计必为 100%。日期快捷项按本地自然日生成，复用当前筛选/重置与报表请求，不影响全量余额。结算建议不是付款，预填只写草稿、不自动提交；保留窗口倒计时、勾选、防连点、可见性补查与过期预览保护。
 
 不得破坏既有按钮可访问名称、状态说明、语义按钮、键盘焦点与路由参数；滚动尊重 `prefers-reduced-motion`。不得破坏既有 UI 回归；三项 `tests/web/` 隔离回归须保留并复跑，`tests/m4/m4-preview-stale-ui.py` 的真实 API 写入脚本不在自动验收范围，其关键交互须在 `tests/web/**` 隔离覆盖并明确报告原脚本未运行。各任务按专项方案覆盖 A/B 正常/空/错及桌面/手机状态，通过项目测试、类型检查和构建，无真实数据库写入。暗色模式、图表库、权限/API/迁移或财务语义变更均不在范围内。
+
+### 手账风 UI 全面重构（路线 2）
+
+依据 [手账风 UI 全面重构方案](development/journal-ui-refactor-plan.md)，由 `docs/TASKS.md` 的 T20–T24 串行执行。本专项在用户明确批准后**正式替代原 A/B 双形态布局与后台口吻文案契约**：全站统一为单骨架吸顶顶栏 + `960px` 居中手账画布，提供 3 套暖纸手账主题（`a` 暖纸苔绿默认 / `b` 晨雾墨蓝 / `c` 暖杏陶土，复用 `heji.interface`），桌面端采用 5 平级胶囊 Tab，`<= 700px` 手机端保留底部固定 5 槽导航（含居中 `+ 记一笔` 与安全区底边距）。
+
+实现范围仅限 `apps/web/src/**`、对应单测 `tests/integration/**` 与隔离浏览器回归 `tests/web/**`；**零新依赖**（图标使用统一 `stroke-width="1.8"` 的手写轻量 Vue SVG `<AppIcon>`），**零后端/契约/迁移改动**。所有既定财务、授权、幂等、锁窗、邀请与分页红线保持不变：BigInt 整数分与 `parseYuan`/`splitEqual`；结算预览、30 秒短时锁窗倒计时、勾选门禁、`PREVIEW_STALE` 重拉与冲正；同源一次性 `/join#<token>` 邀请、系统分享、本地 `uqr` 二维码与内存草稿隔离；明细 `frozen` 冻结态、非录入人只读、412 冲突保草稿、作废历史、归档只读与分页末月小计保护。4 套隔离回归（`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`）随 T20–T24 同步迁移，每轮均须全绿且无真实数据库写入。
 
 ## 验收合同
 

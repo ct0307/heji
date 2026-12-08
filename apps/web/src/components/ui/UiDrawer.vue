@@ -37,7 +37,21 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
 </template>
 
 <style scoped>
-.ui-drawer { justify-content: flex-end; }
+.ui-drawer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.ui-drawer[open] {
+  display: flex;
+  justify-content: flex-end;
+}
 .ui-drawer__panel {
   width: min(var(--drawer-width), 100vw);
   height: 100dvh;

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, session, logout } from './api.ts';
 import type { BookDto } from '../../../packages/contracts/src/index.ts';
-import { bookTopbar, clearTopbarBooks } from './book-topbar.ts';
+import { bookTopbar, captureTopbarBooksToken, clearTopbarBooks, isTopbarBooksTokenCurrent, setTopbarBooks } from './book-topbar.ts';
 import AppearanceSettings from './components/AppearanceSettings.vue';
 import BrandMark from './components/BrandMark.vue';
 import AppIcon from './components/ui/AppIcon.vue';
@@ -17,12 +17,17 @@ const error = ref('');
 const busy = ref(false);
 const scrolled = ref(false);
 const switcherOpen = ref(false);
+const switcherError = ref('');
 const accountMenuOpen = ref(false);
 const switcherRoot = ref<HTMLElement | null>(null);
 const switcherTrigger = ref<HTMLButtonElement | null>(null);
 const accountRoot = ref<HTMLElement | null>(null);
 const accountTrigger = ref<HTMLButtonElement | null>(null);
+const switcherPanelId = useId();
+const accountPanelId = useId();
+const syncTooltipId = useId();
 const isBookRoute = computed(() => route.path.startsWith('/books/'));
+let booksFetchPromise: Promise<void> | null = null;
 
 function onScroll() { scrolled.value = window.scrollY > 4; }
 function onDocumentPointer(event: PointerEvent) {
@@ -36,25 +41,68 @@ function onDocumentKey(event: KeyboardEvent) {
   if (accountMenuOpen.value) { accountMenuOpen.value = false; accountTrigger.value?.focus({ preventScroll: true }); }
 }
 function closeMenus() { switcherOpen.value = false; accountMenuOpen.value = false; }
+
+async function loadSwitcherBooks() {
+  if (booksFetchPromise) return booksFetchPromise;
+  const token = captureTopbarBooksToken();
+  if (!token.userId) return;
+  bookTopbar.booksStatus = 'loading';
+  switcherError.value = '';
+  booksFetchPromise = (async () => {
+    try {
+      const list = await api<BookDto[]>('/books');
+      setTopbarBooks(list, token);
+    } catch {
+      if (isTopbarBooksTokenCurrent(token)) {
+        bookTopbar.booksStatus = 'error';
+        switcherError.value = '无法读取账本列表';
+      }
+    } finally {
+      booksFetchPromise = null;
+    }
+  })();
+  return booksFetchPromise;
+}
+
 async function toggleSwitcher() {
   accountMenuOpen.value = false;
   switcherOpen.value = !switcherOpen.value;
-  if (!switcherOpen.value || bookTopbar.booksLoaded) return;
-  try { bookTopbar.books = await api<BookDto[]>('/books'); bookTopbar.booksLoaded = true; }
-  catch { bookTopbar.books = []; bookTopbar.booksLoaded = true; }
+  if (!switcherOpen.value) return;
+  if (bookTopbar.booksStatus === 'idle' || bookTopbar.booksStatus === 'error') {
+    await loadSwitcherBooks();
+  }
 }
+
 async function selectBook(book: BookDto) {
-  closeMenus();
-  await router.push('/books/' + book.id);
+  switcherError.value = '';
+  try {
+    const failure = await router.push('/books/' + book.id);
+    if (failure) {
+      switcherError.value = '切换账本未完成，请重试';
+      return;
+    }
+    closeMenus();
+  } catch {
+    switcherError.value = '切换账本未完成，请重试';
+  }
 }
+
 async function signOut() {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
-  try { clearTopbarBooks(); await logout(); await router.replace('/login'); }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : '无法退出，请重试'; }
-  finally { busy.value = false; }
+  try {
+    clearTopbarBooks();
+    await logout();
+    clearTopbarBooks();
+    await router.replace('/login');
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '无法退出，请重试';
+  } finally {
+    busy.value = false;
+  }
 }
+
 function onToastFocusOut(event: FocusEvent) {
   if (!(event.currentTarget as HTMLElement | null)?.contains(event.relatedTarget as Node | null)) setToastFocusPaused(false);
 }
@@ -62,6 +110,7 @@ function closeToast(event: MouseEvent, id: number) {
   (event.currentTarget as HTMLButtonElement).blur();
   dismissToast(id);
 }
+
 watch(() => route.fullPath, closeMenus);
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -86,30 +135,47 @@ onBeforeUnmount(() => {
           <template v-if="isBookRoute && bookTopbar.book">
             <span class="topbar-divider" aria-hidden="true">/</span>
             <div ref="switcherRoot" class="topbar-menu-root">
-              <button ref="switcherTrigger" type="button" class="book-switcher" aria-haspopup="menu" :aria-expanded="switcherOpen" @click="toggleSwitcher">
+              <button ref="switcherTrigger" type="button" class="book-switcher" :aria-expanded="switcherOpen" :aria-controls="switcherPanelId" @click="toggleSwitcher">
                 <span>{{ bookTopbar.book.name }}</span><AppIcon name="chevron-down" :size="15" />
               </button>
-              <div v-if="switcherOpen" class="topbar-menu book-switcher-menu" role="menu">
-                <button v-for="book in bookTopbar.books" :key="book.id" type="button" role="menuitem" class="book-switcher-item" @click="selectBook(book)">
+              <div v-if="switcherOpen" :id="switcherPanelId" class="topbar-menu book-switcher-menu" aria-label="快速切换账本">
+                <p v-if="bookTopbar.booksStatus === 'loading'" class="topbar-menu-note" role="status">正在读取账本…</p>
+                <p v-else-if="switcherError" class="topbar-menu-error" role="alert">{{ switcherError }} <button type="button" class="text-button" @click="loadSwitcherBooks">重试</button></p>
+                <button v-for="book in bookTopbar.books" :key="book.id" type="button" class="book-switcher-item" @click="selectBook(book)">
                   <LedgerCoverIcon :book-id="book.id" :name="book.name" size="sm" /><span>{{ book.name }}</span><AppIcon v-if="book.id === bookTopbar.book.id" name="check" :size="15" />
                 </button>
-                <RouterLink class="topbar-menu-link" to="/books" role="menuitem" @click="closeMenus">查看全部账本</RouterLink>
+                <RouterLink class="topbar-menu-link" to="/books" @click="closeMenus">查看全部账本</RouterLink>
               </div>
             </div>
           </template>
         </div>
         <div class="topbar-right">
-          <button v-if="isBookRoute && bookTopbar.syncState" type="button" class="topbar-sync" role="status" :data-state="bookTopbar.syncState" :title="bookTopbar.syncLabel" :aria-label="bookTopbar.syncLabel + '，点击手动刷新'" :disabled="bookTopbar.loading" @click="bookTopbar.onRefresh?.()">
-            <span v-if="bookTopbar.syncState === 'live'" class="sync-live-dot" aria-hidden="true"></span>
-            <span>{{ bookTopbar.syncState === 'live' ? '已同步' : bookTopbar.syncState === 'connecting' ? '连接中…' : bookTopbar.syncState === 'offline' ? '连接中断 · 重试' : '同步已停止' }}</span>
-          </button>
+          <div v-if="isBookRoute && bookTopbar.syncState" class="topbar-sync-wrap">
+            <span class="sr-only" role="status" aria-live="polite" :data-state="bookTopbar.syncState">{{ bookTopbar.syncLabel }}</span>
+            <button
+              type="button"
+              class="topbar-sync"
+              :data-state="bookTopbar.syncState"
+              :title="bookTopbar.syncLabel"
+              :aria-label="bookTopbar.syncLabel + '，点击手动刷新'"
+              :aria-describedby="syncTooltipId"
+              :disabled="bookTopbar.loading"
+              @click="bookTopbar.onRefresh?.()"
+            >
+              <span v-if="bookTopbar.syncState === 'live'" class="sync-live-dot" aria-hidden="true"></span>
+              <span>{{ bookTopbar.syncState === 'live' ? '已同步' : bookTopbar.syncState === 'connecting' ? '连接中…' : bookTopbar.syncState === 'offline' ? '连接中断 · 重试' : '同步已停止' }}</span>
+            </button>
+            <span :id="syncTooltipId" class="topbar-sync-tip" role="tooltip">{{ bookTopbar.syncLabel }}</span>
+          </div>
           <AppearanceSettings />
           <div ref="accountRoot" class="topbar-menu-root account-menu-root">
-            <button ref="accountTrigger" type="button" class="account-trigger" aria-haspopup="menu" :aria-expanded="accountMenuOpen" :aria-label="'账号菜单：' + session.user.displayName" @click="accountMenuOpen = !accountMenuOpen; switcherOpen = false"><MemberAvatar :name="session.user.displayName" size="sm" /></button>
-            <div v-if="accountMenuOpen" class="topbar-menu account-menu" role="menu">
+            <button ref="accountTrigger" type="button" class="account-trigger" :aria-expanded="accountMenuOpen" :aria-controls="accountPanelId" :aria-label="'账号菜单：' + session.user.displayName" @click="accountMenuOpen = !accountMenuOpen; switcherOpen = false">
+              <MemberAvatar :name="session.user.displayName" size="sm" />
+            </button>
+            <div v-if="accountMenuOpen" :id="accountPanelId" class="topbar-menu account-menu" aria-label="账号选项">
               <strong class="account-menu-name">{{ session.user.displayName }}</strong>
               <span v-if="session.user.email" class="account-menu-email">{{ session.user.email }}</span>
-              <button type="button" role="menuitem" class="account-menu-signout" :disabled="busy" @click="signOut">退出登录</button>
+              <button type="button" class="account-menu-signout" :disabled="busy" @click="signOut">退出登录</button>
             </div>
           </div>
         </div>
@@ -124,9 +190,37 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.topbar-menu-root { position: relative; }
+.topbar-menu-root, .topbar-sync-wrap { position: relative; }
+.topbar-sync-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 35;
+  width: max-content;
+  max-width: min(260px, 80vw);
+  padding: 6px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity var(--transition-soft), transform var(--transition-soft);
+}
+.topbar-sync-wrap:hover .topbar-sync-tip,
+.topbar-sync-wrap:focus-within .topbar-sync-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
 .topbar-menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; min-width: 220px; padding: 8px; border: 1px solid var(--border-hairline); border-radius: 16px; background: var(--bg-surface); box-shadow: var(--shadow-card-hover); }
 .book-switcher-menu { left: 0; right: auto; }
+.topbar-menu-note, .topbar-menu-error { margin: 0; padding: 6px 10px; font-size: 12px; line-height: 1.6; }
+.topbar-menu-note { color: var(--text-secondary); }
+.topbar-menu-error { color: #9b3434; }
 .book-switcher-item, .topbar-menu-link, .account-menu-signout { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; }
 .book-switcher-item span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-switcher-item:hover, .topbar-menu-link:hover, .account-menu-signout:hover { background: var(--bg-subtle); }

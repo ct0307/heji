@@ -267,6 +267,7 @@ fieldset { min-width: 0; }
 .create-book-plus { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--bg-subtle); color: var(--brand-primary); }
 .books-empty { display: grid; gap: 20px; }
 .book-create-form, .join-modal-form { display: grid; gap: 16px; }
+.book-create-fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .join-modal-description { margin: 0 0 14px; font-size: 13px; line-height: 1.75; }
 .cover-picker { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
 .cover-picker legend { font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
@@ -518,7 +519,7 @@ fieldset { min-width: 0; }
   .auth-panel { padding: 22px; }
   .auth-panel h2 { font-size: 22px; }
   .app-shell main, .app-shell .journal-main { padding: 18px 16px 40px; }
-  .app-shell.book-route-shell .journal-main { padding-top: 14px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .app-shell.book-route-shell .journal-main { padding-top: 14px; padding-bottom: 0; }
   .panel { padding: 20px; }
   .page-heading { align-items: flex-start; gap: 12px; margin-bottom: 18px; }
   .book-heading { flex-wrap: wrap; margin: 0 0 14px; }

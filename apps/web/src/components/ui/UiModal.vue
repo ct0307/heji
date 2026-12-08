@@ -186,7 +186,7 @@ const props = withDefaults(defineProps<{
   closeOnBackdrop: true,
   locked: false,
 });
-const emit = defineEmits<{ requestClose: []; close: [] }>();
+const emit = defineEmits<{ requestClose: [] }>();
 const { titleId, dialogEl, requestClose } = useDialogLayer(props, () => emit('requestClose'));
 function handleBackdropClick(event: MouseEvent) {
   const dialog = dialogEl.value;
@@ -210,7 +210,6 @@ function handleBackdropClick(event: MouseEvent) {
       :aria-labelledby="titleId"
       @cancel.prevent="requestClose"
       @click="handleBackdropClick"
-      @close="emit('close')"
     >
       <section
         ref="panel"

@@ -19,7 +19,7 @@ import { useRouter } from 'vue-router';
 import { api } from '../api.ts';
 import { invitationTokenFromLink } from '../invitation-link.ts';
 import type { BookDto } from '../../../../packages/contracts/src/index.ts';
-import { captureTopbarBooksToken, isTopbarBooksTokenCurrent, setTopbarBooks } from '../book-topbar.ts';
+import { captureTopbarBooksToken, isTopbarBooksSessionCurrent, isTopbarBooksTokenCurrent, setTopbarBooks } from '../book-topbar.ts';
 import { LEDGER_COVER_PRESETS, defaultLedgerCover, saveLedgerCover } from '../ui-visuals.ts';
 import type { AppearanceStorage } from '../appearance.ts';
 import { showToast } from '../toast.ts';
@@ -84,13 +84,15 @@ async function create() {
   createError.value = '';
   try {
     const book = await api<BookDto>('/books', 'POST', { name: submittedName });
-    if (submittedCover && !saveLedgerCover(book.id, submittedCover, safeStorage)) {
-      showToast('账本已创建，当前浏览器无法保存自定义封面，已使用默认封面。');
-    }
-    if (isTopbarBooksTokenCurrent(token)) {
+    const sessionStillValid = isTopbarBooksSessionCurrent(token);
+    if (sessionStillValid) {
+      if (submittedCover && !saveLedgerCover(book.id, submittedCover, safeStorage)) {
+        showToast('账本已创建，当前浏览器无法保存自定义封面，已使用默认封面。');
+      }
       books.value = [...books.value, book];
-      setTopbarBooks(books.value, token);
+      setTopbarBooks(books.value, token, { forceCurrentSession: true });
     }
+    if (!booksViewMounted || !isBooksRoute() || !sessionStillValid) return;
     createOpen.value = false;
     try {
       const failure = await router.push('/books/' + book.id);
@@ -103,7 +105,9 @@ async function create() {
       }
     }
   } catch (cause) {
-    createError.value = cause instanceof Error ? cause.message : '无法创建账本，请重试';
+    if (booksViewMounted && isTopbarBooksSessionCurrent(token)) {
+      createError.value = cause instanceof Error ? cause.message : '无法创建账本，请重试';
+    }
   } finally {
     busy.value = false;
   }

@@ -18,6 +18,7 @@ const busy = ref(false);
 const scrolled = ref(false);
 const switcherOpen = ref(false);
 const switcherError = ref('');
+const failedNavBook = ref<BookDto | null>(null);
 const accountMenuOpen = ref(false);
 const switcherRoot = ref<HTMLElement | null>(null);
 const switcherTrigger = ref<HTMLButtonElement | null>(null);
@@ -27,7 +28,7 @@ const switcherPanelId = useId();
 const accountPanelId = useId();
 const syncTooltipId = useId();
 const isBookRoute = computed(() => route.path.startsWith('/books/'));
-let booksFetchPromise: Promise<void> | null = null;
+let booksFetch: { version: number; promise: Promise<void> } | null = null;
 
 function onScroll() { scrolled.value = window.scrollY > 4; }
 function onDocumentPointer(event: PointerEvent) {
@@ -40,15 +41,17 @@ function onDocumentKey(event: KeyboardEvent) {
   if (switcherOpen.value) { switcherOpen.value = false; switcherTrigger.value?.focus({ preventScroll: true }); }
   if (accountMenuOpen.value) { accountMenuOpen.value = false; accountTrigger.value?.focus({ preventScroll: true }); }
 }
-function closeMenus() { switcherOpen.value = false; accountMenuOpen.value = false; }
+function closeMenus() { switcherOpen.value = false; accountMenuOpen.value = false; failedNavBook.value = null; }
 
 async function loadSwitcherBooks() {
-  if (booksFetchPromise) return booksFetchPromise;
   const token = captureTopbarBooksToken();
   if (!token.userId) return;
+  if (booksFetch && booksFetch.version === token.version) return booksFetch.promise;
   bookTopbar.booksStatus = 'loading';
   switcherError.value = '';
-  booksFetchPromise = (async () => {
+  failedNavBook.value = null;
+  let entry: { version: number; promise: Promise<void> } | null = null;
+  const run = (async () => {
     try {
       const list = await api<BookDto[]>('/books');
       setTopbarBooks(list, token);
@@ -58,16 +61,18 @@ async function loadSwitcherBooks() {
         switcherError.value = '无法读取账本列表';
       }
     } finally {
-      booksFetchPromise = null;
+      if (booksFetch === entry) booksFetch = null;
     }
   })();
-  return booksFetchPromise;
+  entry = { version: token.version, promise: run };
+  booksFetch = entry;
+  return run;
 }
 
 async function toggleSwitcher() {
   accountMenuOpen.value = false;
   switcherOpen.value = !switcherOpen.value;
-  if (!switcherOpen.value) return;
+  if (!switcherOpen.value) { failedNavBook.value = null; return; }
   if (bookTopbar.booksStatus === 'idle' || bookTopbar.booksStatus === 'error') {
     await loadSwitcherBooks();
   }
@@ -75,16 +80,28 @@ async function toggleSwitcher() {
 
 async function selectBook(book: BookDto) {
   switcherError.value = '';
+  failedNavBook.value = null;
+  if (book.id === bookTopbar.book?.id) {
+    closeMenus();
+    return;
+  }
   try {
     const failure = await router.push('/books/' + book.id);
     if (failure) {
+      failedNavBook.value = book;
       switcherError.value = '切换账本未完成，请重试';
       return;
     }
     closeMenus();
   } catch {
+    failedNavBook.value = book;
     switcherError.value = '切换账本未完成，请重试';
   }
+}
+
+function retrySwitcherAction() {
+  if (failedNavBook.value) void selectBook(failedNavBook.value);
+  else void loadSwitcherBooks();
 }
 
 async function signOut() {
@@ -140,7 +157,7 @@ onBeforeUnmount(() => {
               </button>
               <div v-if="switcherOpen" :id="switcherPanelId" class="topbar-menu book-switcher-menu" aria-label="快速切换账本">
                 <p v-if="bookTopbar.booksStatus === 'loading'" class="topbar-menu-note" role="status">正在读取账本…</p>
-                <p v-else-if="switcherError" class="topbar-menu-error" role="alert">{{ switcherError }} <button type="button" class="text-button" @click="loadSwitcherBooks">重试</button></p>
+                <p v-else-if="switcherError" class="topbar-menu-error" role="alert">{{ switcherError }} <button type="button" class="text-button" @click="retrySwitcherAction">重试</button></p>
                 <button v-for="book in bookTopbar.books" :key="book.id" type="button" class="book-switcher-item" @click="selectBook(book)">
                   <LedgerCoverIcon :book-id="book.id" :name="book.name" size="sm" /><span>{{ book.name }}</span><AppIcon v-if="book.id === bookTopbar.book.id" name="check" :size="15" />
                 </button>

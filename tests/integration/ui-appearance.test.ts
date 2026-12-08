@@ -6,7 +6,7 @@ function memory(value:string|null=null):AppearanceStorage{
   return {getItem:()=>value,setItem:(key,next)=>{assert.equal(key,APPEARANCE_STORAGE_KEY);value=next}};
 }
 test('没有界面偏好时默认A，非法或旧偏好也回退A',()=>{
-  for(const value of [null,'','dark','A','invalid'])assert.equal(loadAppearance(memory(value)),'a');
+  for(const value of [null,'','dark','A','C','invalid'])assert.equal(loadAppearance(memory(value)),'a');
   assert.equal(loadAppearance(),'a');
 });
 test('选择B后重新读取恢复B，也能切回A',()=>{
@@ -19,6 +19,12 @@ test('选择B后重新读取恢复B，也能切回A',()=>{
 test('浏览器禁止读取偏好时仍可使用默认界面',()=>{
   const storage:AppearanceStorage={getItem(){throw new Error('不可读取')},setItem(){}};
   assert.equal(loadAppearance(storage),'a');
+});
+test('选择C后持久化为小写c，重新读取恢复C',()=>{
+  const storage=memory('b');
+  assert.equal(saveAppearance('c',storage),true);
+  assert.equal(storage.getItem(APPEARANCE_STORAGE_KEY),'c');
+  assert.equal(loadAppearance(storage),'c');
 });
 test('无法保存时返回失败供界面提示，不能让切换抛出异常',()=>{
   const storage:AppearanceStorage={getItem:()=>null,setItem(){throw new Error('不可保存')}};

@@ -181,7 +181,7 @@ async def open_settings(page):
 
 async def choose(page, interface, *, close=True):
     dialog = await open_settings(page)
-    title = 'A 雾青工作台' if interface == 'a' else 'B 墨蓝账页'
+    title = {'a': '暖纸苔绿', 'b': '晨雾墨蓝', 'c': '暖杏陶土'}[interface]
     await dialog.get_by_role('radio', name=re.compile(re.escape(title))).check()
     await expect(page.locator('html')).to_have_attribute('data-interface', interface)
     await expect(dialog.get_by_role('radio', name=re.compile(re.escape(title)))).to_be_checked()
@@ -232,7 +232,7 @@ async def smoke(browser, origin, evidence):
         await visit_book(page, origin)
         await expect(page.locator('html')).to_have_attribute('data-interface', 'a')
         dialog = await open_settings(page)
-        await expect(dialog.get_by_role('radio', name=re.compile('A 雾青工作台'))).to_be_checked()
+        await expect(dialog.get_by_role('radio', name=re.compile('暖纸苔绿'))).to_be_checked()
         await dialog.get_by_role('button', name='关闭界面设置', exact=True).click()
         passed(evidence, '新浏览器默认A且设置入口可用')
         await choose(page, 'b')

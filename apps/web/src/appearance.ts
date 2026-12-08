@@ -1,4 +1,4 @@
-export type Appearance = 'a'|'b';
+export type Appearance = 'a'|'b'|'c';
 export interface AppearanceStorage {
   getItem(key:string):string|null;
   setItem(key:string,value:string):void;
@@ -6,7 +6,10 @@ export interface AppearanceStorage {
 export const APPEARANCE_STORAGE_KEY='heji.interface';
 
 export function loadAppearance(storage?:AppearanceStorage):Appearance{
-  try{return storage?.getItem(APPEARANCE_STORAGE_KEY)==='b'?'b':'a'}
+  try{
+    const value=storage?.getItem(APPEARANCE_STORAGE_KEY);
+    return value==='b'||value==='c'?value:'a';
+  }
   catch{return 'a'}
 }
 

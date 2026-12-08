@@ -9,6 +9,7 @@ interface DialogLayer {
 
 const dialogLayers: DialogLayer[] = [];
 const overflowProperties = ['overflow-x', 'overflow-y'] as const;
+let lockedCount = 0;
 let originalOverflow: { property: string; value: string; priority: string }[] = [];
 
 export function useDialogLayer(
@@ -27,7 +28,7 @@ export function useDialogLayer(
     if (!open || typeof document === 'undefined') return;
 
     const bodyStyle = document.body.style;
-    if (dialogLayers.length === 0) {
+    if (lockedCount === 0) {
       originalOverflow = overflowProperties.map((property) => ({
         property,
         value: bodyStyle.getPropertyValue(property),
@@ -35,19 +36,34 @@ export function useDialogLayer(
       }));
       for (const property of overflowProperties) bodyStyle.setProperty(property, 'hidden');
     }
-    const layer: DialogLayer = { panel, dialogEl, previousFocus: document.activeElement };
-    dialogLayers.push(layer);
+    lockedCount++;
+
+    const layer: DialogLayer = { panel, dialogEl, previousFocus: null };
     let active = true;
     void nextTick(() => {
-      if (active && dialogEl.value && !dialogEl.value.open) dialogEl.value.showModal();
+      if (!active || !dialogEl.value || dialogEl.value.open) return;
+      layer.previousFocus = document.activeElement;
+      dialogLayers.push(layer);
+      dialogEl.value.showModal();
     });
 
     onCleanup(() => {
       active = false;
-      const wasTop = dialogLayers.at(-1) === layer;
-      dialogLayers.splice(dialogLayers.indexOf(layer), 1);
+      const index = dialogLayers.indexOf(layer);
+      const wasTop = index !== -1 && index === dialogLayers.length - 1;
+      if (index !== -1) {
+        const closingDialog = dialogEl.value;
+        for (let i = index + 1; i < dialogLayers.length; i++) {
+          const upper = dialogLayers[i]!;
+          if (upper.previousFocus && closingDialog?.contains(upper.previousFocus)) {
+            upper.previousFocus = layer.previousFocus;
+          }
+        }
+        dialogLayers.splice(index, 1);
+      }
       if (dialogEl.value?.open) dialogEl.value.close();
-      if (dialogLayers.length === 0) {
+      lockedCount = Math.max(0, lockedCount - 1);
+      if (lockedCount === 0) {
         for (const { property, value, priority } of originalOverflow) {
           if (value) bodyStyle.setProperty(property, value, priority);
           else bodyStyle.removeProperty(property);

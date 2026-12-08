@@ -281,7 +281,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 - **状态** `待执行`
 - **前置**：T19 完成且专项方案已登记。
 - **范围**：落地 3 套暖纸手账主题 CSS Variables（`a` 暖纸苔绿默认 / `b` 晨雾墨蓝 / `c` 暖杏陶土）、语义色/分类粉彩色/圆角/暖色弥散阴影/柔和聚焦环/数字 `tabular-nums` 规范；`appearance.ts` 扩展 `'a' | 'b' | 'c'`；新增 `ui-visuals.ts`（6 组莫兰迪头像色板确定性 Hash + 账本封面智能 Emoji 映射与 `localStorage` 自定义覆盖）；新增零依赖公共原子组件 `components/ui/`（`AppIcon`、`AmountText`、`CategoryBadge`、`MemberAvatar`、`AvatarStack`、`LedgerCoverIcon`、`EmptyState`、`UiModal`、`UiDrawer`）；升级 `AppearanceSettings.vue` 为 3 张手账主题微缩预览卡并支持实时换肤；补齐 `ui-appearance.test.ts` 与 `ui-visuals.test.ts` 单测。本轮在 `appearance.css` 中保持旧变量别名与既有页面布局兼容，不提前破坏未重构页面与现有 4 套隔离回归。
-- **文件范围**：`apps/web/src/appearance.ts`、`apps/web/src/ui-visuals.ts`、`apps/web/src/appearance.css`、`apps/web/src/components/AppearanceSettings.vue`、`apps/web/src/components/ui/*`、`tests/integration/ui-appearance.test.ts`、`tests/integration/ui-visuals.test.ts`。
+- **文件范围**：`apps/web/src/appearance.ts`、`apps/web/src/ui-visuals.ts`、`apps/web/src/appearance.css`、`apps/web/src/components/AppearanceSettings.vue`、`apps/web/src/components/ui/*`、`tests/integration/ui-appearance.test.ts`、`tests/integration/ui-visuals.test.ts`、`tests/web/appearance-ui.py`（仅同步 4 套隔离回归共用的 `choose()` 三套主题名称定位器）。
 - **Done When**：3 套主题实时切换不丢态且非法偏好回退 `'a'`；全部公共原子组件强类型零报错、`<AppIcon>` 统一 `viewBox="0 0 24 24"` / `stroke-width="1.8"`；零新依赖；`npm test`、`npm run typecheck`、`npm run build` 与 4 套隔离回归全部通过；独立只读 Reviewer 零 P0/P1。
 
 ### T21 — 单骨架吸顶顶栏、五平级 Tab、手机五槽底栏与首页手账封面墙（Phase 2）
@@ -289,7 +289,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 - **状态** `待执行`
 - **前置**：T20 完成。
 - **范围**：移除左侧固定侧边栏，落地吸顶顶栏（品牌 Logo + 账本快速切换胶囊下拉 + 4 态同步胶囊 + 调色盘主题按钮 + 用户彩色头像菜单）与 `max-width: 960px` 居中画布；`BookView.vue` 桌面端升级为 5 个平级胶囊 Tab（`总览` / `开销明细` / `结算与确认` / `统计分析` / `成员与记录`），将概览主卡移入 `总览` 消除切 Tab 跳动；`<= 700px` 手机端采用底部固定 5 槽导航（含居中突出 `+ 记一笔`、归档 4 槽）并为页面底部预留充足 `padding-bottom`（含 `env(safe-area-inset-bottom)`）；重构 `BooksView.vue` 为手账封面墙 + 虚线 `+ 新建一本账` 轻弹窗 + 手账风「加入账本」弹窗（保留同源链接校验、按账号隔离内存草稿与 `/join` 确认链路）；同步迁移 `mobile-book-navigation-ui.py`、`invitation-join-ui.py` 与 `ui-polish-ux-ui.py` 对应断言。
-- **文件范围**：`apps/web/src/App.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/views/BooksView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/mobile-book-navigation-ui.py`、`tests/web/invitation-join-ui.py`、`tests/web/ui-polish-ux-ui.py`。
+- **文件范围**：`apps/web/index.html`（补充 `viewport-fit=cover` 配合底部安全区）、`apps/web/src/App.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/views/BooksView.vue`、`apps/web/src/appearance.css`、`apps/web/src/m3.css`、`tests/web/mobile-book-navigation-ui.py`、`tests/web/invitation-join-ui.py`、`tests/web/ui-polish-ux-ui.py`。
 - **Done When**：3 主题 × 1440/390/360px 零横向溢出、切 5 Tab 页头零跳动、手机底栏零遮挡、同步 4 态可读、加入与邀请流程全通过；项目测试/构建及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
 
 ### T22 — 「记一笔」极速弹窗、右侧详情抽屉与总览 Bento 布局（Phase 3）

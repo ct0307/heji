@@ -20,13 +20,17 @@ function memory(value: string | null = null): AppearanceStorage {
   };
 }
 
-test('头像色板有六组，同一名称稳定取色，空名称取第一组', () => {
+test('头像色板有六组，按 UTF-8 字节级 FNV-1a 稳定取色，空名称取第一组', () => {
   assert.equal(AVATAR_PALETTES.length, 6);
   for (const name of ['小禾', 'alice', 'Bob', ' 张三 ', '🌿']) {
     const palette = memberAvatarPalette(name);
     assert.ok(AVATAR_PALETTES.includes(palette));
     assert.deepEqual(memberAvatarPalette(name), palette);
   }
+  assert.equal(memberAvatarPalette('张三'), AVATAR_PALETTES[3]);
+  assert.equal(memberAvatarPalette(' 张三 '), AVATAR_PALETTES[3]);
+  assert.equal(memberAvatarPalette('李四'), AVATAR_PALETTES[5]);
+  assert.equal(memberAvatarPalette('🦊小狐'), AVATAR_PALETTES[0]);
   assert.equal(memberAvatarPalette(''), AVATAR_PALETTES[0]);
 });
 

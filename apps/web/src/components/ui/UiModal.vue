@@ -11,7 +11,25 @@ interface DialogLayer {
 const dialogLayers: DialogLayer[] = [];
 const overflowProperties = ['overflow-x', 'overflow-y'] as const;
 let lockedCount = 0;
+let resyncingLayers = false;
 let originalOverflow: { property: string; value: string; priority: string }[] = [];
+
+function resyncTopLayersFrom(startIndex: number) {
+  if (startIndex < 0 || startIndex >= dialogLayers.length) return;
+  resyncingLayers = true;
+  try {
+    for (let i = dialogLayers.length - 1; i > startIndex; i--) {
+      const dialog = dialogLayers[i]!.dialogEl.value;
+      if (dialog?.open) dialog.close();
+    }
+    for (let i = startIndex; i < dialogLayers.length; i++) {
+      const dialog = dialogLayers[i]!.dialogEl.value;
+      if (dialog && !dialog.open) dialog.showModal();
+    }
+  } finally {
+    resyncingLayers = false;
+  }
+}
 
 export function useDialogLayer(
   props: { open: boolean; locked: boolean },
@@ -43,7 +61,7 @@ export function useDialogLayer(
     let active = true;
     let released = false;
 
-    function releaseLayer(fromNativeClose = false) {
+    function releaseLayer() {
       if (released) return;
       released = true;
       active = false;
@@ -79,15 +97,33 @@ export function useDialogLayer(
           topLayer?.panel.value?.focus({ preventScroll: true });
         }
       }
-      if (fromNativeClose && props.open) emitClose();
+    }
+
+    function handleDialogSubmit(event: SubmitEvent) {
+      const form = event.target instanceof HTMLFormElement ? event.target : null;
+      const method = (event.submitter?.getAttribute('formmethod') ?? form?.getAttribute('method') ?? '').toLowerCase();
+      if (method !== 'dialog') return;
+      event.preventDefault();
+      requestClose();
     }
 
     function handleNativeClose() {
-      if (props.locked && props.open && dialogEl.value && !dialogEl.value.open) {
-        dialogEl.value.showModal();
+      if (resyncingLayers || released || !active) return;
+      const index = dialogLayers.indexOf(layer);
+      if (props.locked) {
+        if (props.open && index !== -1) resyncTopLayersFrom(index);
         return;
       }
-      releaseLayer(true);
+      if (props.open) {
+        emitClose();
+        void nextTick(() => {
+          if (!active || released || !props.open) return;
+          const currentIndex = dialogLayers.indexOf(layer);
+          if (currentIndex !== -1 && dialogEl.value && !dialogEl.value.open) {
+            resyncTopLayersFrom(currentIndex);
+          }
+        });
+      }
     }
 
     let boundDialog: HTMLDialogElement | null = null;
@@ -104,15 +140,17 @@ export function useDialogLayer(
       }
       layer.ownerLayer = owner;
       boundDialog = dialogEl.value;
+      boundDialog.addEventListener('submit', handleDialogSubmit);
       boundDialog.addEventListener('close', handleNativeClose);
       dialogLayers.push(layer);
       boundDialog.showModal();
     });
 
     onCleanup(() => {
+      boundDialog?.removeEventListener('submit', handleDialogSubmit);
       boundDialog?.removeEventListener('close', handleNativeClose);
       boundDialog = null;
-      releaseLayer(false);
+      releaseLayer();
     });
   }, { immediate: true });
 

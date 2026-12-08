@@ -3,20 +3,13 @@ import { nextTick, useId, useTemplateRef, watch, type Ref } from 'vue';
 
 interface DialogLayer {
   panel: Readonly<Ref<HTMLElement | null>>;
+  dialogEl: Readonly<Ref<HTMLDialogElement | null>>;
+  previousFocus: Element | null;
 }
 
 const dialogLayers: DialogLayer[] = [];
 const overflowProperties = ['overflow-x', 'overflow-y'] as const;
 let originalOverflow: { property: string; value: string; priority: string }[] = [];
-let originalFocus: Element | null = null;
-const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function focusableChildren(panel: HTMLElement) {
-  return [...panel.querySelectorAll<HTMLElement>(focusableSelector)].filter((element) =>
-    element.tabIndex >= 0 && !element.matches(':disabled, input[type="hidden"]') &&
-    element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible',
-  );
-}
 
 export function useDialogLayer(
   props: { open: boolean; locked: boolean },
@@ -24,6 +17,7 @@ export function useDialogLayer(
 ) {
   const titleId = useId();
   const panel = useTemplateRef<HTMLElement>('panel');
+  const dialogEl = useTemplateRef<HTMLDialogElement>('dialogEl');
 
   function requestClose() {
     if (props.open && !props.locked) emitClose();
@@ -34,7 +28,6 @@ export function useDialogLayer(
 
     const bodyStyle = document.body.style;
     if (dialogLayers.length === 0) {
-      originalFocus = document.activeElement;
       originalOverflow = overflowProperties.map((property) => ({
         property,
         value: bodyStyle.getPropertyValue(property),
@@ -42,61 +35,34 @@ export function useDialogLayer(
       }));
       for (const property of overflowProperties) bodyStyle.setProperty(property, 'hidden');
     }
-    const layer: DialogLayer = { panel };
+    const layer: DialogLayer = { panel, dialogEl, previousFocus: document.activeElement };
     dialogLayers.push(layer);
-
-    function handleKeydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || dialogLayers.at(-1) !== layer) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (!event.repeat) requestClose();
-        return;
-      }
-      const currentPanel = layer.panel.value;
-      if (event.key !== 'Tab' || !currentPanel) return;
-
-      const focusable = focusableChildren(currentPanel);
-      const active = document.activeElement;
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      const boundary = event.shiftKey ? first : last;
-      if (!first || active === currentPanel || !currentPanel.contains(active) || active === boundary) {
-        event.preventDefault();
-        const target = event.shiftKey ? last : first;
-        (target ?? currentPanel).focus({ preventScroll: true });
-      }
-    }
-
-    function handleFocusin(event: FocusEvent) {
-      const currentPanel = layer.panel.value;
-      if (dialogLayers.at(-1) !== layer || !currentPanel || currentPanel.contains(event.target as Node)) return;
-      const target = focusableChildren(currentPanel)[0] ?? currentPanel;
-      target.focus({ preventScroll: true });
-    }
-
-    document.addEventListener('keydown', handleKeydown);
-    document.addEventListener('focusin', handleFocusin, true);
+    let active = true;
     void nextTick(() => {
-      if (dialogLayers.at(-1) === layer) panel.value?.focus({ preventScroll: true });
+      if (active && dialogEl.value && !dialogEl.value.open) dialogEl.value.showModal();
     });
 
     onCleanup(() => {
-      document.removeEventListener('keydown', handleKeydown);
-      document.removeEventListener('focusin', handleFocusin, true);
+      active = false;
+      const wasTop = dialogLayers.at(-1) === layer;
       dialogLayers.splice(dialogLayers.indexOf(layer), 1);
-      if (dialogLayers.length > 0) {
-        dialogLayers.at(-1)?.panel.value?.focus({ preventScroll: true });
-        return;
+      if (dialogEl.value?.open) dialogEl.value.close();
+      if (dialogLayers.length === 0) {
+        for (const { property, value, priority } of originalOverflow) {
+          if (value) bodyStyle.setProperty(property, value, priority);
+          else bodyStyle.removeProperty(property);
+        }
+        originalOverflow = [];
       }
-      for (const { property, value, priority } of originalOverflow) {
-        if (value) bodyStyle.setProperty(property, value, priority);
-        else bodyStyle.removeProperty(property);
-      }
-      originalOverflow = [];
-      const trigger = originalFocus;
-      originalFocus = null;
-      if (trigger instanceof HTMLElement && trigger.isConnected) {
-        trigger.focus({ preventScroll: true });
+      if (wasTop) {
+        const topLayer = dialogLayers.at(-1);
+        const trigger = layer.previousFocus;
+        if (trigger instanceof HTMLElement && trigger.isConnected &&
+          (!topLayer || topLayer.dialogEl.value?.contains(trigger))) {
+          trigger.focus({ preventScroll: true });
+        } else {
+          topLayer?.panel.value?.focus({ preventScroll: true });
+        }
       }
     });
   }, { immediate: true });
@@ -129,19 +95,19 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
 
 <template>
   <Teleport to="body">
-    <div
+    <dialog
       v-if="open"
+      ref="dialogEl"
       class="ui-dialog-backdrop ui-modal"
       :class="{ 'ui-modal--sheet': mobileSheet }"
+      :aria-labelledby="titleId"
+      @cancel.prevent="requestClose"
       @click.self="closeOnBackdrop && requestClose()"
     >
       <section
         ref="panel"
         class="ui-dialog-panel ui-modal__panel"
         :style="{ '--modal-width': maxWidth }"
-        role="dialog"
-        aria-modal="true"
-        :aria-labelledby="titleId"
         tabindex="-1"
       >
         <header class="ui-dialog-header">
@@ -154,16 +120,24 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
         <div class="ui-dialog-content"><slot /></div>
         <footer v-if="$slots.footer" class="ui-dialog-footer"><slot name="footer" /></footer>
       </section>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 
 <style>
 .ui-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: transparent;
+  overflow: visible;
+}
+.ui-dialog-backdrop[open] { display: flex; }
+.ui-dialog-backdrop::backdrop {
   background: rgba(35, 32, 27, 0.25);
   backdrop-filter: blur(3px);
 }
@@ -224,10 +198,9 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
 .ui-modal {
   align-items: center;
   justify-content: center;
-  padding: 16px;
 }
 .ui-modal__panel {
-  width: min(var(--modal-width), 100%);
+  width: min(var(--modal-width), calc(100% - 32px));
   max-height: 88dvh;
   border-radius: var(--radius-modal);
   animation: ui-modal-enter 160ms ease-out;
@@ -236,7 +209,7 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
   from { opacity: 0; transform: translateY(8px); }
 }
 @media (max-width: 639px) {
-  .ui-modal--sheet { align-items: flex-end; padding: 0; }
+  .ui-modal--sheet { align-items: flex-end; }
   .ui-modal--sheet .ui-modal__panel {
     width: 100%;
     padding-bottom: env(safe-area-inset-bottom);

@@ -43,5 +43,5 @@ const sign = computed(() => {
 .integer { font-weight: 700; }
 .fraction { font-size: calc(1em - 2px); opacity: 0.55; }
 .amount[data-tone='receivable'] .fraction,
-.amount[data-tone='payable'] .fraction { opacity: 0.82; }
+.amount[data-tone='payable'] .fraction { opacity: 1; font-weight: 500; }
 </style>

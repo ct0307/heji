@@ -15,14 +15,11 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="ui-dialog-backdrop ui-drawer" @click.self="requestClose">
+    <dialog v-if="open" ref="dialogEl" class="ui-dialog-backdrop ui-drawer" :aria-labelledby="titleId" @cancel.prevent="requestClose" @click.self="requestClose">
       <section
         ref="panel"
         class="ui-dialog-panel ui-drawer__panel"
         :style="{ '--drawer-width': width }"
-        role="dialog"
-        aria-modal="true"
-        :aria-labelledby="titleId"
         tabindex="-1"
       >
         <header class="ui-dialog-header">
@@ -35,7 +32,7 @@ const { titleId, requestClose } = useDialogLayer(props, () => emit('requestClose
         <div class="ui-dialog-content"><slot /></div>
         <footer v-if="$slots.footer" class="ui-dialog-footer"><slot name="footer" /></footer>
       </section>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 

@@ -1121,6 +1121,86 @@ async def expense_and_audit_regression(browser, origin, shots_dir):
             await audit_history_states(browser, origin, interface, width, shots_dir)
 
 
+async def t17_layout_cases(browser, origin):
+    for interface in ("a", "b"):
+        context, page, api = await new_page(browser, origin)
+        try:
+            async def anonymous_session(route):
+                await route.fulfill(status=401, json={"error": {"code": "UNAUTHENTICATED", "message": "请先登录"}})
+
+            await context.route("**/api/v1/auth/me", anonymous_session)
+            for width in (1440, 360, 390):
+                await page.set_viewport_size({"width": width, "height": 900})
+                await page.goto(f"{origin}/login", wait_until="networkidle")
+                await set_interface(page, interface)
+                receipt = page.locator(".auth-sample-receipt")
+                if width > 700:
+                    await expect(receipt).to_be_visible()
+                    await expect(receipt).to_contain_text("示例票据 · 仅作界面示意")
+                    await expect(receipt).to_contain_text("已核对")
+                else:
+                    await expect(receipt).to_be_hidden()
+                await no_overflow(page, f"T17/{interface}/login/{width}")
+            baseline.assert_isolated(api, page)
+        finally:
+            await context.close()
+
+        for width in (1440, 360, 390):
+            context, page, api = await new_page(browser, origin)
+            try:
+                await page.set_viewport_size({"width": width, "height": 900})
+                await page.goto(f"{origin}/books", wait_until="networkidle")
+                await set_interface(page, interface)
+                cards = page.locator(".book-card[data-spine]")
+                await expect(cards).to_have_count(1)
+                spine = await cards.first.get_attribute("data-spine")
+                assert spine in ("0", "1", "2", "3"), f"T17/{interface}/{width} 书脊映射无效：{spine}"
+                create_card = page.locator(".book-grid > .create-book-card")
+                await expect(create_card).to_be_visible()
+                await expect(create_card.get_by_role("heading", name="创建新账本", exact=True)).to_be_visible()
+                if width == 1440:
+                    book_box = await cards.first.bounding_box()
+                    create_box = await create_card.bounding_box()
+                    assert book_box and create_box, f"T17/{interface}/{width} 无法测量账本卡片"
+                    for field in ("y", "height"):
+                        assert abs(book_box[field] - create_box[field]) < 2, (
+                            f"T17/{interface}/{width} 两张卡片的 {field} 未对齐：{book_box}，{create_box}"
+                        )
+                await no_overflow(page, f"T17/{interface}/books/{width}")
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+        for width in (360, 390):
+            context, page, api = await new_page(browser, origin, socket_mode="live")
+            try:
+                await page.set_viewport_size({"width": width, "height": 844})
+                await open_book(page, origin)
+                await set_interface(page, interface)
+                sidebar = page.locator(".app-shell.book-route-shell .sidebar")
+                box = await sidebar.bounding_box()
+                assert box and box["height"] < 72, f"T17/{interface}/{width} 顶栏未收紧：{box}"
+                utility = page.locator(".book-utility-bar")
+                heading = page.locator(".book-heading")
+                utility_box, heading_box = await utility.bounding_box(), await heading.bounding_box()
+                assert utility_box and heading_box and utility_box["y"] + utility_box["height"] <= heading_box["y"] + 1, f"T17/{interface}/{width} 工具条未在标题上方"
+                await expect(utility.get_by_role("link", name="← 我的账本", exact=True)).to_be_visible()
+                await expect(page.get_by_role("button", name="刷新账本", exact=True)).to_be_visible()
+                await expect(utility.get_by_role("status")).to_be_visible()
+                await expect(utility.get_by_role("status")).to_contain_text("账本更新")
+                for name in ("界面设置", "退出登录"):
+                    button = sidebar.get_by_role("button", name=name, exact=True)
+                    await expect(button).to_be_visible()
+                    button_box = await button.bounding_box()
+                    assert button_box and button_box["height"] >= 44, (
+                        f"T17/{interface}/{width} {name}按钮高度不足 44px：{button_box}"
+                    )
+                await no_overflow(page, f"T17/{interface}/book/{width}")
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1146,6 +1226,7 @@ async def main():
             await settlement_delayed_preview_focus(browser, origin)
             await settlement_focus_and_guards(browser, origin)
             await expense_and_audit_regression(browser, origin, shots_dir)
+            await t17_layout_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")

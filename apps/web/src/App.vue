@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { session,logout } from './api.ts';
 import AppearanceSettings from './components/AppearanceSettings.vue';
 import BrandMark from './components/BrandMark.vue';
-const router=useRouter(),error=ref(''),busy=ref(false);
+const router=useRouter(),route=useRoute(),error=ref(''),busy=ref(false);
 async function signOut(){if(busy.value)return;busy.value=true;error.value='';try{await logout();await router.replace('/login')}catch(cause){error.value=cause instanceof Error?cause.message:'无法退出，请重试'}finally{busy.value=false}}
 </script>
 <template>
   <a class="skip-link" href="#content">跳到主要内容</a>
-  <div :class="session.user?'app-shell':'public-shell'">
+  <div :class="[session.user?'app-shell':'public-shell',session.user&&route.path.startsWith('/books/')?'book-route-shell':'']">
     <aside v-if="session.user" class="sidebar">
       <RouterLink class="brand" to="/books"><BrandMark /><span>合记</span></RouterLink>
       <p class="brand-note">共同开销，清楚记下</p>

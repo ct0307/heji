@@ -13,7 +13,7 @@ async function submit(){
 </script>
 <template>
   <section class="auth-layout">
-    <div class="auth-intro"><p class="eyebrow">一起花的钱，一起记清楚</p><h1>每笔共同开销，<br>都有清楚的来处。</h1><p>与朋友共享一本账。记下谁垫付、各自承担多少，让收付有据可查。</p><div class="principle"><strong>垫付 · 分摊 · 确认</strong><span>三件事，分别记清楚。</span></div></div>
+    <div class="auth-intro"><p class="eyebrow">一起花的钱，一起记清楚</p><h1>每笔共同开销，<br>都有清楚的来处。</h1><p>共同花费有据可查：谁先垫付、每人承担多少、款项是否核对，都记在同一本账里。</p><div class="auth-sample-receipt" aria-label="示例票据，仅作界面示意"><div class="receipt-caption">示例票据 · 仅作界面示意</div><div class="receipt-title">周末聚餐</div><div class="receipt-total"><span>共同开销</span><strong>¥186<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-rule"></div><div class="receipt-detail"><span>3 人平摊</span><strong>每人 ¥62<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-detail"><span>应付</span><strong>¥62<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-detail"><span>应收</span><strong>¥62<span class="amount-frac-inline">.00</span></strong></div><span class="receipt-stamp">✓ 已核对</span></div></div>
     <div class="panel auth-panel">
       <h2>{{ registering?'创建你的账号':'欢迎回来' }}</h2><p class="muted">{{ registering?'每个人使用独立账号，共同维护账本。':'登录后查看你的共享账本。' }}</p>
       <div v-if="session.issue" class="notice" role="alert"><p>{{ session.issue }}</p><button type="button" class="text-button" @click="retrySession">重试连接</button></div>

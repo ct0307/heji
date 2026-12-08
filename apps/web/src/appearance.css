@@ -107,11 +107,11 @@ fieldset { min-width: 0; }
 .skip-link { position: fixed; background: var(--ink); color: #ffffff; z-index: 100; border-radius: 5px; }
 .skip-link:focus { top: 12px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; min-width: 0; }
-.error { color: #9b3434; background: #fff3f2; border-color: #e5beba; font-size: 13px; line-height: 1.8; }
+.error { color: #9b3434; background: #fff3f2; border: 1px solid #e5beba; border-left: 3px solid #9b3434; font-size: 13px; line-height: 1.8; }
 .error .text-button { color: #9b3434; margin-left: 6px; }
-.notice { color: var(--amber); background: var(--amber-soft); border-color: #e1cda4; font-size: 13px; line-height: 1.8; }
-.success-note { color: #245d40; background: #edf7ef; border-color: #bdd9c6; font-size: 13px; line-height: 1.8; }
-.refresh-notice { color: var(--ink); background: var(--accent-soft); border-color: var(--field-border); }
+.notice { color: var(--amber); background: var(--amber-soft); border: 1px solid #e1cda4; border-left: 3px solid var(--amber); font-size: 13px; line-height: 1.8; }
+.success-note { color: #245d40; background: #edf7ef; border: 1px solid #bdd9c6; border-left: 3px solid #3c7752; font-size: 13px; line-height: 1.8; }
+.refresh-notice { color: var(--ink); background: var(--accent-soft); border: 1px solid var(--field-border); border-left: 3px solid var(--accent); }
 .panel .muted.small, .split-preview .small, .section-copy, .window-controls, .confirmation-panel .check-label {
   font-size: 13px;
 }
@@ -805,6 +805,37 @@ fieldset { min-width: 0; }
 .join-book-dialog .error { margin: 0; overflow-wrap: anywhere; }
 .join-book-actions { display: flex; justify-content: flex-end; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
 .join-book-actions button { min-height: 44px; min-width: 88px; }
+
+/* T18：瞬时反馈轻量悬浮，结算层级沿用 A/B 纸面变量。 */
+.toast-stack { position: fixed; z-index: 60; top: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.toast-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); background: var(--surface); color: var(--ink); pointer-events: auto; overflow-wrap: anywhere; }
+.toast-close { flex: none; min-width: 44px; min-height: 44px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; }
+.section-subnote { display: inline-block; margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; vertical-align: middle; }
+.balance-strip { padding-block: 14px; }
+.balance-strip .section-title { margin-bottom: 6px; }
+.balance-strip .balance-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 22px; }
+.balance-strip .balance-list > li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.settlement-suggestions { background: var(--surface-subtle); }
+.settlement-register { background: var(--surface); }
+.transfer-list > li.is-own-action { border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 16px 14px; background: var(--accent-soft); }
+.transfer-list > li.is-counterparty-action { border: 1px solid var(--line); border-left-width: 1px; padding: 16px 14px; background: var(--surface); }
+.window-controls { border: 1px solid color-mix(in srgb, var(--amber) 25%, var(--line)); border-left: 3px solid var(--amber); background: var(--amber-soft); border-radius: var(--radius-sm); }
+.window-controls [role='status'] { font-family: var(--number-font); font-variant-numeric: tabular-nums; }
+.window-progress { height: 3px; margin: 8px 0; overflow: hidden; background: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
+.window-progress-fill { display: block; height: 100%; background: var(--amber); transition: width 180ms linear; }
+.confirmation-amount { display: flex; justify-content: center; align-items: baseline; gap: 0; font-variant-numeric: tabular-nums; }
+.confirmation-amount > span { font-size: .7em; opacity: .78; }
+.confirmation-amount > strong { font: inherit; }
+.confirmed-transfers { padding-block: 18px; border-color: transparent; border-top: 1px solid var(--line); background: transparent; }
+.confirmed-transfer-list { display: grid; gap: 0; }
+.confirmed-transfer-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.confirmed-transfer-list > li > div { min-width: 0; }
+.confirmed-transfer-list h3 { margin: 5px 0; font-size: 14px; }
+.is-prefill-highlight { animation: prefill-fade 1.1s ease-out both; }
+@keyframes prefill-fade { from { background-color: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); } to { background-color: transparent; box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .is-prefill-highlight { animation: none; } .window-progress-fill { transition: none; } }
+@media (max-width: 700px) { .toast-stack { top: 12px; right: 12px; bottom: auto; left: 12px; transform: none; width: auto; max-width: none; } .balance-strip .balance-list { grid-template-columns: 1fr; } }
+@media (max-width: 380px) { .section-subnote { display: block; margin: 2px 0 0; } .confirmed-transfer-list > li { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .books-heading > div { flex-basis: 100%; }
   .join-book-dialog { padding: 24px 20px; }

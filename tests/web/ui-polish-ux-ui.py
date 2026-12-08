@@ -501,6 +501,7 @@ class SettlementMockApi(baseline.MockApi):
             await self.window_read_gate.wait()
         handled = (request.method == "GET" and path == preview_path or
                    request.method == "GET" and path == base + "/transfer-requests" and self.list_error or
+                   request.method == "GET" and path == base + "/transfers" and "transfers" in self.data or
                    request.method == "POST" and path in (confirm_path, window_path, base + "/settlement-windows/mock-window/close"))
         if not handled:
             await super().route(route)
@@ -509,7 +510,9 @@ class SettlementMockApi(baseline.MockApi):
         if request.method == "GET" and path == base + "/transfer-requests" or path == preview_path and self.preview_error:
             await route.fulfill(status=503, json={"error": {"code": "MOCK_UNAVAILABLE", "message": "模拟加载转账失败"}})
             return
-        if path == preview_path:
+        if request.method == "GET" and path == base + "/transfers":
+            data = self.data["transfers"]
+        elif path == preview_path:
             self.preview_reads += 1
             if self.preview_gate:
                 await self.preview_gate.wait()
@@ -1201,6 +1204,54 @@ async def t17_layout_cases(browser, origin):
                 await context.close()
 
 
+async def t18_settlement_toast_cases(browser, origin):
+    for interface in ("a", "b"):
+        for width in (1440, 360, 390):
+            context, page, api = await settlement_page(browser, origin)
+            try:
+                api.data["transfers"] = [{
+                    "id": "mock-confirmed-transfer",
+                    "kind": "NORMAL",
+                    "fromMemberId": baseline.OTHER,
+                    "toMemberId": baseline.OWN,
+                    "amountFen": "5000",
+                    "occurredOn": "2026-12-01",
+                    "confirmedByMemberId": baseline.OWN,
+                    "reversalOfTransferId": None,
+                }]
+                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
+                await open_book(page, origin, "settlement")
+                await set_interface(page, interface)
+                await page.locator(".suggestion-list > li").nth(1).get_by_role(
+                    "button", name="填入登记表", exact=True
+                ).click()
+                toast = page.locator('.toast-item[role="status"]').filter(has_text="已填入建议金额")
+                await expect(toast).to_be_visible()
+                await expect(page.get_by_label("转账金额（元）", exact=True)).to_have_class(re.compile("is-prefill-highlight"))
+                if width <= 700:
+                    nav = page.get_by_role("navigation", name="手机快捷导航", exact=True)
+                    toast_box, nav_box = await toast.bounding_box(), await nav.bounding_box()
+                    assert toast_box and nav_box and toast_box["y"] + toast_box["height"] <= nav_box["y"] + 1, (
+                        f"T18/{interface}/{width} Toast 遮挡底栏"
+                    )
+                await expect(page.locator(".confirmed-transfers .confirmed-transfer-list > li")).to_have_count(1)
+                await expect(page.locator(".transfer-list > li")).to_have_count(4)
+                await page.locator(".transfer-list > li").first.get_by_role(
+                    "button", name="核对并预览", exact=True
+                ).click()
+                await page.get_by_role("button", name="申请短时结算窗口", exact=True).click()
+                progress_fill = page.locator(".window-progress-fill")
+                await expect(progress_fill).to_be_visible()
+                progress_width = await progress_fill.evaluate("(el) => el.style.width")
+                assert re.fullmatch(r"[0-9]+%", progress_width) and 0 < int(progress_width[:-1]) <= 100, (
+                    f"T18/{interface}/{width} 结算窗口进度条宽度无效：{progress_width!r}"
+                )
+                await no_overflow(page, f"T18/{interface}/{width}")
+                baseline.assert_isolated(api, page, mutations=1)
+            finally:
+                await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1227,6 +1278,7 @@ async def main():
             await settlement_focus_and_guards(browser, origin)
             await expense_and_audit_regression(browser, origin, shots_dir)
             await t17_layout_cases(browser, origin)
+            await t18_settlement_toast_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")

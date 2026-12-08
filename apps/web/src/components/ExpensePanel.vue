@@ -4,6 +4,7 @@ import type { BookDto,MemberDto,FinanceSnapshotDto,ExpenseDto,ExpensePageDto,Sha
 import { parseYuan,splitEqual } from '../../../../packages/domain/src/ledger.ts';
 import { api,ClientFault } from '../api.ts';
 import { categoryNames,createIntent,money,shareYuan,today } from '../finance.ts';
+import { showToast } from '../toast.ts';
 const props=defineProps<{book:BookDto;members:MemberDto[];snapshot:FinanceSnapshotDto;refreshNumber:number}>(),emit=defineEmits<{changed:[]}>();
 const rows=ref<ExpenseDto[]>([]),nextCursor=ref<string|null>(null),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
 const hasMorePages=ref(false),newerAvailable=ref(false);let sequence=0;
@@ -28,22 +29,24 @@ async function load(append=false){const current=++sequence;loading.value=true;er
 function filter(){if(from.value&&to.value&&from.value>to.value){error.value='开始日期不能晚于结束日期，输入已保留';return}applied={category:categoryFilter.value,from:from.value,to:to.value};void load()}
 function openNew(){editing.value=null;history.value=[];amount.value='';paidBy.value=props.snapshot.memberId;splitMode.value='EQUAL';participants.value=active.value.map(x=>x.id);exact.value={};category.value='FOOD';date.value=today();note.value='';showForm.value=true;error.value='';notice.value='';conflicted.value=false;intent.reset();void nextTick(()=>amountInput.value?.focus())}
 async function open(row:ExpenseDto){busy.value=true;error.value='';try{editing.value=await api<ExpenseDto>(path.value+'/'+row.id);const item=editing.value;amount.value=money(item.amountFen);paidBy.value=item.paidByMemberId;splitMode.value=item.splitMode;participants.value=item.shares.map(x=>x.memberId);exact.value=Object.fromEntries(item.shares.map(x=>[x.memberId,money(x.amountFen)]));category.value=item.category;date.value=item.occurredOn;note.value=item.note;voidReason.value='';history.value=await api<ExpenseDto[]>(path.value+'/'+row.id+'/history');showForm.value=true;conflicted.value=false;intent.reset()}catch(cause){error.value=cause instanceof Error?cause.message:'无法打开支出'}finally{busy.value=false}}
+function closeForm(){showForm.value=false;notice.value=''}
 async function refreshVersion(){if(!editing.value)return;try{editing.value=await api<ExpenseDto>(path.value+'/'+editing.value.id);history.value=await api<ExpenseDto[]>(path.value+'/'+editing.value.id+'/history');conflicted.value=false;notice.value='已读取最新记录，输入已保留。请对照最新金额后再保存。';intent.reset()}catch(cause){error.value=cause instanceof Error?cause.message:'无法读取最新版本'}}
 async function save(){if(busy.value)return;busy.value=true;error.value='';try{
   let body:Record<string,unknown>;
   if(frozen.value)body={note:note.value};
   else {if(preview.value.issue)throw new Error(preview.value.issue);if(preview.value.difference!=='0')throw new Error('指定分摊合计须等于支出金额');body={paidByMemberId:paidBy.value,amountFen:parseYuan(amount.value).toString(),splitMode:splitMode.value,...(splitMode.value==='EQUAL'?{participantMemberIds:[...participants.value].sort()}:{shares:preview.value.shares}),category:category.value,occurredOn:date.value,note:note.value}}
-  const target=editing.value?path.value+'/'+editing.value.id:path.value;await api<ExpenseDto>(target,editing.value?'PATCH':'POST',body,intent.headers(target,body,editing.value?.etag));intent.reset();showForm.value=false;notice.value='支出已保存';await load();emit('changed');
+  const target=editing.value?path.value+'/'+editing.value.id:path.value;await api<ExpenseDto>(target,editing.value?'PATCH':'POST',body,intent.headers(target,body,editing.value?.etag));intent.reset();closeForm();showToast('支出已保存');await load();emit('changed');
 }catch(cause){error.value=cause instanceof Error?cause.message:'保存失败，输入已保留';conflicted.value=cause instanceof ClientFault&&cause.status===412}finally{busy.value=false}}
-async function voidExpense(){if(!editing.value||busy.value)return;busy.value=true;error.value='';try{if(!voidReason.value.trim())throw new Error('请填写作废原因');const target=path.value+'/'+editing.value.id+'/void',body={note:voidReason.value};await api(target,'POST',body,intent.headers(target,body,editing.value.etag));intent.reset();showForm.value=false;notice.value='支出已作废，历史已保留';await load();emit('changed')}catch(cause){error.value=cause instanceof Error?cause.message:'无法作废';conflicted.value=cause instanceof ClientFault&&cause.status===412}finally{busy.value=false}}
+async function voidExpense(){if(!editing.value||busy.value)return;busy.value=true;error.value='';try{if(!voidReason.value.trim())throw new Error('请填写作废原因');const target=path.value+'/'+editing.value.id+'/void',body={note:voidReason.value};await api(target,'POST',body,intent.headers(target,body,editing.value.etag));intent.reset();closeForm();showToast('支出已作废，历史已保留');await load();emit('changed')}catch(cause){error.value=cause instanceof Error?cause.message:'无法作废';conflicted.value=cause instanceof ClientFault&&cause.status===412}finally{busy.value=false}}
 onMounted(()=>load());watch(()=>props.refreshNumber,()=>{if(hasMorePages.value)newerAvailable.value=true;else void load()});defineExpose({openNew});
 </script>
 <template>
-  <p v-if="error" class="error" role="alert">{{ error }} <button type="button" class="text-button" @click="load()">重新加载明细</button></p><p v-if="notice" class="success-note" role="status">{{ notice }}</p>
+  <p v-if="error" class="error" role="alert">{{ error }} <button type="button" class="text-button" @click="load()">重新加载明细</button></p>
   <section v-if="showForm" class="panel expense-editor" aria-label="开销录入表单">
-    <div class="section-title"><div><p class="eyebrow">{{ editing?'核对与修正':'记一笔共同开销' }}</p><h2>{{ editing?'开销详情':'谁垫付，谁承担' }}</h2></div><button type="button" class="text-button" :disabled="busy" @click="showForm=false">关闭表单</button></div>
+    <div class="section-title"><div><p class="eyebrow">{{ editing?'核对与修正':'记一笔共同开销' }}</p><h2>{{ editing?'开销详情':'谁垫付，谁承担' }}</h2></div><button type="button" class="text-button" :disabled="busy" @click="closeForm">关闭表单</button></div>
     <p v-if="frozen" class="notice">涉及已退出成员，财务信息已冻结；有效录入者仍可补充备注。</p><p v-if="editing?.isVoided" class="notice">这笔开销已作废，仅保留历史。</p><p v-if="editing&&!isRecorder" class="notice">由{{ name(editing.createdByMemberId) }}录入，只有录入人可以修改。</p>
     <p v-if="conflicted" class="error" role="alert">记录已被更新，当前输入已保留。<button type="button" class="text-button" @click="refreshVersion">保留输入，读取最新版本</button></p>
+    <p v-if="notice" class="success-note" role="status">{{ notice }}</p>
     <p v-if="editing" class="muted small">最新记录：¥{{ money(editing.amountFen) }} · {{ editing.occurredOn }} · {{ name(editing.paidByMemberId) }}垫付</p>
     <form @submit.prevent="save">
       <fieldset v-if="!editing" class="quick-entry-primary" :disabled="!editable||busy"><legend class="sr-only">新建支出常用字段</legend>

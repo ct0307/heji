@@ -50,10 +50,21 @@ const validationFlash = ref(false);
 const intent = createIntent();
 let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
+let openGeneration = 0;
 let defaultDate = today();
 let defaultParticipants: string[] = [];
 
 const activeMembers = computed(() => props.members.filter(member => member.status === 'ACTIVE'));
+const activeMemberIds = computed(() => new Set(activeMembers.value.map(member => member.id)));
+const staleSelectionError = computed(() => {
+  if (paidBy.value && !activeMemberIds.value.has(paidBy.value)) {
+    return '所选付款人已退出账本，请重新选择垫付成员';
+  }
+  if (participants.value.some(id => !activeMemberIds.value.has(id))) {
+    return '部分已选分摊成员已退出账本，请重新调整参与成员';
+  }
+  return '';
+});
 const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
 const recorderName = computed(() => memberName(props.snapshot.memberId));
 
@@ -77,6 +88,7 @@ function resetForm() {
 }
 
 watch(() => props.open, (isOpen) => {
+  openGeneration++;
   if (!isOpen) {
     confirmDiscard.value = false;
     clearTimeout(flashTimer);
@@ -88,6 +100,7 @@ watch(() => props.open, (isOpen) => {
 }, { immediate: true });
 
 onBeforeUnmount(() => {
+  openGeneration++;
   clearTimeout(flashTimer);
   clearTimeout(hintTimer);
 });
@@ -96,39 +109,24 @@ const isDirty = computed(() => {
   if (amount.value.trim() !== '' || note.value.trim() !== '') return true;
   if (category.value !== 'FOOD' || paidBy.value !== props.snapshot.memberId) return true;
   if (splitMode.value !== 'EQUAL' || date.value !== defaultDate) return true;
+  if (Object.values(exact.value).some(value => value.trim() !== '')) return true;
   const currentSet = [...participants.value].sort().join(',');
   const defaultSet = [...defaultParticipants].sort().join(',');
   return currentSet !== defaultSet;
 });
 
-function sanitizeMoneyString(raw: string): string {
-  let cleaned = raw.replace(/[^\d.]/g, '');
-  const dotIndex = cleaned.indexOf('.');
-  if (dotIndex !== -1) {
-    const intPart = cleaned.slice(0, dotIndex);
-    const decPart = cleaned.slice(dotIndex + 1).replace(/\./g, '').slice(0, 2);
-    cleaned = `${intPart}.${decPart}`;
-  }
-  if (cleaned.startsWith('.')) cleaned = '0' + cleaned;
-  if (/^0\d/.test(cleaned)) cleaned = cleaned.replace(/^0+(?=\d)/, '');
-  return cleaned;
-}
-
 function onAmountInput(event: Event) {
   const target = event.target as HTMLInputElement;
-  const sanitized = sanitizeMoneyString(target.value);
-  amount.value = sanitized;
-  if (target.value !== sanitized) target.value = sanitized;
+  amount.value = target.value;
   error.value = '';
   confirmDiscard.value = false;
 }
 
 function onExactInput(memberId: string, event: Event) {
   const target = event.target as HTMLInputElement;
-  const sanitized = sanitizeMoneyString(target.value);
-  exact.value = { ...exact.value, [memberId]: sanitized };
-  if (target.value !== sanitized) target.value = sanitized;
+  exact.value = { ...exact.value, [memberId]: target.value };
   error.value = '';
+  confirmDiscard.value = false;
 }
 
 const preview = computed<{ shares: ShareDto[]; difference: bigint; issue: string; totalFen: bigint | null }>(() => {
@@ -166,14 +164,17 @@ const preview = computed<{ shares: ShareDto[]; difference: bigint; issue: string
 
 const canSubmit = computed(() => {
   if (busy.value || props.book.isArchived) return false;
+  if (staleSelectionError.value) return false;
   if (!preview.value.totalFen || preview.value.totalFen <= 0n) return false;
   if (preview.value.issue || preview.value.difference !== 0n) return false;
   return Boolean(date.value);
 });
 
 const splitSummaryText = computed(() => {
-  if (!preview.value.totalFen || preview.value.totalFen <= 0n) return '输入金额后自动计算分摊明细';
+  if (staleSelectionError.value) return staleSelectionError.value;
+  if (!amount.value.trim()) return '输入金额后自动计算分摊明细';
   if (preview.value.issue) return preview.value.issue;
+  if (!preview.value.totalFen || preview.value.totalFen <= 0n) return '请输入大于 0 的金额';
   if (splitMode.value === 'EXACT') {
     if (preview.value.difference === 0n) return `${participants.value.length}人指定分摊 · 已全部分配`;
     const abs = preview.value.difference < 0n ? -preview.value.difference : preview.value.difference;
@@ -271,10 +272,14 @@ function openDatePicker() {
 function triggerValidationFlash(message: string) {
   error.value = message;
   validationFlash.value = false;
+  const gen = openGeneration;
   void nextTick(() => {
+    if (gen !== openGeneration || !props.open) return;
     validationFlash.value = true;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => { validationFlash.value = false; }, 500);
+    flashTimer = setTimeout(() => {
+      if (gen === openGeneration) validationFlash.value = false;
+    }, 500);
   });
 }
 
@@ -302,6 +307,10 @@ function handleKeydown(event: KeyboardEvent) {
 
 async function submit() {
   if (busy.value || props.book.isArchived) return;
+  if (staleSelectionError.value) {
+    triggerValidationFlash(staleSelectionError.value);
+    return;
+  }
   if (!amount.value.trim()) {
     triggerValidationFlash('请先输入金额');
     amountInput.value?.focus();
@@ -471,7 +480,7 @@ async function submit() {
 
           <p v-if="hint" class="expense-inline-hint" role="status">{{ hint }}</p>
 
-          <div class="expense-preview-strip" :class="{ 'is-error': preview.difference !== 0n && preview.totalFen !== null }" role="status">
+          <div class="expense-preview-strip" :class="{ 'is-error': Boolean(staleSelectionError) || (Boolean(amount.trim()) && Boolean(preview.issue)) || (preview.difference !== 0n && preview.totalFen !== null) }" role="status">
             <span>{{ splitSummaryText }}</span>
             <button
               v-if="splitMode === 'EXACT' && preview.difference > 0n && participants.length"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, FinanceSnapshotDto, MemberDto, ShareDto, SplitMode } from '../../../../packages/contracts/src/index.ts';
 import { parseYuan, splitEqual } from '../../../../packages/domain/src/ledger.ts';
 import { api, ClientFault } from '../api.ts';
@@ -51,7 +51,11 @@ const voidReason = ref('');
 const dateInput = ref<HTMLInputElement | null>(null);
 
 const intent = createIntent();
-let loadSequence = 0;
+let drawerSession = 0;
+
+function isSessionCurrent(session: number, bookId: string, expenseId: string | null) {
+  return session === drawerSession && props.open && props.book.id === bookId && props.expenseId === expenseId;
+}
 
 const basePath = computed(() => `/books/${props.book.id}/expenses`);
 const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
@@ -75,8 +79,10 @@ function applyExpenseToDraft(item: ExpenseDto) {
 }
 
 async function loadDetail(id: string) {
-  const current = ++loadSequence;
+  const session = ++drawerSession;
+  const targetBookId = props.book.id;
   loading.value = true;
+  busy.value = false;
   error.value = '';
   notice.value = '';
   conflicted.value = false;
@@ -85,29 +91,35 @@ async function loadDetail(id: string) {
   intent.reset();
   try {
     const [detail, revisions] = await Promise.all([
-      api<ExpenseDto>(`${basePath.value}/${id}`),
-      api<ExpenseDto[]>(`${basePath.value}/${id}/history`),
+      api<ExpenseDto>(`/books/${targetBookId}/expenses/${id}`),
+      api<ExpenseDto[]>(`/books/${targetBookId}/expenses/${id}/history`),
     ]);
-    if (current !== loadSequence) return;
+    if (!isSessionCurrent(session, targetBookId, id)) return;
     editing.value = detail;
     history.value = revisions;
     applyExpenseToDraft(detail);
   } catch (cause) {
-    if (current === loadSequence) {
+    if (isSessionCurrent(session, targetBookId, id)) {
       error.value = cause instanceof Error ? cause.message : '无法打开支出详情';
     }
   } finally {
-    if (current === loadSequence) loading.value = false;
+    if (isSessionCurrent(session, targetBookId, id)) loading.value = false;
   }
 }
 
-watch(() => [props.open, props.expenseId] as const, ([isOpen, id]) => {
+watch(() => [props.open, props.book.id, props.expenseId] as const, ([isOpen, , id]) => {
   if (!isOpen || !id) {
-    loadSequence++;
+    drawerSession++;
+    loading.value = false;
+    busy.value = false;
     return;
   }
   void loadDetail(id);
 }, { immediate: true });
+
+onBeforeUnmount(() => {
+  drawerSession++;
+});
 
 const preview = computed<{ shares: ShareDto[]; difference: string; issue: string }>(() => {
   try {
@@ -167,27 +179,37 @@ function openDatePicker() {
 
 async function refreshVersion() {
   if (!editing.value || busy.value) return;
+  const session = drawerSession;
+  const targetBookId = props.book.id;
+  const targetExpenseId = editing.value.id;
   busy.value = true;
   error.value = '';
   try {
     const [latest, revisions] = await Promise.all([
-      api<ExpenseDto>(`${basePath.value}/${editing.value.id}`),
-      api<ExpenseDto[]>(`${basePath.value}/${editing.value.id}/history`),
+      api<ExpenseDto>(`/books/${targetBookId}/expenses/${targetExpenseId}`),
+      api<ExpenseDto[]>(`/books/${targetBookId}/expenses/${targetExpenseId}/history`),
     ]);
+    if (!isSessionCurrent(session, targetBookId, targetExpenseId)) return;
     editing.value = latest;
     history.value = revisions;
     conflicted.value = false;
     notice.value = '已读取最新记录，当前输入已保留。请对照最新金额后再保存。';
     intent.reset();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '无法读取最新版本';
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) {
+      error.value = cause instanceof Error ? cause.message : '无法读取最新版本';
+    }
   } finally {
-    busy.value = false;
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) busy.value = false;
   }
 }
 
 async function save() {
   if (!editing.value || busy.value || !editable.value) return;
+  const session = drawerSession;
+  const targetBookId = props.book.id;
+  const targetExpenseId = editing.value.id;
+  const targetEtag = editing.value.etag;
   busy.value = true;
   error.value = '';
   try {
@@ -209,38 +231,48 @@ async function save() {
         note: note.value,
       };
     }
-    const target = `${basePath.value}/${editing.value.id}`;
-    await api<ExpenseDto>(target, 'PATCH', body, intent.headers(target, body, editing.value.etag));
+    const target = `/books/${targetBookId}/expenses/${targetExpenseId}`;
+    await api<ExpenseDto>(target, 'PATCH', body, intent.headers(target, body, targetEtag));
+    if (!isSessionCurrent(session, targetBookId, targetExpenseId)) return;
     intent.reset();
     showToast('支出修改已保存');
     emit('changed');
     emit('close');
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '保存失败，输入已保留';
-    conflicted.value = cause instanceof ClientFault && cause.status === 412;
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) {
+      error.value = cause instanceof Error ? cause.message : '保存失败，输入已保留';
+      conflicted.value = cause instanceof ClientFault && cause.status === 412;
+    }
   } finally {
-    busy.value = false;
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) busy.value = false;
   }
 }
 
 async function voidExpense() {
   if (!editing.value || busy.value || !editable.value || frozen.value) return;
+  const session = drawerSession;
+  const targetBookId = props.book.id;
+  const targetExpenseId = editing.value.id;
+  const targetEtag = editing.value.etag;
   busy.value = true;
   error.value = '';
   try {
     if (!voidReason.value.trim()) throw new Error('请填写作废原因');
-    const target = `${basePath.value}/${editing.value.id}/void`;
+    const target = `/books/${targetBookId}/expenses/${targetExpenseId}/void`;
     const body = { note: voidReason.value };
-    await api(target, 'POST', body, intent.headers(target, body, editing.value.etag));
+    await api(target, 'POST', body, intent.headers(target, body, targetEtag));
+    if (!isSessionCurrent(session, targetBookId, targetExpenseId)) return;
     intent.reset();
     showToast('支出已作废，历史已保留');
     emit('changed');
     emit('close');
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '无法作废';
-    conflicted.value = cause instanceof ClientFault && cause.status === 412;
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) {
+      error.value = cause instanceof Error ? cause.message : '无法作废';
+      conflicted.value = cause instanceof ClientFault && cause.status === 412;
+    }
   } finally {
-    busy.value = false;
+    if (isSessionCurrent(session, targetBookId, targetExpenseId)) busy.value = false;
   }
 }
 </script>
@@ -276,7 +308,7 @@ async function voidExpense() {
       <p v-if="book.isArchived" class="notice">当前账本已归档，仅可查看历史记录。</p>
 
       <p v-if="conflicted" class="error" role="alert">
-        记录已被更新，当前输入已保留。
+        记录已被更新，当前输入已保留。<template v-if="error && !error.includes('记录已被更新')">（{{ error }}）</template>
         <button type="button" class="text-button" :disabled="busy" @click="refreshVersion">保留输入，读取最新版本</button>
       </p>
       <p v-else-if="error" class="error" role="alert">{{ error }}</p>
@@ -293,7 +325,7 @@ async function voidExpense() {
             <input v-model="amount" class="tabular-amount" inputmode="decimal" placeholder="0.00" required aria-label="开销金额（元）">
           </label>
 
-          <div class="drawer-field-group">
+          <div class="drawer-field-group" role="group" aria-label="消费分类">
             <span class="field-label">分类</span>
             <div class="drawer-pills">
               <button
@@ -311,7 +343,7 @@ async function voidExpense() {
             </div>
           </div>
 
-          <div class="drawer-field-group">
+          <div class="drawer-field-group" role="group" aria-label="实际付款人">
             <span class="field-label">实际付款人</span>
             <div class="drawer-pills">
               <button

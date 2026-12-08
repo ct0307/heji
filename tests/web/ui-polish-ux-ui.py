@@ -1338,7 +1338,7 @@ async def t19_expense_report_cases(browser, origin):
                 headers = page.locator(".expense-rows > li > .expense-month-header")
                 november = re.compile(r"^2026年11月\s*已加载 2 笔 · 小计 ¥1000000000000012\.01$")
                 await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 1 笔有效$")])
-                await expect(page.locator(".expense-rows .category-badge[data-kind='TRANSPORT']")).to_be_visible()
+                await expect(page.locator(".expense-rows > li").nth(1).locator(".category-badge[data-kind='TRANSPORT']")).to_be_visible()
                 await no_overflow(page, f"{label}/expenses")
                 await page.get_by_role("button", name="加载更多", exact=True).click()
                 await expect(page.locator(".expense-rows > li")).to_have_count(5)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, ExpensePageDto, FinanceSnapshotDto, MemberDto } from '../../../../packages/contracts/src/index.ts';
 import { api } from '../api.ts';
 import { categoryNames, money } from '../finance.ts';
@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   select: [expenseId: string];
   add: [];
+  highlightDone: [];
 }>();
 
 const CATEGORY_FILTERS: readonly { code: '' | ExpenseCategory; label: string; icon?: AppIconName }[] = [
@@ -32,7 +33,9 @@ const CATEGORY_FILTERS: readonly { code: '' | ExpenseCategory; label: string; ic
 const rows = ref<ExpenseDto[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(true);
+const appending = ref(false);
 const error = ref('');
+const dateFilterError = ref('');
 const hasMorePages = ref(false);
 const newerAvailable = ref(false);
 let sequence = 0;
@@ -46,6 +49,12 @@ const applied = ref<{ category: '' | ExpenseCategory; from: string; to: string }
   from: '',
   to: '',
 });
+const loadedFilterKey = ref('');
+const filterKey = (f: { category: '' | ExpenseCategory; from: string; to: string }) => `${f.category}|${f.from}|${f.to}`;
+const canAppendMore = computed(() => Boolean(nextCursor.value) && !loading.value && loadedFilterKey.value === filterKey(applied.value));
+
+const activeHighlightId = ref<string | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 const hasDateFilter = computed(() => Boolean(applied.value.from || applied.value.to));
 const hasAnyFilter = computed(() => Boolean(applied.value.category || applied.value.from || applied.value.to));
@@ -88,7 +97,10 @@ const path = computed(() => '/books/' + props.book.id + '/expenses');
 
 async function load(append = false) {
   const current = ++sequence;
+  const targetKey = filterKey(applied.value);
+  if (append && (!nextCursor.value || loadedFilterKey.value !== targetKey)) return;
   loading.value = true;
+  if (append) appending.value = true;
   error.value = '';
   try {
     const params = new URLSearchParams({ limit: '20' });
@@ -100,6 +112,7 @@ async function load(append = false) {
     if (current === sequence) {
       rows.value = append ? [...rows.value, ...result.items] : result.items;
       nextCursor.value = result.nextCursor;
+      loadedFilterKey.value = targetKey;
       if (append) {
         hasMorePages.value = true;
       } else {
@@ -108,9 +121,19 @@ async function load(append = false) {
       }
     }
   } catch (cause) {
-    if (current === sequence) error.value = cause instanceof Error ? cause.message : '无法加载明细';
+    if (current === sequence) {
+      if (!append) {
+        rows.value = [];
+        nextCursor.value = null;
+        loadedFilterKey.value = '';
+      }
+      error.value = cause instanceof Error ? cause.message : '无法加载明细';
+    }
   } finally {
-    if (current === sequence) loading.value = false;
+    if (current === sequence) {
+      loading.value = false;
+      appending.value = false;
+    }
   }
 }
 
@@ -123,9 +146,10 @@ function selectCategory(code: '' | ExpenseCategory) {
 
 function applyDateFilter() {
   if (from.value && to.value && from.value > to.value) {
-    error.value = '开始日期不能晚于结束日期，输入已保留';
+    dateFilterError.value = '开始日期不能晚于结束日期，输入已保留';
     return;
   }
+  dateFilterError.value = '';
   applied.value = { category: categoryFilter.value, from: from.value, to: to.value };
   dateFilterOpen.value = false;
   void load();
@@ -135,15 +159,36 @@ function resetFilters() {
   categoryFilter.value = '';
   from.value = '';
   to.value = '';
+  dateFilterError.value = '';
   applied.value = { category: '', from: '', to: '' };
   dateFilterOpen.value = false;
   void load();
 }
 
+watch([() => props.highlightedExpenseId, rows], ([targetId, list]) => {
+  if (!targetId) {
+    activeHighlightId.value = null;
+    clearTimeout(highlightTimer);
+    return;
+  }
+  if (list.some(row => row.id === targetId)) {
+    activeHighlightId.value = targetId;
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      activeHighlightId.value = null;
+      emit('highlightDone');
+    }, 1200);
+  }
+});
+
 onMounted(() => void load());
 watch(() => props.refreshNumber, () => {
-  if (hasMorePages.value) newerAvailable.value = true;
+  if (hasMorePages.value || appending.value) newerAvailable.value = true;
   else void load();
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(highlightTimer);
 });
 </script>
 
@@ -196,6 +241,7 @@ watch(() => props.refreshNumber, () => {
         <button type="submit" class="primary" :disabled="loading">应用日期</button>
         <button v-if="from || to" type="button" class="secondary" @click="from = ''; to = ''; applyDateFilter()">清空</button>
       </div>
+      <p v-if="dateFilterError" class="error date-filter-error" role="alert">{{ dateFilterError }}</p>
     </form>
 
     <p v-if="error" class="error" role="alert">
@@ -210,7 +256,7 @@ watch(() => props.refreshNumber, () => {
     <p v-if="loading && !rows.length" class="muted" role="status">正在读取开销…</p>
 
     <EmptyState
-      v-else-if="!rows.length"
+      v-else-if="!error && !rows.length"
       icon="book"
       :title="hasAnyFilter ? '当前筛选下没有开销' : '还没有共同开销'"
       :description="hasAnyFilter ? '可调整分类或日期后再次筛选。' : '先记一笔晚餐、车费或房租，余额会随实际分摊生成。'"
@@ -224,13 +270,13 @@ watch(() => props.refreshNumber, () => {
       </template>
     </EmptyState>
 
-    <ul v-else class="expense-rows">
+    <ul v-else-if="rows.length" class="expense-rows">
       <li
         v-for="(row, index) in rows"
         :key="row.id"
         :class="{
           'has-month-header': monthHeader(index),
-          'is-newly-saved': highlightedExpenseId === row.id,
+          'is-newly-saved': activeHighlightId === row.id,
         }"
       >
         <div v-if="monthHeader(index)" class="expense-month-header">
@@ -241,7 +287,6 @@ watch(() => props.refreshNumber, () => {
         <button
           type="button"
           class="expense-row-trigger"
-          :aria-label="`查看详情：${row.note || categoryNames[row.category]} ¥${money(row.amountFen)}`"
           @click="emit('select', row.id)"
         >
           <CategoryBadge :category="row.category" size="sm" />
@@ -259,7 +304,7 @@ watch(() => props.refreshNumber, () => {
       </li>
     </ul>
 
-    <button v-if="nextCursor" type="button" class="secondary full expense-load-more" :disabled="loading" @click="load(true)">
+    <button v-if="nextCursor" type="button" class="secondary full expense-load-more" :disabled="!canAppendMore" @click="load(true)">
       {{ loading ? '正在加载…' : '加载更多' }}
     </button>
   </section>

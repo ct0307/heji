@@ -321,7 +321,8 @@ fieldset { min-width: 0; }
 .expense-list .section-title { margin-bottom: 16px; }
 .expense-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
 .expense-category-filter-pills { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.filter-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 13px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.filter-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.date-filter-error { flex: 1 0 100%; margin: 0; }
 .filter-pill:hover { background: var(--bg-accent-soft); color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 24%, transparent); }
 .filter-pill.active { background: var(--bg-accent-soft); color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 36%, transparent); font-weight: 600; }
 .date-filter-toggle .is-rotated { transform: rotate(180deg); }

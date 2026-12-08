@@ -28,7 +28,6 @@ const refreshNumber = ref(0);
 const expenseModalOpen = ref(false);
 const drawerExpenseId = ref<string | null>(null);
 const highlightedExpenseId = ref<string | null>(null);
-let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 const syncState = ref<SyncState>('connecting');
 let sync: ReturnType<typeof createRealtimeSync> | undefined;
@@ -125,10 +124,6 @@ function openExpenseDrawer(expenseId: string) {
 function handleExpenseSaved(expense: ExpenseDto) {
   expenseModalOpen.value = false;
   highlightedExpenseId.value = expense.id;
-  clearTimeout(highlightTimer);
-  highlightTimer = setTimeout(() => {
-    highlightedExpenseId.value = null;
-  }, 1200);
   reload();
 }
 
@@ -141,7 +136,6 @@ watch(() => route.params.bookId, id => {
   expenseModalOpen.value = false;
   drawerExpenseId.value = null;
   highlightedExpenseId.value = null;
-  clearTimeout(highlightTimer);
   book.value = null;
   snapshot.value = null;
   void load();
@@ -175,7 +169,6 @@ document.addEventListener('visibilitychange', visibility);
 
 onBeforeUnmount(() => {
   sequence++;
-  clearTimeout(highlightTimer);
   sync?.stop();
   document.removeEventListener('visibilitychange', visibility);
   clearBookTopbar();
@@ -277,6 +270,7 @@ onBeforeUnmount(() => {
             :highlighted-expense-id="highlightedExpenseId"
             @select="openExpenseDrawer"
             @add="openAddExpense"
+            @highlight-done="highlightedExpenseId = null"
           />
         </section>
 

@@ -16,8 +16,8 @@ export function memberAvatarPalette(name: string): AvatarPalette {
   if (!normalizedName) return AVATAR_PALETTES[0]!;
 
   let hash = 0x811c9dc5;
-  for (const character of normalizedName) {
-    hash ^= character.codePointAt(0)!;
+  for (const byte of new TextEncoder().encode(normalizedName)) {
+    hash ^= byte;
     hash = Math.imul(hash, 0x01000193);
   }
   return AVATAR_PALETTES[(hash >>> 0) % AVATAR_PALETTES.length]!;

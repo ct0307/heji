@@ -5,6 +5,7 @@ interface DialogLayer {
   panel: Readonly<Ref<HTMLElement | null>>;
   dialogEl: Readonly<Ref<HTMLDialogElement | null>>;
   previousFocus: Element | null;
+  ownerLayer: DialogLayer | null;
 }
 
 const dialogLayers: DialogLayer[] = [];
@@ -38,16 +39,13 @@ export function useDialogLayer(
     }
     lockedCount++;
 
-    const layer: DialogLayer = { panel, dialogEl, previousFocus: null };
+    const layer: DialogLayer = { panel, dialogEl, previousFocus: null, ownerLayer: null };
     let active = true;
-    void nextTick(() => {
-      if (!active || !dialogEl.value || dialogEl.value.open) return;
-      layer.previousFocus = document.activeElement;
-      dialogLayers.push(layer);
-      dialogEl.value.showModal();
-    });
+    let released = false;
 
-    onCleanup(() => {
+    function releaseLayer(fromNativeClose = false) {
+      if (released) return;
+      released = true;
       active = false;
       const index = dialogLayers.indexOf(layer);
       const wasTop = index !== -1 && index === dialogLayers.length - 1;
@@ -55,8 +53,9 @@ export function useDialogLayer(
         const closingDialog = dialogEl.value;
         for (let i = index + 1; i < dialogLayers.length; i++) {
           const upper = dialogLayers[i]!;
-          if (upper.previousFocus && closingDialog?.contains(upper.previousFocus)) {
+          if (upper.ownerLayer === layer || (upper.previousFocus && closingDialog?.contains(upper.previousFocus))) {
             upper.previousFocus = layer.previousFocus;
+            upper.ownerLayer = layer.ownerLayer;
           }
         }
         dialogLayers.splice(index, 1);
@@ -80,6 +79,40 @@ export function useDialogLayer(
           topLayer?.panel.value?.focus({ preventScroll: true });
         }
       }
+      if (fromNativeClose && props.open) emitClose();
+    }
+
+    function handleNativeClose() {
+      if (props.locked && props.open && dialogEl.value && !dialogEl.value.open) {
+        dialogEl.value.showModal();
+        return;
+      }
+      releaseLayer(true);
+    }
+
+    let boundDialog: HTMLDialogElement | null = null;
+    void nextTick(() => {
+      if (!active || !dialogEl.value || dialogEl.value.open) return;
+      const activeEl = document.activeElement;
+      layer.previousFocus = activeEl;
+      let owner: DialogLayer | null = null;
+      for (let i = dialogLayers.length - 1; i >= 0; i--) {
+        if (activeEl && dialogLayers[i]!.dialogEl.value?.contains(activeEl)) {
+          owner = dialogLayers[i]!;
+          break;
+        }
+      }
+      layer.ownerLayer = owner;
+      boundDialog = dialogEl.value;
+      boundDialog.addEventListener('close', handleNativeClose);
+      dialogLayers.push(layer);
+      boundDialog.showModal();
+    });
+
+    onCleanup(() => {
+      boundDialog?.removeEventListener('close', handleNativeClose);
+      boundDialog = null;
+      releaseLayer(false);
     });
   }, { immediate: true });
 

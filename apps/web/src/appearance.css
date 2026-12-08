@@ -136,7 +136,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button, a { touch-action: manipulation; }
 button { min-height: 44px; border-radius: var(--radius-sm); line-height: 1.5; }
 button, .button-link { transition: background-color var(--button-transition), border-color var(--button-transition), color var(--button-transition), transform var(--button-transition); }
-.button-link { border-radius: var(--radius-sm); }
+.primary, .secondary, .danger-button, .button-link { border-radius: var(--radius-pill); }
 button:disabled { cursor: not-allowed; }
 a { color: var(--accent); }
 h1 { font-family: var(--title-font); font-size: 32px; line-height: 1.35; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
@@ -159,8 +159,8 @@ textarea { resize: none; }
 label { min-width: 0; font-size: 13px; gap: 8px; }
 form, fieldset { gap: 20px; }
 fieldset { min-width: 0; }
-:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
-:root .appearance-option:has(input:focus-visible) { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
+:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; box-shadow: var(--focus-ring); }
+:root .appearance-option:has(input:focus-visible) { outline: 2px solid var(--brand-primary); outline-offset: 2px; box-shadow: var(--focus-ring); }
 :is(button, input, select, textarea):focus-visible { border-color: var(--accent); }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }

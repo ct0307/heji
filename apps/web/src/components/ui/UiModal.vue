@@ -1,13 +1,22 @@
 <script lang="ts">
-import { nextTick, useId, useTemplateRef, watch } from 'vue';
+import { nextTick, useId, useTemplateRef, watch, type Ref } from 'vue';
 
 interface DialogLayer {
-  previousFocus: Element | null;
+  panel: Readonly<Ref<HTMLElement | null>>;
 }
 
 const dialogLayers: DialogLayer[] = [];
-let originalOverflow = '';
-let originalOverflowPriority = '';
+const overflowProperties = ['overflow-x', 'overflow-y'] as const;
+let originalOverflow: { property: string; value: string; priority: string }[] = [];
+let originalFocus: Element | null = null;
+const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function focusableChildren(panel: HTMLElement) {
+  return [...panel.querySelectorAll<HTMLElement>(focusableSelector)].filter((element) =>
+    element.tabIndex >= 0 && !element.matches(':disabled, input[type="hidden"]') &&
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible',
+  );
+}
 
 export function useDialogLayer(
   props: { open: boolean; locked: boolean },
@@ -25,41 +34,69 @@ export function useDialogLayer(
 
     const bodyStyle = document.body.style;
     if (dialogLayers.length === 0) {
-      originalOverflow = bodyStyle.getPropertyValue('overflow');
-      originalOverflowPriority = bodyStyle.getPropertyPriority('overflow');
-      bodyStyle.setProperty('overflow', 'hidden');
+      originalFocus = document.activeElement;
+      originalOverflow = overflowProperties.map((property) => ({
+        property,
+        value: bodyStyle.getPropertyValue(property),
+        priority: bodyStyle.getPropertyPriority(property),
+      }));
+      for (const property of overflowProperties) bodyStyle.setProperty(property, 'hidden');
     }
-    const layer: DialogLayer = { previousFocus: document.activeElement };
+    const layer: DialogLayer = { panel };
     dialogLayers.push(layer);
 
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || dialogLayers.at(-1) !== layer) return;
-      event.preventDefault();
-      if (!event.repeat) requestClose();
+    function handleKeydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || dialogLayers.at(-1) !== layer) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!event.repeat) requestClose();
+        return;
+      }
+      const currentPanel = layer.panel.value;
+      if (event.key !== 'Tab' || !currentPanel) return;
+
+      const focusable = focusableChildren(currentPanel);
+      const active = document.activeElement;
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      const boundary = event.shiftKey ? first : last;
+      if (!first || active === currentPanel || !currentPanel.contains(active) || active === boundary) {
+        event.preventDefault();
+        const target = event.shiftKey ? last : first;
+        (target ?? currentPanel).focus({ preventScroll: true });
+      }
     }
 
-    document.addEventListener('keydown', handleEscape);
+    function handleFocusin(event: FocusEvent) {
+      const currentPanel = layer.panel.value;
+      if (dialogLayers.at(-1) !== layer || !currentPanel || currentPanel.contains(event.target as Node)) return;
+      const target = focusableChildren(currentPanel)[0] ?? currentPanel;
+      target.focus({ preventScroll: true });
+    }
+
+    document.addEventListener('keydown', handleKeydown);
+    document.addEventListener('focusin', handleFocusin, true);
     void nextTick(() => {
       if (dialogLayers.at(-1) === layer) panel.value?.focus({ preventScroll: true });
     });
 
     onCleanup(() => {
-      document.removeEventListener('keydown', handleEscape);
-      const index = dialogLayers.indexOf(layer);
-      const nextLayer = dialogLayers[index + 1];
-      dialogLayers.splice(index, 1);
-      if (dialogLayers.length === 0) {
-        bodyStyle.setProperty('overflow', originalOverflow, originalOverflowPriority);
-      }
-      // 下层先关闭时，将焦点恢复目标交给上层。
-      if (nextLayer) {
-        if (panel.value?.contains(nextLayer.previousFocus) || nextLayer.previousFocus === layer.previousFocus) {
-          nextLayer.previousFocus = layer.previousFocus;
-        }
+      document.removeEventListener('keydown', handleKeydown);
+      document.removeEventListener('focusin', handleFocusin, true);
+      dialogLayers.splice(dialogLayers.indexOf(layer), 1);
+      if (dialogLayers.length > 0) {
+        dialogLayers.at(-1)?.panel.value?.focus({ preventScroll: true });
         return;
       }
-      if (layer.previousFocus instanceof HTMLElement && layer.previousFocus.isConnected) {
-        layer.previousFocus.focus({ preventScroll: true });
+      for (const { property, value, priority } of originalOverflow) {
+        if (value) bodyStyle.setProperty(property, value, priority);
+        else bodyStyle.removeProperty(property);
+      }
+      originalOverflow = [];
+      const trigger = originalFocus;
+      originalFocus = null;
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
       }
     });
   }, { immediate: true });

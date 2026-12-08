@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { saveAppearance, type Appearance } from '../appearance.ts';
+import AppIcon from './ui/AppIcon.vue';
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
@@ -33,7 +34,7 @@ function backdrop(event: MouseEvent) {
 </script>
 <template>
   <button ref="trigger" type="button" class="appearance-trigger" aria-haspopup="dialog" @click="open">
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 7h.01M12 12h.01M12 17h.01"/></svg>
+    <AppIcon name="palette" :size="18" />
     <span>界面设置</span>
   </button>
   <dialog ref="dialog" class="appearance-dialog" aria-labelledby="appearance-title" @close="restoreFocus" @click="backdrop">
@@ -63,7 +64,7 @@ function backdrop(event: MouseEvent) {
 <style scoped>
 .appearance-trigger{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;background:transparent;color:var(--muted);font-size:14px;border:1px solid transparent;text-align:left;white-space:nowrap}
 .appearance-trigger:hover{background:var(--accent-soft);color:var(--accent)}
-.appearance-trigger svg{width:19px;height:19px;flex:none}
+.appearance-trigger svg{flex:none}
 .appearance-dialog{width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:28px;border:1px solid var(--line-strong);border-radius:var(--radius-modal);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-modal)}
 .appearance-dialog::backdrop{background:rgba(35,32,27,.25);backdrop-filter:blur(3px)}
 .appearance-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -76,7 +77,7 @@ function backdrop(event: MouseEvent) {
 .appearance-option:hover{border-color:var(--field-border)}
 .appearance-option.selected{border-color:var(--accent);background:var(--surface-subtle)}
 .appearance-option input{position:absolute;right:17px;top:17px;z-index:1;width:18px;height:18px;min-height:18px;margin:0;padding:0;accent-color:var(--accent)}
-.appearance-option:has(input:focus-visible){border-color:var(--accent);outline:2px solid transparent;outline-offset:2px;box-shadow:var(--focus-ring)}
+.appearance-option:has(input:focus-visible){border-color:var(--accent)}
 .appearance-preview{height:88px;display:grid;grid-template-rows:20px 1fr;overflow:hidden;border:1px solid var(--border-hairline);border-radius:var(--radius-control);pointer-events:none}
 .appearance-preview i{display:block;border-radius:3px}
 .preview-a{background:#FAF8F4}.preview-a .preview-header{background:#F3F0E9}.preview-a .preview-header i:first-child{background:#245947}.preview-a .preview-balance{background:#E8F3EE}

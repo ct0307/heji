@@ -302,11 +302,15 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T22 — 「记一笔」极速弹窗、右侧详情抽屉与总览 Bento 布局（Phase 3）
 
-- **状态** `待执行`
+- **状态** `完成`
 - **前置**：T21 完成。
-- **范围**：新增 `ExpenseModal.vue`（桌面 `460px` 弹窗 / 手机贴底 Bottom Sheet、Dirty Check 内置确认条、`Cmd/Ctrl+Enter`、金额自动聚焦与输入清洗、分类胶囊、头像 Chip 选付款人/分摊人、`EQUAL`/`EXACT` 实时校验、日期胶囊、失败保留草稿、成功 Toast 与 1.2s 高亮）与 `ExpenseDrawer.vue`（右侧 `420px` 详情/编辑/历史/作废抽屉，完整保留 `frozen` 冻结态、非录入人只读、412 冲突保草稿与版本刷新、归档只读）；移除原页内联表单；重构 `OverviewPanel.vue`（钱包感英雄主卡 + 7:5 Bento 最近开销与成员净额）与 `ExpensePanel.vue`（紧凑胶囊筛选 + 安全月分组头）；同步迁移 `expense-quick-entry-ui.py` 与 `ui-polish-ux-ui.py`。
-- **文件范围**：`apps/web/src/components/ExpenseModal.vue`、`apps/web/src/components/ExpenseDrawer.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`tests/web/ui-polish-ux-ui.py`。
+- **范围**：新增 `ExpenseModal.vue`（桌面 `460px` 弹窗 / 手机贴底 Bottom Sheet、Dirty Check 内置确认条、`Cmd/Ctrl+Enter`、金额自动聚焦与严格输入校验、分类胶囊、头像 Chip 选付款人/分摊人、`EQUAL`/`EXACT` 实时校验与一键补齐、日期胶囊、失败保留草稿、成功 Toast 与 1.2s 高亮）与 `ExpenseDrawer.vue`（右侧 `420px` 详情/编辑/历史/作废抽屉，完整保留 `frozen` 冻结态、非录入人只读、412 冲突保草稿与版本刷新、归档只读及异步会话归属守卫）；移除原页内联表单；重构 `OverviewPanel.vue`（钱包感英雄主卡 + 7:5 Bento 最近开销与成员净额）与 `ExpensePanel.vue`（紧凑胶囊筛选 + 安全月分组头）；同步迁移 `expense-quick-entry-ui.py`、`mobile-book-navigation-ui.py` 与 `ui-polish-ux-ui.py`。
+- **文件范围**：`apps/web/src/components/ExpenseModal.vue`、`apps/web/src/components/ExpenseDrawer.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/views/BookView.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`tests/web/mobile-book-navigation-ui.py`、`tests/web/ui-polish-ux-ui.py`。
 - **Done When**：新建 6 状态机 + 412/冻结/作废/归档/分页末月保护全覆盖；`npm test`、`npm run typecheck`、`npm run build` 及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
+- **完成记录**：
+  - 基线：`061e786`；提交：`71fce49`、`646afc5`
+  - 验证：宿主 `npm.cmd test` 210/210 通过、`npm.cmd run typecheck` 通过、`npm.cmd run build`（101 模块，1.02s，CSS 94.13kB / JS 245.85kB）通过；临时隔离 Vite（`127.0.0.1:58153`，测后关闭）运行 `mobile-book-navigation-ui.py`、`invitation-join-ui.py`（904 次模拟 API / 86 次模拟 WS 全绿）、`expense-quick-entry-ui.py`（A/B/C × 1440/360/390px 弹窗严格金额校验、Dirty Check 双分支、成员芯片与末人保护、BigInt 均分/指定金额/补齐、EXACT 展开与收起 503 同键重试、抽屉编辑/冻结/只读/归档全控件禁用、412 完整恢复与防遮挡全绿）与 `ui-polish-ux-ui.py`（T12–T15/T17–T19 全绿）全部通过；零新依赖、零后端/数据库改动，所有接口/WS 隔离，模拟回归不代表真实数据库或生产验收。
+  - Reviewer：首轮独立只读审查报告 6 项 P1（`ExpenseModal` 静默改写非法金额、`ExpenseDrawer` 异步刷新缺少会话归属守卫及 4 项回归测试覆盖退化）；全部修复并补强回归后，第二轮独立只读审查（Commit `646afc5`）结论 **0 P0 / 0 P1**（保留 5 项不阻断交付的可选 P2，已排除工作区无关改动）。
 
 ### T23 — 结算流向卡片、暖色统计看板与成员时间轴页（Phase 4A）
 

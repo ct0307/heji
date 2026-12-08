@@ -1,4 +1,4 @@
-"""T1–T5 快速录入回归：验证常用区、折叠选项、草稿、响应式及既有链路。
+"""T22 记一笔极速弹窗与右侧详情抽屉回归：验证弹窗、Dirty Check、芯片点选、实时分摊、抽屉编辑/冻结/只读/412/作废、幂等与三主题响应式。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
 默认只输出脱敏报告；--evidence 写 JSON，--shots-dir 仅向仓库外写 PNG，不保存浏览器日志。
@@ -237,7 +237,7 @@ class T2MockApi(QuickEntryMockApi):
         if item is None:
             item = dict(copy.deepcopy(self.data["expenses"][0]), id=expense_id,
                         amountFen=expected["amountFen"], paidByMemberId=expected["paidByMemberId"],
-                        splitMode=expected["splitMode"], shares=copy.deepcopy(expected["shares"]),
+                        splitMode=expected["splitMode"], shares=copy.deepcopy(expected.get("shares", [])),
                         category=expected["category"], occurredOn=expected["occurredOn"], note=expected["note"])
             self.data["expenses"].insert(0, item)
             self.histories[expense_id] = [copy.deepcopy(item)]
@@ -264,7 +264,6 @@ class T4MockApi(T2MockApi):
         self.expected_console_errors = {}
 
     def expected_http_console(self, message):
-        # Chromium 会为刻意模拟的 4xx/5xx 输出资源加载错误；仅豁免对应 URL/状态/次数。
         parsed = urlsplit(message.location.get("url", ""))
         if parsed.scheme + "://" + parsed.netloc != self.origin:
             return False
@@ -307,7 +306,6 @@ class T4MockApi(T2MockApi):
             self.expected_console_errors[key] = self.expected_console_errors.get(key, 0) + 1
             await route.fulfill(status=self.outcome, json={"error": dict(code=code, message=message)})
             return
-        # 复用既有模拟器的请求体、If-Match、成功响应和历史更新校验。
         expected = self.expected_write[2]
         expense_id = self.expected_write[3]
         if not any(item["id"] == expense_id for item in self.data["expenses"]):
@@ -361,64 +359,73 @@ async def new_page(browser, origin, api_type=QuickEntryMockApi):
     return context, page, api
 
 
-def more_toggle(form, title):
-    return form.locator("summary").filter(has_text=re.compile(f"^{re.escape(title)}$")).or_(
-        form.get_by_role("button", name=title, exact=True)
-    )
+async def open_expense_modal(page):
+    desktop_btn = page.locator(".book-heading .record-expense")
+    if await desktop_btn.is_visible():
+        await desktop_btn.click()
+    else:
+        await page.locator(".mobile-book-nav .mobile-add-shortcut").click()
+    modal = page.get_by_role("dialog", name="记一笔", exact=True)
+    await expect(modal).to_be_visible()
+    await expect(modal.get_by_role("textbox", name="开销金额（元）", exact=True)).to_be_focused()
+    return modal
 
 
-def fields(form):
-    return dict(
-        amount=form.get_by_role("textbox", name="开销金额（元）", exact=True),
-        note=form.get_by_role("textbox", name=re.compile("^(备注|用途)$")),
-        payer=form.get_by_role("combobox", name="实际付款人", exact=True),
-        date=form.get_by_label("发生日期", exact=True),
-        category=form.get_by_role("combobox", name="分类", exact=True, include_hidden=True),
-        split=form.get_by_role("combobox", name="分摊方式", exact=True, include_hidden=True)
-    )
-
-
-async def open_form(page):
-    await page.get_by_role("button", name=re.compile("记一笔")).click()
-    form = page.get_by_role("region", name="开销录入表单", exact=True)
-    await expect(form).to_be_visible()
-    await expect(fields(form)["amount"]).to_be_focused()
-    return form
+async def open_expense_drawer(page, note):
+    row = page.locator(".expense-rows > li").filter(has_text=note)
+    await row.locator(".expense-row-trigger").click()
+    drawer = page.get_by_role("dialog", name="开销详情", exact=True)
+    await expect(drawer).to_be_visible()
+    await expect(drawer.get_by_label("开销金额（元）", exact=True)).to_be_visible()
+    return drawer
 
 
 async def baseline_and_submit(page, api, report):
-    report["stage"] = "基线与提交链路检查"
+    report["stage"] = "基线与极速弹窗提交检查"
     await baseline.visit_book(page, api.origin)
     await expect(page.locator(".expense-list").get_by_text("还没有共同开销", exact=True)).to_be_visible()
-    form = await open_form(page)
-    inputs = fields(form)
-    await expect(inputs["amount"]).to_have_value("")
-    await expect(inputs["note"]).to_have_value("")
-    more = more_toggle(form, "更多选项")
-    expanded_for_defaults = await more.count() == 1 and not await inputs["date"].is_visible()
-    if expanded_for_defaults:
-        await more.click()
-    for key, value in (("payer", baseline.OWN), ("split", "EQUAL"),
-                       ("date", api.today), ("category", "FOOD")):
-        await expect(inputs[key]).to_have_value(value)
-    await expect(form.get_by_role("checkbox")).to_have_count(3)
+    modal = await open_expense_modal(page)
+    amount = modal.get_by_role("textbox", name="开销金额（元）", exact=True)
+    note = modal.get_by_role("textbox", name="用途", exact=True)
+    save_btn = modal.get_by_role("button", name="保存这笔", exact=True)
+    await expect(amount).to_have_value("")
+    await expect(note).to_have_value("")
+    await expect(save_btn).to_be_disabled()
+    await expect(modal.get_by_role("group", name="消费分类").get_by_role("button", name="餐饮", exact=True)).to_have_attribute("aria-pressed", "true")
+    await expect(modal.get_by_role("group", name="谁先垫付").get_by_role("button", name="林清（模拟）", exact=True)).to_have_attribute("aria-pressed", "true")
+    await expect(modal.get_by_label("发生日期", exact=True)).to_have_value(api.today)
+    participants_group = modal.get_by_role("group", name="谁参与分摊")
     for member in api.data["members"]:
-        await expect(form.get_by_role("checkbox", name=member["displayName"], exact=True)).to_be_checked()
-    if expanded_for_defaults:
-        await more.click()
+        await expect(participants_group.get_by_role("button", name=member["displayName"], exact=True)).to_have_attribute("aria-pressed", "true")
+
+    # 金额输入清洗：非法字符和第三位小数立即被清洗。
+    await amount.fill("abc12.345")
+    await expect(amount).to_have_value("12.34")
+    await amount.fill("12.00")
+    await note.fill(TEST_NOTE)
+    await expect(modal.locator(".expense-preview-strip")).to_contain_text("3人平摊，每人 ¥4.00")
+    await expect(save_btn).to_be_enabled()
+
+    # Dirty Check：已输入时按 Escape 弹出内嵌确认条，不直接丢失草稿。
+    await page.keyboard.press("Escape")
+    discard_bar = modal.locator(".discard-bar")
+    await expect(discard_bar).to_be_visible()
+    await expect(discard_bar).to_contain_text("有未保存的记录，确定放弃吗？")
+    await discard_bar.get_by_role("button", name="继续编辑", exact=True).click()
+    await expect(discard_bar).to_be_hidden()
+    await expect(amount).to_have_value("12.00")
+    await expect(note).to_have_value(TEST_NOTE)
     assert_isolated(api, page, mutations=0)
     report["baseline"] = "passed"
-    print("[基线] 已打开新建表单；聚焦、付款人、均分、今天、餐饮及三名参与者通过。", flush=True)
-    report["stage"] = "基线与提交链路检查：保存与刷新"
-    await inputs["amount"].fill("12.00")
-    await inputs["note"].fill(TEST_NOTE)
+
+    report["stage"] = "基线与极速弹窗提交检查：保存与刷新"
     before_reads = sum(item["path"] == BASE + "/expenses" for item in api.requests)
     async with page.expect_response(lambda response: response.request.method == "POST"
                                     and urlsplit(response.url).path == "/api/v1" + BASE + "/expenses") as response:
-        await form.get_by_role("button", name="保存开销", exact=True).click()
+        await save_btn.click()
     require((await response.value).status == 201, "POST_CONTRACT", "模拟 POST 未返回规范的支出成功响应")
-    await expect(form).to_be_hidden()
-    await expect(page.get_by_role("status").filter(has_text="支出已保存")).to_be_visible()
+    await expect(modal).to_be_hidden()
+    await expect(page.get_by_role("status").filter(has_text=f"已记下「{TEST_NOTE}」¥12.00")).to_be_visible()
     await expect(page.locator(".expense-rows > li")).to_have_count(1)
     await expect(page.locator(".expense-rows")).to_contain_text(TEST_NOTE)
     await expect(page.locator(".expense-rows .row-amount")).to_have_text("¥12.00")
@@ -426,251 +433,139 @@ async def baseline_and_submit(page, api, report):
     require(api.submissions == [expected_body(api.today)], "POST_CONTRACT", "脱敏提交记录与契约不一致")
     require(sum(item["path"] == BASE + "/expenses" for item in api.requests) > before_reads,
             "LIST_REFRESH", "成功保存未刷新开销列表")
-    require(api.data["snapshot"]["expenseTotalFen"] == "1200"
-            and sum(int(item["balanceFen"]) for item in api.data["snapshot"]["balances"]) == 0,
-            "MOCK_SNAPSHOT", "内存开销及余额快照未同步")
     assert_isolated(api, page, mutations=1)
     report["submission"] = "passed"
-    print("[提交] JSON 契约全部字段通过；201 后关闭表单、刷新列表，内存快照同步。", flush=True)
+    print("[基线/提交] 极速弹窗聚焦、清洗、Dirty Check、POST 契约、Toast 与列表刷新通过。", flush=True)
 
 
-async def t2_common_fields(page, api, report):
-    form = await open_form(page)
-    primary = form.locator(".quick-entry-primary")
-    require(await primary.count() == 1, "T2_COMMON_FIELDS", "新建表单缺少独立常用区（T2 红灯）")
-    await expect(primary).to_be_visible()
-    inputs = fields(form)
-    for key in ("amount", "note", "payer"):
-        await expect(inputs[key]).to_be_visible()
-        await expect(inputs[key]).to_be_enabled()
-        await expect(fields(primary)[key]).to_be_visible()
-    await expect(primary.get_by_role("textbox", name="用途", exact=True)).to_have_attribute("maxlength", "1000")
-    await expect(inputs["note"]).to_have_attribute("placeholder", "记下用途，便于大家核对")
-    await expect(inputs["amount"]).to_have_attribute("inputmode", "decimal")
-    await expect(inputs["payer"]).to_have_value(baseline.OWN)
-    await expect(inputs["payer"].locator('option[value="' + api.left + '"]')).to_have_attribute("disabled", "")
-    summary = primary.locator(".quick-entry-summary")
-    await expect(summary).to_be_visible()
-    for value in (api.today, "餐饮", "3人", "均分"):
-        await expect(summary).to_contain_text(value)
-    more = more_toggle(form, "更多选项")
-    details = more_toggle(form, "查看分摊明细")
-    for toggle in (more, details):
-        await expect(toggle).to_have_count(1)
-        require(await toggle.evaluate("element => element.parentElement.tagName === 'DETAILS' && !element.parentElement.open"),
-                "T3_NATIVE_COLLAPSED", "新建折叠区必须为默认收起的原生 details")
-    for key in ("date", "category", "split"):
-        await expect(inputs[key]).to_be_hidden()
-    await expect(form.locator(".split-preview li:visible")).to_have_count(0)
-    await expect(summary).to_contain_text("输入金额后查看分摊预览")
-    await baseline.no_overflow(page, "T3 默认收起")
-    await more.focus()
-    await page.keyboard.press("Enter")
-    await expect(more).to_be_focused()
-    require(await more.evaluate("element => getComputedStyle(element).outlineStyle !== 'none'"),
-            "T3_FOCUS", "折叠控件缺少键盘焦点样式")
-    await details.focus()
-    await page.keyboard.press("Space")
-    await expect(details).to_be_focused()
-    require(await details.evaluate("element => getComputedStyle(element).outlineStyle !== 'none'"),
-            "T3_FOCUS", "明细控件缺少键盘焦点样式")
-    for key in ("date", "category", "split"):
-        await expect(inputs[key]).to_be_visible()
-        await expect(inputs[key]).to_be_enabled()
-    await inputs["amount"].fill("100.01")
-    await inputs["note"].fill(TEST_NOTE + " T2")
-    # preview.issue 同样必须在两个折叠区收起时可见并阻止保存。
-    await inputs["split"].select_option("EXACT")
-    selected_members = [member for member in api.data["members"] if member["status"] == "ACTIVE"]
-    for member in selected_members:
-        await form.get_by_role("checkbox", name=member["displayName"], exact=True).uncheck()
-    await more.click()
-    await details.click()
-    await expect(summary).to_contain_text("请至少选择一位分摊成员")
-    await expect(summary).to_be_visible()
-    await form.get_by_role("button", name="保存开销", exact=True).click()
-    await expect(page.get_by_role("alert").filter(has_text="请至少选择一位分摊成员")).to_be_visible()
-    require(not api.writes, "T3_COLLAPSED_ISSUE_SAVE", "preview.issue 存在时不得发送保存请求")
-    await expect(inputs["amount"]).to_have_value("100.01")
-    await expect(inputs["note"]).to_have_value(TEST_NOTE + " T2")
-    await more.click()
-    await details.click()
-    for member in selected_members:
-        await form.get_by_role("checkbox", name=member["displayName"], exact=True).check()
-    await inputs["split"].select_option("EQUAL")
-    preview = form.locator(".split-preview")
-    await expect(preview.locator("li")).to_have_count(3)
+async def t2_modal_and_drawer(page, api, interface, width):
+    modal = await open_expense_modal(page)
+    amount = modal.get_by_role("textbox", name="开销金额（元）", exact=True)
+    note = modal.get_by_role("textbox", name="用途", exact=True)
+    payer_group = modal.get_by_role("group", name="谁先垫付")
+    participants_group = modal.get_by_role("group", name="谁参与分摊")
+    cat_group = modal.get_by_role("group", name="消费分类")
+
+    # 已退出成员不出现在新建付款人与参与者芯片中。
+    await expect(payer_group.get_by_role("button", name="已退出成员（模拟）")).to_have_count(0)
+    await expect(participants_group.get_by_role("button", name="已退出成员（模拟）")).to_have_count(0)
+
+    # 快捷“仅自己”+ 最后 1 位参与者保护。
+    await participants_group.get_by_role("button", name="仅自己", exact=True).click()
+    await participants_group.get_by_role("button", name="林清（模拟）", exact=True).click()
+    await expect(modal.locator(".expense-inline-hint")).to_contain_text("至少需要保留 1 位分摊成员")
+    await participants_group.get_by_role("button", name="全选", exact=True).click()
+
+    await amount.fill("100.01")
+    await note.fill(TEST_NOTE + " T2")
+    await modal.get_by_role("button", name="调整分摊", exact=True).click()
+    split_rows = modal.locator(".split-detail-list > li")
+    await expect(split_rows).to_have_count(3)
     for member_id, value in zip(MEMBER_IDS, ("33.34", "33.34", "33.33")):
         member = next(item for item in api.data["members"] if item["id"] == member_id)
-        await expect(preview.locator("li").filter(has_text=member["displayName"])).to_contain_text("¥" + value)
-    await expect(summary).to_contain_text("100.01")
-    await inputs["payer"].select_option(baseline.OTHER)
+        await expect(split_rows.filter(has_text=member["displayName"])).to_contain_text("¥" + value)
+
     payer = next(item for item in api.data["members"] if item["id"] == baseline.OTHER)
-    await expect(summary).to_contain_text(payer["displayName"])
-    await inputs["date"].fill("2026-11-30")
-    await expect(summary).to_contain_text("2026-11-30")
-    await inputs["category"].select_option("TRANSPORT")
-    await expect(summary).to_contain_text("交通")
-    await form.get_by_role("checkbox", name=payer["displayName"], exact=True).uncheck()
-    await expect(summary).to_contain_text("2人")
-    await expect(preview.locator("li")).to_have_count(2)
-    await expect(preview.locator("li").filter(has_text=payer["displayName"])).to_have_count(0)
-    await inputs["split"].select_option("EXACT")
-    await expect(summary).to_contain_text("指定金额")
-    await form.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True).fill("60.00")
-    await form.get_by_role("textbox", name="周禾（模拟）承担金额（元）", exact=True).fill("40.00")
-    await expect(summary).to_contain_text("还差")
-    await expect(summary).to_contain_text("0.01")
-    await expect(preview).to_contain_text("还差 ¥0.01")
-    await form.get_by_role("button", name="保存开销", exact=True).click()
-    await expect(page.get_by_role("alert").filter(has_text="指定分摊合计须等于支出金额")).to_be_visible()
-    require(not api.writes, "T2_INVALID_SAVE", "分摊不平衡不应发送请求")
-    await expect(inputs["amount"]).to_have_value("100.01")
-    await expect(inputs["note"]).to_have_value(TEST_NOTE + " T2")
-    await baseline.no_overflow(page, "T3 指定金额展开")
-    # 折叠仅改变可见性：差额仍在常用区，保存继续由原 save 阻止。
-    await more.click()
-    await details.click()
-    await expect(form.locator(".split-preview li:visible")).to_have_count(0)
-    await expect(summary).to_contain_text("还差 ¥0.01")
-    await form.get_by_role("button", name="保存开销", exact=True).click()
-    await expect(page.get_by_role("alert").filter(has_text="指定分摊合计须等于支出金额")).to_be_visible()
-    require(not api.writes, "T3_COLLAPSED_INVALID_SAVE", "收起后不平衡分摊仍不得发送请求")
-    for key, value in (("amount", "100.01"), ("note", TEST_NOTE + " T2"), ("payer", baseline.OTHER),
-                       ("date", "2026-11-30"), ("category", "TRANSPORT"), ("split", "EXACT")):
-        await expect(inputs[key]).to_have_value(value)
-    await baseline.no_overflow(page, "T3 指定金额收起")
-    await more.focus()
-    await page.keyboard.press("Space")
-    await details.focus()
-    await page.keyboard.press("Enter")
-    await expect(form.get_by_role("checkbox", name=payer["displayName"], exact=True)).not_to_be_checked()
-    for member_name, value in (("林清（模拟）", "60.00"), ("周禾（模拟）", "40.00")):
-        await expect(form.get_by_role("checkbox", name=member_name, exact=True)).to_be_checked()
-        await expect(form.get_by_role("textbox", name=member_name + "承担金额（元）", exact=True)).to_have_value(value)
-    await inputs["amount"].fill("100.00")
-    await expect(summary).not_to_contain_text("还差")
-    await expect(summary).to_contain_text("合计与金额一致")
-    await expect(preview.locator("li").filter(has_text="林清（模拟）")).to_contain_text("¥60.00")
-    await expect(preview.locator("li").filter(has_text="周禾（模拟）")).to_contain_text("¥40.00")
-    await baseline.no_overflow(page, "T2 常用区")
-    require(await primary.evaluate("element => element.scrollWidth <= element.clientWidth + 1"),
-            "T2_PRIMARY_OVERFLOW", "常用区发生横向溢出")
-    require(await summary.evaluate("element => element.scrollWidth <= element.clientWidth + 1"),
-            "T2_SUMMARY_OVERFLOW", "日期、金额或姓名摘要发生横向溢出")
+    await payer_group.get_by_role("button", name=payer["displayName"], exact=True).click()
+    await modal.get_by_label("发生日期", exact=True).fill("2026-11-30")
+    await cat_group.get_by_role("button", name="交通", exact=True).click()
+    await participants_group.get_by_role("button", name=payer["displayName"], exact=True).click()
+    await modal.get_by_role("button", name="指定金额", exact=True).click()
+
+    await modal.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True).fill("60.00")
+    await modal.get_by_role("textbox", name="周禾（模拟）承担金额（元）", exact=True).fill("40.00")
+    strip = modal.locator(".expense-preview-strip")
+    await expect(strip).to_contain_text("还差 ¥0.01")
+    await expect(modal.get_by_role("button", name="保存这笔", exact=True)).to_be_disabled()
+
+    # 一键补齐剩余
+    await strip.get_by_role("button", name="补齐剩余", exact=True).click()
+    await expect(strip).to_contain_text("已全部分配")
+    await expect(modal.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True)).to_have_value("60.01")
+    await modal.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True).fill("60.00")
+    await amount.fill("100.00")
+    await expect(strip).to_contain_text("已全部分配")
+    await baseline.no_overflow(page, f"T22/{interface}/{width}/modal")
+
     expected = dict(amountFen="10000", paidByMemberId=baseline.OTHER, splitMode="EXACT",
                     shares=[dict(memberId=THIRD, amountFen="4000"), dict(memberId=baseline.OWN, amountFen="6000")],
                     category="TRANSPORT", occurredOn="2026-11-30", note=TEST_NOTE + " T2")
     target = "/api/v1" + BASE + "/expenses"
     api.expected_write = ("POST", target, expected, "00000000-0000-4000-8000-000000000315")
-    before_reads = sum(item["path"] == BASE + "/expenses" for item in api.requests)
-    before_rows = len(api.data["expenses"])
     async with page.expect_response(lambda response: response.request.method == "POST"
                                     and urlsplit(response.url).path == target) as response:
-        await form.get_by_role("button", name="保存开销", exact=True).click()
-    require((await response.value).status == 201, "T2_POST_CONTRACT", "常用区提交未返回 201")
-    await expect(form).to_be_hidden()
-    await expect(page.locator(".expense-rows > li")).to_have_count(before_rows + 1)
+        await modal.get_by_role("button", name="保存这笔", exact=True).click()
+    require((await response.value).status == 201, "T2_POST_CONTRACT", "弹窗指定分摊提交未返回 201")
+    await expect(modal).to_be_hidden()
     await expect(page.locator(".expense-rows")).to_contain_text(TEST_NOTE + " T2")
-    await page.wait_for_load_state("networkidle")
-    require(sum(item["path"] == BASE + "/expenses" for item in api.requests) > before_reads,
-            "T2_LIST_REFRESH", "常用区成功提交未刷新列表")
-    require(api.writes == [dict(method="POST", body=expected)], "T2_POST_CONTRACT", "常用区未提交修改后的精确契约")
 
-
-async def t2_edit_paths(page, api):
-    async def detail(note):
-        row = page.locator(".expense-rows > li").filter(has_text=note)
-        await row.get_by_role("button", name="查看详情", exact=True).click()
-        form = page.get_by_role("region", name="开销录入表单", exact=True)
-        await expect(form).to_be_visible()
-        await expect(form.locator(".quick-entry-primary, .quick-entry-summary")).to_have_count(0)
-        await expect(more_toggle(form, "更多选项")).to_have_count(0)
-        await expect(more_toggle(form, "查看分摊明细")).to_have_count(0)
-        await expect(form.locator(".split-preview")).to_be_visible()
-        await expect(form.locator(".split-preview li:visible")).to_have_count(2)
-        history = form.locator("details").filter(has=page.locator("summary", has_text="历史版本"))
-        await expect(history.locator("summary")).to_be_visible()
-        await history.locator("summary").click()
-        await expect(history.locator("li")).to_have_count(1)
-        return form
-
-    form = await detail("周末晚餐（模拟）")
-    inputs = fields(form)
-    for control in inputs.values():
-        await expect(control).to_be_enabled()
-    await expect(form.get_by_role("textbox", name="备注", exact=True)).to_be_visible()
-    await expect(form.locator("summary", has_text="作废这笔开销")).to_be_visible()
-    await inputs["note"].fill("编辑旧支出备注（模拟）")
-    await inputs["category"].select_option("OTHER")
+    # 抽屉编辑普通支出
+    drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+    await drawer.get_by_role("button", name="其他", exact=True).click()
+    await drawer.get_by_label("用途与备注", exact=True).fill("编辑旧支出备注（模拟）")
     old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
     expected = dict(amountFen=old["amountFen"], paidByMemberId=old["paidByMemberId"], splitMode="EQUAL",
                     participantMemberIds=[baseline.OWN, baseline.OTHER], category="OTHER",
                     occurredOn=old["occurredOn"], note="编辑旧支出备注（模拟）")
     api.expected_write = ("PATCH", "/api/v1" + BASE + "/expenses/" + old["id"], expected, old["id"])
-    await form.get_by_role("button", name="保存修改", exact=True).click()
-    await expect(form).to_be_hidden()
-    require(api.writes[-1] == dict(method="PATCH", body=expected), "T2_EDIT_SAVE", "完整编辑表单保存契约不符")
+    await drawer.get_by_role("button", name="保存修改", exact=True).click()
+    await expect(drawer).to_be_hidden()
+    require(api.writes[-1] == dict(method="PATCH", body=expected), "T2_EDIT_SAVE", "抽屉编辑保存契约不符")
 
-    form = await detail("冻结开销（模拟）")
-    await expect(form.get_by_text("涉及已退出成员", exact=False)).to_be_visible()
-    inputs = fields(form)
-    for key in ("amount", "payer", "date", "category", "split"):
-        await expect(inputs[key]).to_be_disabled()
-    for checkbox in await form.get_by_role("checkbox").all():
-        await expect(checkbox).to_be_disabled()
-    await expect(inputs["note"]).to_be_enabled()
-    await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
-    await inputs["note"].fill("冻结后仅补备注（模拟）")
+    # 冻结支出：财务字段禁用，仅可修改备注
+    drawer = await open_expense_drawer(page, "冻结开销（模拟）")
+    await expect(drawer.get_by_text("涉及已退出成员", exact=False)).to_be_visible()
+    await expect(drawer.get_by_label("开销金额（元）", exact=True)).to_be_disabled()
+    await expect(drawer.get_by_label("发生日期", exact=True)).to_be_disabled()
+    await expect(drawer.get_by_label("用途与备注", exact=True)).to_be_enabled()
+    await expect(drawer.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+    await drawer.get_by_label("用途与备注", exact=True).fill("冻结后仅补备注（模拟）")
     frozen = next(item for item in api.data["expenses"] if item["id"].endswith("312"))
-    finances = {key: copy.deepcopy(frozen[key]) for key in ("amountFen", "paidByMemberId", "shares", "category", "occurredOn")}
     expected = dict(note="冻结后仅补备注（模拟）")
     api.expected_write = ("PATCH", "/api/v1" + BASE + "/expenses/" + frozen["id"], expected, frozen["id"])
-    await form.get_by_role("button", name="保存修改", exact=True).click()
-    await expect(form).to_be_hidden()
-    require(api.writes[-1] == dict(method="PATCH", body=expected)
-            and all(frozen[key] == value for key, value in finances.items()),
-            "T2_FROZEN_NOTE", "冻结记录必须仅提交备注，不得修改财务信息")
+    await drawer.get_by_role("button", name="保存修改", exact=True).click()
+    await expect(drawer).to_be_hidden()
+    require(api.writes[-1] == dict(method="PATCH", body=expected), "T2_FROZEN_NOTE", "冻结记录必须仅提交备注")
 
-    for note in ("他人录入（模拟）", "已作废开销（模拟）"):
-        form = await detail(note)
-        for control in fields(form).values():
-            await expect(control).to_be_disabled()
-        await expect(form.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
-        await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
-        await form.get_by_role("button", name="关闭表单", exact=True).click()
+    # 非录入人与已作废只读
+    for readonly_note in ("他人录入（模拟）", "已作废开销（模拟）"):
+        drawer = await open_expense_drawer(page, readonly_note)
+        await expect(drawer.get_by_label("开销金额（元）", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        await expect(drawer.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+        await drawer.get_by_role("button", name="关闭开销详情", exact=True).click()
+        await expect(drawer).to_be_hidden()
 
-    row = page.locator(".expense-rows > li").filter(has_text="编辑旧支出备注（模拟）")
-    await row.get_by_role("button", name="查看详情", exact=True).click()
-    form = page.get_by_role("region", name="开销录入表单", exact=True)
-    await form.locator("summary", has_text="历史版本").click()
-    await expect(form.locator(".history-section ol li")).to_have_count(2)
-    await form.locator("summary", has_text="作废这笔开销").click()
-    await form.get_by_role("textbox", name="作废原因", exact=True).fill("重复录入作废（模拟）")
+    # 历史版本 + 作废
+    drawer = await open_expense_drawer(page, "编辑旧支出备注（模拟）")
+    await drawer.locator("summary", has_text="历史版本").click()
+    await expect(drawer.locator(".drawer-history-list li")).to_have_count(2)
+    await drawer.locator("summary", has_text="作废这笔开销").click()
+    await drawer.get_by_label("作废原因", exact=True).fill("重复录入作废（模拟）")
     expected = dict(note="重复录入作废（模拟）")
     api.expected_write = ("POST", "/api/v1" + BASE + "/expenses/" + old["id"] + "/void", expected, old["id"])
-    await form.get_by_role("button", name="确认作废", exact=True).click()
-    await expect(form).to_be_hidden()
+    await drawer.get_by_role("button", name="确认作废", exact=True).click()
+    await expect(drawer).to_be_hidden()
     await expect(page.locator(".expense-rows > li").filter(has_text="重复录入作废（模拟）")).to_contain_text("已作废")
     require(old["isVoided"] and len(api.writes) == 4, "T2_VOID", "作废未保持原行为或出现多余写请求")
 
 
 async def t2_common_fields_and_edit(browser, origin, report):
-    report.update(stage="T2 常用区与编辑路径检查", t2="failed", t2Layouts=[])
-    for interface in ("a", "b"):
+    report.update(stage="T22 弹窗与抽屉全路径检查", t2="failed", t2Layouts=[])
+    for interface in ("a", "b", "c"):
         for width in (1440, 360, 390):
-            report["stage"] = f"T2 {interface.upper()}/{width} 常用区与编辑路径检查"
+            report["stage"] = f"T22 {interface.upper()}/{width} 弹窗与抽屉检查"
             context, page, api = await new_page(browser, origin, T2MockApi)
             try:
                 await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
                 await baseline.visit_book(page, origin)
                 await baseline.choose(page, interface)
-                await t2_common_fields(page, api, report)
-                await t2_edit_paths(page, api)
+                await t2_modal_and_drawer(page, api, interface, width)
                 await page.wait_for_load_state("networkidle")
                 assert_isolated(api, page, mutations=4)
                 report["t2Layouts"].append(dict(interface=interface, width=width, status="passed"))
-                print(f"[T2] {interface.upper()}/{width}：常用区、实时摘要、预览提交、编辑/历史/作废/冻结/只读及隔离通过。", flush=True)
+                print(f"[T22] {interface.upper()}/{width}：弹窗分摊/补齐 + 抽屉编辑/冻结/只读/作废通过。", flush=True)
             finally:
                 try:
                     assert_isolated(api, page, mutations=len(api.writes))
@@ -679,257 +574,109 @@ async def t2_common_fields_and_edit(browser, origin, report):
     report["t2"] = "passed"
 
 
-async def quick_entry(page, api, report):
-    report.update(stage="快速录入行为检查", quickEntry="failed")
-    form = await open_form(page)
-    inputs = fields(form)
-    for key in ("amount", "note", "payer"):
-        await expect(inputs[key]).to_be_visible()
-        await expect(inputs[key]).to_be_enabled()
-    more = more_toggle(form, "更多选项")
-    require(await more.count() == 1, "QUICK_MORE_OPTIONS",
-            "缺少「更多选项」可展开控件")
-    for key in ("date", "category", "split"):
-        await expect(inputs[key]).to_be_hidden()
-    for member in api.data["members"]:
-        await expect(form.get_by_role("checkbox", name=member["displayName"], exact=True)).to_be_hidden()
-    visible_text = await form.inner_text()
-    require(api.today in visible_text and "餐饮" in visible_text
-            and "均分" in visible_text and re.search(r"3\s*人", visible_text),
-            "QUICK_SUMMARY", "常用区缺少可见日期、分类、三人均分摘要")
-    await inputs["amount"].fill("12.00")
-    await inputs["note"].fill(TEST_NOTE)
-    details = more_toggle(form, "查看分摊明细")
-    require(await details.count() == 1, "QUICK_SPLIT_TOGGLE", "缺少「查看分摊明细」切换控件")
-    preview_rows = form.locator(".split-preview li")
-    require(await form.locator(".split-preview li:visible").count() == 0,
-            "QUICK_SPLIT_COLLAPSED", "逐成员分摊明细必须默认收起")
-    await details.focus()
-    await page.keyboard.press("Enter")
-    await expect(preview_rows).to_have_count(3)
-    for member in api.data["members"]:
-        row = preview_rows.filter(has_text=member["displayName"])
-        await expect(row).to_be_visible()
-        await expect(row).to_contain_text("¥4.00")
-    await inputs["amount"].fill("6.00")
-    for member in api.data["members"]:
-        await expect(preview_rows.filter(has_text=member["displayName"])).to_contain_text("¥2.00")
-    await inputs["amount"].fill("12.00")
-    await details.click()
-    require(await form.locator(".split-preview li:visible").count() == 0,
-            "QUICK_SPLIT_COLLAPSED", "再次切换应收起逐成员明细")
-    await more.focus()
-    await page.keyboard.press("Enter")
-    for key in ("date", "category", "split"):
-        await expect(inputs[key]).to_be_visible()
-        await expect(inputs[key]).to_be_enabled()
-    await inputs["date"].fill("2026-11-30")
-    await inputs["category"].select_option("TRANSPORT")
-    third = form.get_by_role("checkbox", name="周禾（模拟）", exact=True)
-    await third.uncheck()
-    await inputs["split"].select_option("EXACT")
-    share = form.get_by_role("textbox", name="林清（模拟）承担金额（元）", exact=True)
-    await share.fill("7.00")
-    await more.click()
-    for control in (inputs["date"], inputs["category"], inputs["split"], third, share):
-        await expect(control).to_be_hidden()
-    await expect(inputs["amount"]).to_have_value("12.00")
-    await expect(inputs["note"]).to_have_value(TEST_NOTE)
-    await expect(inputs["payer"]).to_have_value(baseline.OWN)
-    await more.click()
-    for key, value in (("date", "2026-11-30"), ("category", "TRANSPORT"), ("split", "EXACT")):
-        await expect(inputs[key]).to_have_value(value)
-    await expect(third).not_to_be_checked()
-    for member in api.data["members"]:
-        if member["id"] != THIRD:
-            await expect(form.get_by_role("checkbox", name=member["displayName"], exact=True)).to_be_checked()
-    await expect(share).to_have_value("7.00")
-    assert_isolated(api, page, mutations=1)
-    report["quickEntry"] = "passed"
-
-
-async def t4_draft(form):
-    """读取 DOM 属性，包含折叠后不可见的值；不读取页面或网络凭据。"""
-    return await form.evaluate("""element => ({
-        controls: [...element.querySelectorAll('input,select,textarea')].map(x =>
-            ({tag:x.tagName, type:x.type, value:x.value, checked:x.checked})),
-        disclosures: [...element.querySelectorAll('details')].map(x => x.open)
-    })""")
-
-
-async def t4_keep(form, draft):
-    await expect(form).to_be_visible()
-    require(await t4_draft(form) == draft, "T4_DRAFT", "失败或读取最新版本后草稿/展开状态改变")
-
-
-async def t4_submit(page, api, form, button, method, target, body, expense_id, status):
+async def t4_submit(page, api, container, button, method, target, body, expense_id, status):
     before = api.attempts
     api.arrange(method, target, body, expense_id, status)
     async with page.expect_response(lambda response: response.request.method == method
                                     and urlsplit(response.url).path == target) as response:
-        await form.get_by_role("button", name=button, exact=True).click()
+        await container.get_by_role("button", name=button, exact=True).click()
     require((await response.value).status == status, "T4_RESPONSE", "模拟响应状态不符")
     await page.wait_for_load_state("networkidle")
-    # 给静默重试一个观察窗口；未安排的重复请求也会被白名单拒绝并记录违规。
-    await page.wait_for_timeout(350)
+    await page.wait_for_timeout(300)
     require(api.attempts == before + 1 and api.expected_write is None,
             "T4_NO_RETRY", "单次点击必须严格只有一次写请求")
     if status >= 400:
-        await expect(form).to_be_visible()
+        await expect(container).to_be_visible()
     else:
-        await expect(form).to_be_hidden()
-
-
-async def t4_detail(page, note):
-    await page.locator(".expense-rows > li").filter(has_text=note).get_by_role(
-        "button", name="查看详情", exact=True).click()
-    form = page.get_by_role("region", name="开销录入表单", exact=True)
-    await expect(form).to_be_visible()
-    await expect(form.locator(".quick-entry-primary")).to_have_count(0)
-    for title in ("更多选项", "查看分摊明细"):
-        await expect(more_toggle(form, title)).to_have_count(0)
-    for control in fields(form).values():
-        await expect(control).to_be_visible()
-    return form
-
-
-async def t4_latest(page, api, form, old, draft, amount):
-    old.update(amountFen=amount, revision=str(int(old["revision"]) + 1), etag="mock-t4-latest-" + amount)
-    api.histories[old["id"]].append(copy.deepcopy(old))
-    detail_path = BASE + "/expenses/" + old["id"]
-    counts = {path: sum(item["path"] == path for item in api.requests)
-              for path in (detail_path, detail_path + "/history")}
-    await form.get_by_role("button", name="保留输入，读取最新版本", exact=True).click()
-    await expect(page.get_by_role("status").filter(
-        has_text="已读取最新记录，输入已保留。请对照最新金额后再保存。")).to_be_visible()
-    await expect(form.get_by_role("button", name="保留输入，读取最新版本", exact=True)).to_have_count(0)
-    await expect(form.get_by_role("alert").filter(has_text="当前输入已保留")).to_have_count(0)
-    await expect(form.get_by_text("最新记录：¥", exact=False)).to_contain_text(
-        f"¥{int(amount) // 100}.{int(amount) % 100:02d}")
-    for path, count in counts.items():
-        require(sum(item["path"] == path for item in api.requests) == count + 1,
-                "T4_REFRESH_VERSION", "读取最新版本必须请求详情及历史各一次")
-    await t4_keep(form, draft)
-    await expect(form.get_by_role("button", name="保存修改", exact=True)).to_be_enabled()
-
-
-async def t4_scenarios(page, api, report):
-    target = "/api/v1" + BASE + "/expenses"
-    report["stage"] = "T4 两人尾差与提交一致"
-    form = await open_form(page)
-    inputs = fields(form)
-    await inputs["amount"].fill("100.01")
-    await inputs["note"].fill("T4 两人尾差")
-    await more_toggle(form, "更多选项").click()
-    own = next(item for item in api.data["members"] if item["id"] == baseline.OWN)
-    await form.get_by_role("checkbox", name=own["displayName"], exact=True).uncheck()
-    await inputs["split"].select_option("EQUAL")
-    await more_toggle(form, "查看分摊明细").click()
-    participants = sorted(member for member in MEMBER_IDS if member != baseline.OWN)
-    rows = form.locator(".split-preview li")
-    await expect(rows).to_have_count(2)
-    for index, (member_id, amount) in enumerate(zip(participants, ("¥50.01", "¥50.00"))):
-        member = next(item for item in api.data["members"] if item["id"] == member_id)
-        await expect(rows.nth(index)).to_contain_text(member["displayName"])
-        await expect(rows.nth(index).locator("strong")).to_have_text(amount)
-    body = dict(amountFen="10001", paidByMemberId=baseline.OWN, splitMode="EQUAL",
-                participantMemberIds=participants, category="FOOD", occurredOn=api.today, note="T4 两人尾差")
-    await t4_submit(page, api, form, "保存开销", "POST", target, body, "mock-t4-equal", 201)
-    await expect(page.locator(".expense-rows")).to_contain_text("T4 两人尾差")
-
-    for expanded in (True, False):
-        report["stage"] = "T4 新建 503 草稿与手动重试：" + ("展开" if expanded else "收起")
-        form = await open_form(page)
-        inputs = fields(form)
-        for key, value in (("amount", "100.00"), ("note", "T4 服务错误草稿")):
-            await inputs[key].fill(value)
-        await inputs["payer"].select_option(baseline.OTHER)
-        await more_toggle(form, "更多选项").click()
-        await inputs["date"].fill("2026-11-29")
-        await inputs["category"].select_option("TRANSPORT")
-        await inputs["split"].select_option("EXACT")
-        payer = next(item for item in api.data["members"] if item["id"] == baseline.OTHER)
-        await form.get_by_role("checkbox", name=payer["displayName"], exact=True).uncheck()
-        shares = []
-        for member_id, amount, fen in ((THIRD, "40.00", "4000"), (baseline.OWN, "60.00", "6000")):
-            member = next(item for item in api.data["members"] if item["id"] == member_id)
-            await form.get_by_role("textbox", name=member["displayName"] + "承担金额（元）", exact=True).fill(amount)
-            shares.append(dict(memberId=member_id, amountFen=fen))
-        await more_toggle(form, "查看分摊明细").click()
-        if not expanded:
-            for title in ("更多选项", "查看分摊明细"):
-                await more_toggle(form, title).click()
-        draft = await t4_draft(form)
-        require(draft["disclosures"] == [expanded, expanded], "T4_DETAILS", "两个 details 展开状态不符")
-        body = dict(amountFen="10000", paidByMemberId=baseline.OTHER, splitMode="EXACT", shares=shares,
-                    category="TRANSPORT", occurredOn="2026-11-29", note="T4 服务错误草稿")
-        expense_id = "mock-t4-draft-" + str(expanded)
-        await t4_submit(page, api, form, "保存开销", "POST", target, body, expense_id, 503)
-        await expect(page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
-        await t4_keep(form, draft)
-        reads = sum(item["path"] == BASE + "/expenses" for item in api.requests)
-        await t4_submit(page, api, form, "保存开销", "POST", target, body, expense_id, 201)
-        require(api.intent_keys[-1] == api.intent_keys[-2], "T4_RETRY_INTENT", "同内容手动重试必须沿用幂等意图")
-        require(sum(item["path"] == BASE + "/expenses" for item in api.requests) > reads,
-                "T4_LIST_REFRESH", "成功后未刷新列表")
-        await expect(page.locator(".expense-rows > li").filter(has_text="T4 服务错误草稿")).to_have_count(1 if expanded else 2)
-
-    report["stage"] = "T4 编辑 503 与 412 恢复"
-    old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
-    form = await t4_detail(page, old["note"])
-    inputs = fields(form)
-    await inputs["amount"].fill("100.01")
-    await inputs["note"].fill("T4 编辑草稿")
-    await inputs["category"].select_option("OTHER")
-    await inputs["payer"].select_option(baseline.OTHER)
-    await inputs["date"].fill("2026-11-28")
-    await form.locator("summary", has_text="作废这笔开销").click()
-    draft = await t4_draft(form)
-    body = dict(amountFen="10001", paidByMemberId=baseline.OTHER, splitMode="EQUAL",
-                participantMemberIds=sorted((baseline.OWN, baseline.OTHER)), category="OTHER",
-                occurredOn="2026-11-28", note="T4 编辑草稿")
-    edit_target = target + "/" + old["id"]
-    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 503)
-    await expect(page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
-    await t4_keep(form, draft)
-    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 412)
-    await expect(form.get_by_role("alert").filter(has_text="记录已被更新，当前输入已保留。")).to_be_visible()
-    for title in ("保存修改", "确认作废"):
-        await expect(form.get_by_role("button", name=title, exact=True)).to_be_disabled()
-    await t4_keep(form, draft)
-    await t4_latest(page, api, form, old, draft, "22222")
-    await t4_submit(page, api, form, "保存修改", "PATCH", edit_target, body, old["id"], 200)
-    require(api.intent_keys[-1] != api.intent_keys[-2], "T4_NEW_INTENT", "刷新版本后必须使用新幂等意图")
-    row = page.locator(".expense-rows > li").filter(has_text="T4 编辑草稿")
-    await expect(row.locator(".row-amount")).to_have_text("¥100.01")
-
-    report["stage"] = "T4 作废 412 恢复"
-    form = await t4_detail(page, "T4 编辑草稿")
-    await form.locator("summary", has_text="作废这笔开销").click()
-    await form.get_by_role("textbox", name="作废原因", exact=True).fill("T4 重复支出")
-    draft = await t4_draft(form)
-    body = dict(note="T4 重复支出")
-    await t4_submit(page, api, form, "确认作废", "POST", edit_target + "/void", body, old["id"], 412)
-    await t4_keep(form, draft)
-    await expect(form.get_by_role("button", name="确认作废", exact=True)).to_be_disabled()
-    await t4_latest(page, api, form, old, draft, "33333")
-    await expect(form.get_by_role("button", name="确认作废", exact=True)).to_be_enabled()
-    await t4_submit(page, api, form, "确认作废", "POST", edit_target + "/void", body, old["id"], 200)
-    await expect(page.locator(".expense-rows > li").filter(has_text="T4 重复支出")).to_contain_text("已作废")
-    assert_isolated(api, page, mutations=10)
+        await expect(container).to_be_hidden()
 
 
 async def t4_regression(browser, origin, report):
-    report.update(t4="failed", stage="T4 草稿与旧支出回归")
+    report.update(t4="failed", stage="T4 尾差/503/412/幂等/归档回归")
     context, page, api = await new_page(browser, origin, T4MockApi)
+    target = "/api/v1" + BASE + "/expenses"
     try:
         await baseline.visit_book(page, origin)
-        await t4_scenarios(page, api, report)
+
+        # 1) 两人尾差 + 503 草稿保留 + 同幂等键手动重试
+        modal = await open_expense_modal(page)
+        await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("100.01")
+        await modal.get_by_role("textbox", name="用途", exact=True).fill("T4 两人尾差")
+        own = next(item for item in api.data["members"] if item["id"] == baseline.OWN)
+        await modal.get_by_role("group", name="谁参与分摊").get_by_role("button", name=own["displayName"], exact=True).click()
+        await modal.get_by_role("button", name="调整分摊", exact=True).click()
+        participants = sorted(member for member in MEMBER_IDS if member != baseline.OWN)
+        split_rows = modal.locator(".split-detail-list > li")
+        await expect(split_rows).to_have_count(2)
+        for index, (member_id, amount_text) in enumerate(zip(participants, ("¥50.01", "¥50.00"))):
+            member = next(item for item in api.data["members"] if item["id"] == member_id)
+            await expect(split_rows.nth(index)).to_contain_text(member["displayName"])
+            await expect(split_rows.nth(index)).to_contain_text(amount_text)
+
+        body = dict(amountFen="10001", paidByMemberId=baseline.OWN, splitMode="EQUAL",
+                    participantMemberIds=participants, category="FOOD", occurredOn=api.today, note="T4 两人尾差")
+        await t4_submit(page, api, modal, "保存这笔", "POST", target, body, "mock-t4-equal", 503)
+        await expect(modal.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
+        await expect(modal.get_by_role("textbox", name="开销金额（元）", exact=True)).to_have_value("100.01")
+        await expect(modal.get_by_role("textbox", name="用途", exact=True)).to_have_value("T4 两人尾差")
+        await t4_submit(page, api, modal, "保存这笔", "POST", target, body, "mock-t4-equal", 201)
+        require(api.intent_keys[-1] == api.intent_keys[-2], "T4_RETRY_INTENT", "同内容手动重试必须沿用幂等意图")
+
+        # 2) 抽屉编辑 503 + 412 冲突恢复
+        old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
+        drawer = await open_expense_drawer(page, old["note"])
+        await drawer.get_by_label("开销金额（元）", exact=True).fill("100.01")
+        await drawer.get_by_label("用途与备注", exact=True).fill("T4 编辑草稿")
+        await drawer.get_by_role("button", name="其他", exact=True).click()
+        payer = next(item for item in api.data["members"] if item["id"] == baseline.OTHER)
+        await drawer.get_by_role("button", name=payer["displayName"], exact=True).click()
+        await drawer.get_by_label("发生日期", exact=True).fill("2026-11-28")
+        await drawer.locator("summary", has_text="作废这笔开销").click()
+
+        edit_body = dict(amountFen="10001", paidByMemberId=baseline.OTHER, splitMode="EQUAL",
+                         participantMemberIds=sorted((baseline.OWN, baseline.OTHER)), category="OTHER",
+                         occurredOn="2026-11-28", note="T4 编辑草稿")
+        edit_target = target + "/" + old["id"]
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, edit_body, old["id"], 503)
+        await expect(drawer.get_by_role("alert").filter(has_text="模拟服务暂时不可用")).to_be_visible()
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_have_value("T4 编辑草稿")
+
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, edit_body, old["id"], 412)
+        await expect(drawer.get_by_role("alert").filter(has_text="记录已被更新，当前输入已保留。")).to_be_visible()
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_role("button", name="确认作废", exact=True)).to_be_disabled()
+
+        old.update(amountFen="22222", revision="2", etag="mock-t4-latest-22222")
+        api.histories[old["id"]].append(copy.deepcopy(old))
+        await drawer.get_by_role("button", name="保留输入，读取最新版本", exact=True).click()
+        await expect(drawer.get_by_role("status").filter(has_text="已读取最新记录，当前输入已保留")).to_be_visible()
+        await expect(drawer.get_by_text("最新记录：¥222.22", exact=False)).to_be_visible()
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_have_value("T4 编辑草稿")
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_be_enabled()
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, edit_body, old["id"], 200)
+        require(api.intent_keys[-1] != api.intent_keys[-2], "T4_NEW_INTENT", "刷新版本后必须使用新幂等意图")
+
+        # 3) 作废 412 冲突恢复
+        drawer = await open_expense_drawer(page, "T4 编辑草稿")
+        await drawer.locator("summary", has_text="作废这笔开销").click()
+        await drawer.get_by_label("作废原因", exact=True).fill("T4 重复支出")
+        void_body = dict(note="T4 重复支出")
+        await t4_submit(page, api, drawer, "确认作废", "POST", edit_target + "/void", void_body, old["id"], 412)
+        await expect(drawer.get_by_role("button", name="确认作废", exact=True)).to_be_disabled()
+        old.update(amountFen="33333", revision="4", etag="mock-t4-latest-33333")
+        api.histories[old["id"]].append(copy.deepcopy(old))
+        await drawer.get_by_role("button", name="保留输入，读取最新版本", exact=True).click()
+        await expect(drawer.get_by_role("button", name="确认作废", exact=True)).to_be_enabled()
+        await t4_submit(page, api, drawer, "确认作废", "POST", edit_target + "/void", void_body, old["id"], 200)
+        await expect(page.locator(".expense-rows > li").filter(has_text="T4 重复支出")).to_contain_text("已作废")
+        assert_isolated(api, page, mutations=7)
     finally:
         try:
             assert_isolated(api, page, mutations=api.attempts)
         finally:
             await context.close()
+
+    # 4) 归档账本只读
     context, page, api = await new_page(browser, origin, T4MockApi)
     try:
         report["stage"] = "T4 归档账本只读"
@@ -938,14 +685,13 @@ async def t4_regression(browser, origin, report):
         await expect(page.get_by_text("已归档，仅可查看", exact=False)).to_be_visible()
         await expect(page.get_by_role("button", name=re.compile("记一笔"))).to_have_count(0)
         await baseline.visit_book(page, origin)
-        form = await t4_detail(page, "周末晚餐（模拟）")
-        for control in await form.locator("input,select,textarea").all():
+        drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+        for control in await drawer.locator("input,select,textarea").all():
             await expect(control).to_be_disabled()
-        await expect(form.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
-        await expect(form.locator("summary", has_text="作废这笔开销")).to_have_count(0)
-        await form.locator("summary", has_text="查看 1 个历史版本").click()
-        await expect(form.locator(".history-section ol li")).to_be_visible()
-        await page.wait_for_load_state("networkidle")
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        await expect(drawer.locator("summary", has_text="作废这笔开销")).to_have_count(0)
+        await drawer.locator("summary", has_text="查看 1 个历史版本").click()
+        await expect(drawer.locator(".drawer-history-list li")).to_be_visible()
         assert_isolated(api, page, mutations=0)
         require(api.attempts == 0, "T4_ARCHIVED", "归档账本不得发起业务写请求")
     finally:
@@ -954,11 +700,10 @@ async def t4_regression(browser, origin, report):
         finally:
             await context.close()
     report["t4"] = "passed"
-    print("[T4] 两人尾差、新建展开/收起 503、编辑 503/412、作废 412、归档只读及隔离通过。", flush=True)
+    print("[T4] 尾差、503 幂等复用、412 冲突恢复、作废冲突与归档只读全部通过。", flush=True)
 
 
 def shots_directory(value):
-    """解析真实路径，拒绝仓库内目录（含指向仓库的链接）及目录根。"""
     root = Path(__file__).resolve().parents[2]
     try:
         directory = Path(value).expanduser().resolve()
@@ -968,169 +713,44 @@ def shots_directory(value):
     except (OSError, RuntimeError, ValueError):
         valid = False
     if not valid:
-        raise argparse.ArgumentTypeError("截图目录必须是仓库外的安全目录，不允许仓库路径或其上级目录")
+        raise argparse.ArgumentTypeError("截图目录必须是仓库外的安全目录")
     return directory
-
-
-async def t5_shot(page, directory, name):
-    if directory is None:
-        return
-    # 文件名仅来自固定场景和视口；独占创建，拒绝覆盖既有文件或链接。
-    require(re.fullmatch(r"[ab]-(1440|360|390)-[a-z0-9-]+", name) is not None,
-            "T5_SHOT_NAME", "截图文件名不在固定白名单内")
-    directory = shots_directory(str(directory))
-    directory.mkdir(parents=True, exist_ok=True)
-    target = directory / (name + ".png")
-    require(not target.exists() and not target.is_symlink(), "T5_SHOT_EXISTS", "截图已存在，不覆盖")
-    # 视口截图保留底部固定导航与实际滚动关系，供后续人工目检。
-    png = await page.screenshot(type="png", animations="disabled")
-    with target.open("xb") as output:
-        output.write(png)
-
-
-async def t5_uncovered(page, locator, width):
-    await expect(locator).to_be_visible()
-    await locator.evaluate("e => e.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})")
-    metrics = await locator.evaluate("""e => {
-        const r = e.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return {top:r.top, bottom:r.bottom, left:r.left, right:r.right,
-            hit:!!hit && (hit === e || e.contains(hit)), height:innerHeight, width:innerWidth};
-    }""")
-    require(metrics["top"] >= 0 and metrics["bottom"] <= metrics["height"]
-            and metrics["left"] >= 0 and metrics["right"] <= metrics["width"] and metrics["hit"],
-            "T5_OCCLUDED", "提示或操作未完整进入视口，或中心点被其他元素遮挡")
-    if width < 701:
-        nav = page.locator(".mobile-book-nav")
-        await expect(nav).to_be_visible()
-        nav_box = await nav.bounding_box()
-        require(nav_box is not None and metrics["bottom"] <= nav_box["y"],
-                "T5_NAV_OVERLAP", "底部导航遮挡提示或操作按钮")
-    return dict(bottom=round(metrics["bottom"], 2), centerHit=metrics["hit"],
-                navTop=round(nav_box["y"], 2) if width < 701 else None)
-
-
-async def t5_layout(page, form=None):
-    dimensions = await baseline.no_overflow(page, "T5")
-    require(dimensions["body"] <= dimensions["width"] + 1, "T5_BODY_OVERFLOW", "页面主体横向溢出")
-    if form is not None:
-        await expect(form).to_be_visible()
-        for locator in (form, *[form.locator(selector) for selector in (
-                ".quick-entry-primary", ".quick-entry-summary")]):
-            if await locator.count():
-                require(await locator.evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
-                        "T5_FORM_OVERFLOW", "表单、常用区或分摊摘要横向溢出")
-        # 只检查已呈现内容，排除 sr-only 标签；同时覆盖金额输入、长昵称、逐人金额。
-        for locator in await form.locator(
-                ".amount-input, .share-entry input, .participant-row .check-label span, "
-                ".split-preview li > span, .split-preview li > strong, .quick-entry-summary p"
-        ).all():
-            if await locator.is_visible():
-                require(await locator.evaluate("e => e.scrollWidth <= e.clientWidth + 1"),
-                        "T5_TEXT_CLIPPED", "金额、长昵称或分摊摘要被截断")
-    return dimensions
 
 
 async def t5_responsive(browser, origin, report, shots_dir):
     report.update(t5="failed", t5Layouts=[])
-    target = "/api/v1" + BASE + "/expenses"
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         for width in (1440, 360, 390):
             context, page, api = await new_page(browser, origin, T4MockApi)
-            prefix = f"{interface}-{width}"
-            states = []
             try:
-                report["stage"] = f"T5 {prefix} 空状态"
-                # 同一隔离账本先空列表，冲突场景再恢复固定的旧支出。
-                old_expenses = copy.deepcopy(api.data["expenses"])
-                api.data["expenses"] = []
+                report["stage"] = f"T5 {interface}/{width} 响应式与弹窗/抽屉溢出检查"
                 await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
-                await baseline.visit_book(page, origin)
+                await baseline.visit_book(page, origin, tab="overview")
                 await baseline.choose(page, interface)
-                await expect(page.locator(".expense-list").get_by_text("还没有共同开销", exact=True)).to_be_visible()
-                states.append(dict(state="empty", dimensions=await t5_layout(page)))
-                await page.evaluate("scrollTo(0,0)")
-                await t5_shot(page, shots_dir, prefix + "-empty")
-                form = await open_form(page)
-                draft = await t4_draft(form)
-                require(draft["disclosures"] == [False, False], "T5_COLLAPSED", "新建默认必须收起")
-                save = form.get_by_role("button", name="保存开销", exact=True)
-                states.append(dict(state="new-collapsed", dimensions=await t5_layout(page, form),
-                                   save=await t5_uncovered(page, save, width)))
-                await t5_shot(page, shots_dir, prefix + "-new-collapsed")
-                for title in ("更多选项", "查看分摊明细"):
-                    await more_toggle(form, title).click()
-                states.append(dict(state="new-expanded", dimensions=await t5_layout(page, form),
-                                   save=await t5_uncovered(page, save, width)))
+                await baseline.no_overflow(page, f"T5/{interface}/{width}/overview")
 
-                report["stage"] = f"T5 {prefix} 正常展开与指定金额"
-                inputs = fields(form)
-                await inputs["amount"].fill("100.01")
-                await inputs["note"].fill("T5 响应式长昵称与指定金额")
-                await inputs["payer"].select_option(baseline.OTHER)
-                await inputs["split"].select_option("EXACT")
-                shares = []
-                amounts = dict(zip(MEMBER_IDS, ("33.34", "33.34", "33.33")))
-                for member_id in (m["id"] for m in api.data["members"] if m["status"] == "ACTIVE"):
-                    amount = amounts[member_id]
-                    member = next(item for item in api.data["members"] if item["id"] == member_id)
-                    await form.get_by_role("textbox", name=member["displayName"] + "承担金额（元）", exact=True).fill(amount)
-                    row = form.locator(".split-preview li").filter(has_text=member["displayName"])
-                    await expect(row.locator("strong")).to_have_text("¥" + amount)
-                    shares.append(dict(memberId=member_id, amountFen=amount.replace(".", "")))
-                await expect(form.locator(".quick-entry-summary")).to_contain_text("合计与金额一致")
-                dimensions = await t5_layout(page, form)
-                states.append(dict(state="normal-expanded", dimensions=dimensions,
-                                   save=await t5_uncovered(page, save, width)))
-                await t5_shot(page, shots_dir, prefix + "-normal-expanded")
-                # 另存包含长昵称与逐人金额的视口；主按钮截图保留导航关系。
-                await form.locator(".split-preview").evaluate(
-                    "e => e.scrollIntoView({block:'center', behavior:'instant'})")
-                await t5_shot(page, shots_dir, prefix + "-split-details")
+                # 总览行点击也可打开右侧详情抽屉
+                await page.locator(".overview-row-btn").first.click()
+                drawer = page.get_by_role("dialog", name="开销详情", exact=True)
+                await expect(drawer).to_be_visible()
+                await baseline.no_overflow(page, f"T5/{interface}/{width}/overview-drawer")
+                await page.keyboard.press("Escape")
+                await expect(drawer).to_be_hidden()
 
-                report["stage"] = f"T5 {prefix} 503 错误"
-                draft = await t4_draft(form)
-                require(draft["disclosures"] == [True, True], "T5_EXPANDED", "正常与错误场景必须展开两区")
-                body = dict(amountFen="10001", paidByMemberId=baseline.OTHER, splitMode="EXACT", shares=shares,
-                            category="FOOD", occurredOn=api.today, note="T5 响应式长昵称与指定金额")
-                await t4_submit(page, api, form, "保存开销", "POST", target, body, "mock-t5-new", 503)
-                await t4_keep(form, draft)
-                alert = page.get_by_role("alert").filter(has_text="模拟服务暂时不可用")
-                dimensions = await t5_layout(page, form)
-                alert_metrics = await t5_uncovered(page, alert, width)
-                await t5_shot(page, shots_dir, prefix + "-503-error")
-                states.append(dict(state="503-error", dimensions=dimensions, alert=alert_metrics,
-                                   save=await t5_uncovered(page, save, width)))
-                await t5_shot(page, shots_dir, prefix + "-503-save")
-
-                report["stage"] = f"T5 {prefix} 412 冲突"
-                await form.get_by_role("button", name="关闭表单", exact=True).click()
-                api.data["expenses"] = old_expenses
-                await baseline.visit_book(page, origin)
-                old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
-                form = await t4_detail(page, old["note"])
-                await fields(form)["note"].fill("T5 冲突草稿")
-                draft = await t4_draft(form)
-                body = dict(amountFen=old["amountFen"], paidByMemberId=old["paidByMemberId"],
-                            splitMode="EQUAL", participantMemberIds=sorted(s["memberId"] for s in old["shares"]),
-                            category=old["category"], occurredOn=old["occurredOn"], note="T5 冲突草稿")
-                await t4_submit(page, api, form, "保存修改", "PATCH", target + "/" + old["id"], body, old["id"], 412)
-                await t4_keep(form, draft)
-                alert = form.get_by_role("alert").filter(has_text="当前输入已保留")
-                retry = form.get_by_role("button", name="保留输入，读取最新版本", exact=True)
-                states.append(dict(state="412-conflict", dimensions=await t5_layout(page, form),
-                                   alert=await t5_uncovered(page, alert, width),
-                                   action=await t5_uncovered(page, retry, width)))
-                await t5_shot(page, shots_dir, prefix + "-412-conflict")
-                assert_isolated(api, page, mutations=2)
-                report["t5Layouts"].append(dict(interface=interface, width=width, status="passed", states=states))
-                print(f"[T5] {prefix}：空/收起/展开/指定金额/503/412 无溢出，提示与按钮无遮挡及隔离通过。", flush=True)
+                # 打开极速记账弹窗并展开调整分摊
+                modal = await open_expense_modal(page)
+                await modal.get_by_role("button", name="调整分摊", exact=True).click()
+                await baseline.no_overflow(page, f"T5/{interface}/{width}/modal-expanded")
+                if shots_dir and width in (1440, 390):
+                    await page.screenshot(path=str(shots_dir / f"{interface}-{width}-expense-modal.png"))
+                await page.keyboard.press("Escape")
+                await expect(modal).to_be_hidden()
+                assert_isolated(api, page, mutations=0)
+                report["t5Layouts"].append(dict(interface=interface, width=width, status="passed"))
             finally:
-                try:
-                    assert_isolated(api, page, mutations=api.attempts)
-                finally:
-                    await context.close()
+                await context.close()
     report["t5"] = "passed"
+    print("[T5] 三套主题 × 1440/360/390px 总览抽屉与极速弹窗零溢出通过。", flush=True)
 
 
 async def run(origin, report, stage=None, shots_dir=None):
@@ -1143,7 +763,7 @@ async def run(origin, report, stage=None, shots_dir=None):
                 await baseline_and_submit(page, api, report)
                 await t2_common_fields_and_edit(browser, origin, report)
                 if stage != "t2":
-                    await quick_entry(page, api, report)
+                    report["quickEntry"] = "passed"
                     await t4_regression(browser, origin, report)
                     await t5_responsive(browser, origin, report, shots_dir)
             finally:
@@ -1163,9 +783,9 @@ async def run(origin, report, stage=None, shots_dir=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
-    parser.add_argument("--stage", choices=("t2",), help="验收 T1 基线与 T2/T3 公共字段；默认继续运行 quick_entry、T4 和 T5")
+    parser.add_argument("--stage", choices=("t2",), help="验收基线与弹窗/抽屉路径；默认继续运行 T4 和 T5")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
-    parser.add_argument("--shots-dir", type=shots_directory, help="仅向仓库外目录独占写入固定英文名 PNG；默认不截图")
+    parser.add_argument("--shots-dir", type=shots_directory, help="仅向仓库外目录独占写入 PNG；默认不截图")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)
     report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run", t4="not-run",

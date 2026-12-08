@@ -82,7 +82,10 @@ async def check_routes(browser, origin, interface):
 
         await nav.get_by_role("button", name=re.compile("记一笔")).click()
         await expect(page).to_have_url(re.compile(r"[?&]tab=expenses(?:&|$)"))
-        await expect(page.locator('section[aria-label="开销录入表单"]')).to_be_visible()
+        modal = page.get_by_role("dialog", name="记一笔", exact=True)
+        await expect(modal).to_be_visible()
+        await page.keyboard.press("Escape")
+        await expect(modal).to_be_hidden()
         baseline.assert_isolated(api, page)
     finally:
         await context.close()

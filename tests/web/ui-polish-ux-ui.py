@@ -245,8 +245,12 @@ async def content_states(browser, origin, shots_dir):
         await expect(page.get_by_role("button", name="＋ 记一笔", exact=True)).to_be_hidden()
         await expect(nav.get_by_role("button", name="记一笔开销", exact=True)).to_be_visible()
         await nav.get_by_role("button", name="记一笔开销", exact=True).click()
-        await expect(page.locator('section[aria-label="开销录入表单"]')).to_be_visible()
+        modal = page.get_by_role("dialog", name="记一笔", exact=True)
+        await expect(modal).to_be_visible()
+        await expect(page).to_have_url(re.compile(r"[?&]tab=overview(?:&|$)"))
         await expect(page).to_have_url(re.compile(r"[?&]keep=original(?:&|$)"))
+        await page.keyboard.press("Escape")
+        await expect(modal).to_be_hidden()
         baseline.assert_isolated(api, page, mutations=0)
     finally:
         await context.close()
@@ -934,11 +938,32 @@ T15_TEXT_LAYOUT = """el => {
 }"""
 
 
+T15_AMOUNT_LAYOUT = """el => {
+    const tops = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const bounds = el.getBoundingClientRect();
+    let fits = el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (!rect.width) continue;
+        tops.push(rect.top);
+        fits &&= rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
+                 rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+      }
+    }
+    const singleLine = tops.length > 0 && (Math.max(...tops) - Math.min(...tops)) < 8;
+    return { singleLine, fits, nowrap: getComputedStyle(el).whiteSpace === 'nowrap' };
+}"""
+
+
 async def assert_t15_amounts(amounts, expected, label):
     await expect(amounts).to_have_text(expected)
     for amount in await amounts.all():
-        layout = await amount.evaluate(T15_TEXT_LAYOUT)
-        assert layout == dict(rows=1, fits=True, nowrap=True), f"{label} 金额折行或裁切：{layout}"
+        layout = await amount.evaluate(T15_AMOUNT_LAYOUT)
+        assert layout == dict(singleLine=True, fits=True, nowrap=True), f"{label} 金额折行或裁切：{layout}"
 
 
 async def assert_t15_clearance(page, last, label):
@@ -971,44 +996,39 @@ async def expense_row_layout(page, width, label):
                    return range.getClientRects().length; }"""
     ) > 1, f"{label} 长用途未换行"
     for row in await rows.all():
-        detail = row.get_by_role("button", name="查看详情", exact=True)
+        detail = row.locator(".expense-row-trigger")
         await expect(detail).to_have_attribute("type", "button")
         await expect(detail).to_be_enabled()
-        layout = await detail.evaluate(T15_TEXT_LAYOUT)
-        assert layout["fits"] and layout["rows"] == 1, f"{label} 详情按钮文字裁切：{layout}"
-        if width <= 700:
-            date, button, description, amount = [
-                await node.bounding_box() for node in (
-                    row.locator(".expense-date"), detail,
-                    row.locator(".expense-description"), row.locator(".row-amount")
-                )
-            ]
-            assert date and button and description and amount, label
-            assert button["height"] >= 44 and button["y"] <= date["y"], label
-            assert date["y"] + date["height"] <= button["y"] + button["height"] + 1, label
-            assert description["y"] >= button["y"] + button["height"] - 1, label
-            assert abs(description["y"] - amount["y"]) <= 1, f"{label} 描述和金额分行"
-            assert description["x"] + description["width"] <= amount["x"] + 1, label
+        trigger_box = await detail.bounding_box()
+        assert trigger_box and trigger_box["height"] >= 44, f"{label} 明细行触控高度不足 44px"
+        description, amount = [
+            await node.bounding_box() for node in (
+                row.locator(".expense-description"), row.locator(".row-amount")
+            )
+        ]
+        assert description and amount, label
+        assert description["x"] + description["width"] <= amount["x"] + 1, label
     await assert_t15_clearance(page, rows.last, label)
 
 
 async def expense_details_keyboard(page, api):
-    details = page.locator(".expense-rows > li:visible").get_by_role("button", name="查看详情", exact=True)
-    await page.locator(".expense-filter-disclosure > summary:visible").focus()
+    details = page.locator(".expense-rows > li:visible .expense-row-trigger")
+    await page.locator(".date-filter-toggle:visible").focus()
     await page.keyboard.press("Tab")
     await expect(details.first).to_be_focused()
-    editor = page.get_by_role("region", name="开销录入表单", exact=True)
+    drawer = page.get_by_role("dialog", name="开销详情", exact=True)
     try:
         async with page.expect_request(lambda request: is_settlement_get(request, "expenses/mock-expense")):
             await page.keyboard.press("Enter")
-        for detail in await details.all():
-            await expect(detail).to_be_disabled()
-        await expect(editor).to_be_hidden()
+        await expect(drawer).to_be_visible()
+        await expect(drawer.get_by_role("status").filter(has_text="正在读取开销详情")).to_be_visible()
     finally:
         api.detail_gate.set()
-    await expect(editor.get_by_role("heading", name="开销详情", exact=True)).to_be_visible()
-    await expect(editor.get_by_label("开销金额（元）", exact=True)).to_have_value("120.00")
-    await expect(details.first).to_be_enabled()
+    await expect(drawer.get_by_role("heading", name="开销详情", exact=True)).to_be_visible()
+    await expect(drawer.get_by_label("开销金额（元）", exact=True)).to_have_value("120.00")
+    await page.keyboard.press("Escape")
+    await expect(drawer).to_be_hidden()
+    await expect(details.first).to_be_focused()
 
 
 async def overview_expense_layout(page, recent, width, label):
@@ -1028,7 +1048,7 @@ async def overview_expense_layout(page, recent, width, label):
         summary, amount = [await row.locator(selector).bounding_box() for selector in
                            (".overview-expense-copy", ".overview-expense-amount")]
         assert summary and amount and summary["x"] + summary["width"] <= amount["x"] + 1, label
-    view_all = recent.get_by_role("button", name="查看全部明细 →", exact=True)
+    view_all = recent.get_by_role("button", name="查看全部 →", exact=True)
     button = await view_all.bounding_box()
     first = await rows.first.bounding_box()
     assert button and first and button["y"] + button["height"] <= first["y"] + 1, label
@@ -1318,7 +1338,7 @@ async def t19_expense_report_cases(browser, origin):
                 headers = page.locator(".expense-rows > li > .expense-month-header")
                 november = re.compile(r"^2026年11月\s*已加载 2 笔 · 小计 ¥1000000000000012\.01$")
                 await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 1 笔有效$")])
-                await expect(page.locator(".expense-category > .category-dot[data-category='TRANSPORT']")).to_be_visible()
+                await expect(page.locator(".expense-rows .category-badge[data-kind='TRANSPORT']")).to_be_visible()
                 await no_overflow(page, f"{label}/expenses")
                 await page.get_by_role("button", name="加载更多", exact=True).click()
                 await expect(page.locator(".expense-rows > li")).to_have_count(5)

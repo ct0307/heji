@@ -301,39 +301,11 @@ fieldset { min-width: 0; }
 .pending-shortcut:hover { background: var(--bg-accent-soft); }
 .pending-shortcut > strong { color: var(--brand-primary); }
 .sync-status { color: var(--muted); font-size: 12px; line-height: 1.6; }
-.finance-columns, .overview-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
-.overview-columns { grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); }
-.overview-page { gap: 28px; }
+.finance-columns, .overview-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.overview-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+.overview-page { gap: 24px; }
 .settlement-columns { align-items: start; }
 .book-content > div > .panel, .book-content > div > .finance-columns { margin-bottom: 28px; }
-.expense-editor { border-top: 3px solid var(--accent); }
-.amount-input { min-height: 68px; font-family: var(--number-font); font-size: 32px; font-variant-numeric: tabular-nums; background: var(--page); }
-.quick-entry-primary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-.quick-entry-primary > label:last-of-type, .quick-entry-summary { grid-column: 1 / -1; }
-.quick-entry-primary input, .quick-entry-primary select, .quick-entry-primary textarea { width: 100%; }
-.quick-entry-summary { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); font-size: 13px; overflow-wrap: anywhere; }
-.quick-entry-summary p { margin: 6px 0 0; }
-.quick-entry-defaults { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); }
-.quick-entry-defaults > span { min-width: 0; max-width: 100%; }
-/* 新建支出原生折叠区；颜色变量同时适配 A/B，关闭时保留表单节点。 */
-.quick-entry-disclosure { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.quick-entry-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px 16px; color: var(--accent); background: var(--accent-soft); border-radius: inherit; font-weight: 600; cursor: pointer; list-style: none; }
-.quick-entry-disclosure > summary::-webkit-details-marker { display: none; }
-.quick-entry-disclosure > summary::after { content: ''; width: 8px; height: 8px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
-.quick-entry-disclosure[open] > summary { border-bottom: 1px solid var(--line); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.quick-entry-disclosure[open] > summary::after { transform: rotate(225deg); }
-.quick-entry-disclosure > fieldset, .quick-entry-disclosure > .split-preview { margin: 0; padding: 16px; }
-.quick-entry-disclosure > .split-preview { border: 0; border-radius: 0 0 var(--radius) var(--radius); }
-.quick-entry-disclosure input:not([type='checkbox']), .quick-entry-disclosure select { width: 100%; max-width: 100%; }
-.quick-entry-disclosure .check-label { min-width: 0; }
-.quick-entry-disclosure .check-label input { flex: none; }
-.quick-entry-disclosure .share-entry { flex: 0 1 120px; min-width: 0; }
-@media (max-width: 700px) {
-  .quick-entry-disclosure > summary { padding-inline: 12px; }
-  .quick-entry-disclosure > fieldset, .quick-entry-disclosure > .split-preview { padding: 12px; }
-  .quick-entry-disclosure .participant-row { flex-wrap: wrap; }
-  .quick-entry-disclosure .share-entry { margin-left: auto; }
-}
 .form-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .participants { background: var(--page); border-color: var(--line); }
 .participant-row { gap: 16px; }
@@ -344,65 +316,107 @@ fieldset { min-width: 0; }
 .split-preview li, .participant-row { min-width: 0; }
 .split-preview > p, .split-preview li > span, .split-preview li > strong { min-width: 0; overflow-wrap: anywhere; }
 .split-preview li > strong { max-width: 55%; text-align: right; }
-.expense-list .section-title { margin-bottom: 14px; }
-.expense-filter-disclosure { margin-bottom: 6px; border-block: 1px solid var(--line); }
-.expense-filter-disclosure > summary { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 2px 0; color: var(--muted); font-size: 13px; cursor: pointer; list-style: none; }
-.expense-filter-disclosure > summary::-webkit-details-marker { display: none; }
-.filter-icon { width: 17px; height: 17px; flex: none; }
-.filter-label { font-weight: 500; }
-.filter-applied { margin-left: 3px; padding: 1px 7px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
-.filter-chevron { width: 16px; height: 16px; margin-left: auto; transition: transform 140ms ease; }
-.expense-filter-disclosure[open] .filter-chevron { transform: rotate(180deg); }
-.expense-filters { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px; padding: 7px 0 20px; margin-bottom: 0; }
-.expense-rows > li { grid-template-columns: 80px minmax(0, 1fr) auto max-content; gap: 14px; padding: 14px 0; border-color: var(--line); }
-.expense-rows > li > .text-button { grid-column: auto; justify-self: end; min-height: 44px; white-space: nowrap; }
-.expense-rows > li:first-child { border-top: 0; }
-.expense-rows > li.has-month-header { border-top: 0; }
-.expense-rows > li.has-month-header > :is(.expense-date, .expense-description, .row-amount, .text-button) { grid-row: 2; }
+
+/* T22：明细页紧凑胶囊筛选栏与全行可点击手账条目。 */
+.expense-list .section-title { margin-bottom: 16px; }
+.expense-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+.expense-category-filter-pills { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.filter-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 13px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text-secondary); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.filter-pill:hover { background: var(--bg-accent-soft); color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 24%, transparent); }
+.filter-pill.active { background: var(--bg-accent-soft); color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 36%, transparent); font-weight: 600; }
+.date-filter-toggle .is-rotated { transform: rotate(180deg); }
+.expense-date-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--border-hairline); border-radius: var(--radius-control); background: var(--bg-subtle); }
+.date-filter-field { display: grid; gap: 6px; flex: 1 1 160px; min-width: 0; font-size: 12px; color: var(--text-secondary); }
+.date-filter-field input { width: 100%; min-width: 0; background: var(--bg-surface); }
+.date-filter-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.expense-rows { list-style: none; margin: 0; padding: 0; }
+.expense-rows > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 4px 0; border-top: 1px solid var(--border-hairline); }
+.expense-rows > li:first-child { border-top: 0; padding-top: 0; }
+.expense-rows > li.has-month-header { border-top: 0; padding-top: 14px; }
+.expense-rows > li:first-child.has-month-header { padding-top: 0; }
 .expense-month-header {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--muted);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 4px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-muted);
   font-size: 12px;
   line-height: 1.5;
 }
-.expense-month-header strong { color: var(--ink); }
+.expense-month-header strong { color: var(--text-primary); font-size: 13px; }
 .expense-month-header > span { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.expense-date, .expense-description > p { color: var(--muted); font-size: 12px; }
-.expense-description { min-width: 0; }
-.expense-description > strong { font-size: 15px; font-weight: 600; line-height: 1.5; }
-.expense-description > p { margin-top: 4px; }
-.expense-byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; line-height: 1.6; }
-.expense-byline > span { min-width: 0; overflow-wrap: anywhere; }
-.expense-category { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.expense-description > strong .expense-category { color: inherit; font-size: inherit; }
-.category-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 6px;
-  border-radius: 50%;
-  vertical-align: .14em;
-  background: var(--category-color, var(--accent));
+.expense-row-trigger {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--transition-soft);
 }
+.expense-row-trigger:hover { background: var(--bg-subtle); }
+.expense-rows > li.is-newly-saved .expense-row-trigger { animation: expense-saved-flash 1.2s ease-out both; }
+@keyframes expense-saved-flash {
+  from { background-color: var(--status-receivable-bg); }
+  to { background-color: transparent; }
+}
+.expense-date, .expense-description > p { color: var(--text-secondary); font-size: 12px; }
+.expense-description { min-width: 0; }
+.expense-description > strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.expense-description > p { margin-top: 3px; }
+.expense-byline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; line-height: 1.5; }
+.expense-byline > span { min-width: 0; overflow-wrap: anywhere; }
+.expense-category { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
+.expense-load-more { margin-top: 16px; }
 [data-category='FOOD'] { --category-color: var(--cat-food); }
 [data-category='TRANSPORT'] { --category-color: var(--cat-transport); }
 [data-category='HOUSING'] { --category-color: var(--cat-housing); }
 [data-category='OTHER'] { --category-color: var(--cat-other); }
-.row-amount { min-width: 0; font-family: var(--number-font); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em; white-space: normal; overflow-wrap: anywhere; text-align: right; }
-.expense-rows .row-amount { white-space: nowrap; }
-.voided { color: var(--muted); }
-.overview-expense-list > li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; padding: 11px 0; }
-.overview-expense-copy, .overview-expense-copy strong, .overview-expense-copy span { min-width: 0; overflow-wrap: anywhere; }
+.row-amount { min-width: 0; font-family: var(--number-font); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; text-align: right; }
+.voided { color: var(--text-muted); text-decoration: line-through; opacity: 0.72; }
+
+/* T22：总览 Bento 最近开销行与成员净额胶囊。 */
+.overview-expense-list > li { display: block; padding: 3px 0; border-top: 1px solid var(--border-hairline); }
+.overview-expense-list > li:first-child { border-top: 0; padding-top: 0; }
+.overview-row-btn {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--transition-soft);
+}
+.overview-row-btn:hover { background: var(--bg-subtle); }
+.overview-expense-copy { display: grid; gap: 3px; min-width: 0; }
+.overview-expense-copy strong { font-size: 14px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.overview-expense-byline { font-size: 12px; color: var(--text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
+.overview-expense-byline time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .overview-expense-amount { white-space: nowrap; flex-shrink: 0; text-align: right; }
-.overview-member-list > li > span { min-width: 0; overflow-wrap: anywhere; }
-.overview-member-list > li > strong { white-space: nowrap; }
+.overview-member-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border-hairline); }
+.overview-member-list > li:first-child { border-top: 0; padding-top: 0; }
+.overview-member-identity { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.overview-member-name { font-size: 14px; font-weight: 500; color: var(--text-primary); min-width: 0; overflow-wrap: anywhere; }
+.balance-pill { flex: none; display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.balance-pill.receivable { color: var(--status-receivable-fg); background: var(--status-receivable-bg); }
+.balance-pill.payable { color: var(--status-payable-fg); background: var(--status-payable-bg); }
+.balance-pill.settled { color: var(--text-secondary); background: var(--bg-subtle); }
+.overview-member-footnote { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border-hairline); }
 .empty-inline { padding: 34px 0 30px; font-size: 15px; line-height: 1.8; }
 .empty-inline p { max-width: 480px; font-size: 13px; }
 .balance-list > li { border-color: var(--line); padding: 16px 0; font-size: 14px; align-items: baseline; }
@@ -550,28 +564,21 @@ fieldset { min-width: 0; }
   .sync-status { font-size: 12px; margin-top: 0; margin-bottom: 10px; }
   .book-content > div > .panel, .book-content > div > .finance-columns { margin-bottom: 19px; }
   .finance-columns { gap: 19px; }
-  .quick-entry-primary { grid-template-columns: minmax(0, 1fr); }
   .form-pair, .period-filters { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .section-title { gap: 12px; align-items: flex-start; }
   .expense-list .section-title { margin-bottom: 12px; }
   .section-title > .secondary { font-size: 13px; padding-inline: 11px; }
   .section-title > .text-button { flex: 0 0 auto; }
   .section-title .status-pill { max-width: 120px; text-align: center; }
-  .expense-filter-disclosure > summary { flex-wrap: wrap; gap: 6px 8px; }
-  .filter-chevron { flex: none; }
-  .filter-applied { margin-left: 0; }
-  .expense-filters { gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .expense-filters > label:first-child, .expense-filters > button { grid-column: 1 / -1; }
-  .expense-rows > li { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 10px 0 12px; }
-  .expense-rows > li > .expense-date { grid-column: 1; grid-row: 1; align-self: center; }
-  .expense-rows > li > .text-button { grid-column: 2; grid-row: 1; }
-  .expense-rows > li > .expense-description { grid-column: 1; grid-row: 2; align-self: start; }
-  .expense-rows > li > .row-amount { grid-column: 2; grid-row: 2; align-self: start; }
-  .expense-rows > li.has-month-header > :is(.expense-description, .row-amount) { grid-row: 3; }
+  .expense-filter-bar { gap: 8px; }
+  .expense-date-panel { padding: 12px; }
+  .date-filter-actions { width: 100%; }
+  .date-filter-actions > button { flex: 1; }
+  .expense-row-trigger { padding: 10px 6px; gap: 10px; }
   .expense-month-header { font-size: 11px; }
-  .overview-expense-list > li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; }
+  .overview-row-btn { padding: 9px 6px; gap: 10px; }
   .overview-expense-amount { font-size: 14px; }
-  .row-amount { font-size: 21px; }
+  .row-amount { font-size: 18px; }
   .participants { padding: 15px; }
   .participant-row { gap: 10px; }
   .share-entry { max-width: 105px; }

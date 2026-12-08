@@ -608,7 +608,7 @@ fieldset { min-width: 0; }
   .panel { padding: 22px; }
   .page-heading { align-items: flex-start; gap: 14px; margin-bottom: 20px; }
   .book-heading { margin-top: 6px; margin-bottom: 12px; }
-  .book-utility-bar { align-items: flex-start; flex-wrap: wrap; gap: 3px 12px; margin-bottom: 2px; }
+  .book-utility-bar { align-items: center; flex-wrap: wrap; gap: 3px 12px; margin-bottom: 2px; }
   .book-utility-bar .sync-status { flex: 1 1 210px; min-width: 0; overflow-wrap: anywhere; }
   .book-heading { margin-top: 2px; margin-bottom: 8px; }
   .book-heading .heading-actions { margin-top: 8px; gap: 18px; }

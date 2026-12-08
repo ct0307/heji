@@ -64,8 +64,12 @@ export function saveLedgerCover(bookId: string, emoji: string, storage?: Appeara
     let mappings: Record<string, unknown> = {};
     const saved = storage.getItem(LEDGER_COVER_STORAGE_KEY);
     if (saved) {
-      const parsed: unknown = JSON.parse(saved);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) mappings = parsed as Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) mappings = parsed as Record<string, unknown>;
+      } catch {
+        mappings = {};
+      }
     }
     storage.setItem(LEDGER_COVER_STORAGE_KEY, JSON.stringify({ ...mappings, [bookId]: emoji }));
     return true;

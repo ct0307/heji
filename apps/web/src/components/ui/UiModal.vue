@@ -6,28 +6,27 @@ interface DialogLayer {
   dialogEl: Readonly<Ref<HTMLDialogElement | null>>;
   previousFocus: Element | null;
   ownerLayer: DialogLayer | null;
+  pendingResyncCloses: number;
 }
 
 const dialogLayers: DialogLayer[] = [];
 const overflowProperties = ['overflow-x', 'overflow-y'] as const;
 let lockedCount = 0;
-let resyncingLayers = false;
 let originalOverflow: { property: string; value: string; priority: string }[] = [];
 
 function resyncTopLayersFrom(startIndex: number) {
   if (startIndex < 0 || startIndex >= dialogLayers.length) return;
-  resyncingLayers = true;
-  try {
-    for (let i = dialogLayers.length - 1; i > startIndex; i--) {
-      const dialog = dialogLayers[i]!.dialogEl.value;
-      if (dialog?.open) dialog.close();
+  for (let i = dialogLayers.length - 1; i > startIndex; i--) {
+    const upperLayer = dialogLayers[i]!;
+    const dialog = upperLayer.dialogEl.value;
+    if (dialog?.open) {
+      upperLayer.pendingResyncCloses++;
+      dialog.close();
     }
-    for (let i = startIndex; i < dialogLayers.length; i++) {
-      const dialog = dialogLayers[i]!.dialogEl.value;
-      if (dialog && !dialog.open) dialog.showModal();
-    }
-  } finally {
-    resyncingLayers = false;
+  }
+  for (let i = startIndex; i < dialogLayers.length; i++) {
+    const dialog = dialogLayers[i]!.dialogEl.value;
+    if (dialog && !dialog.open) dialog.showModal();
   }
 }
 
@@ -57,7 +56,7 @@ export function useDialogLayer(
     }
     lockedCount++;
 
-    const layer: DialogLayer = { panel, dialogEl, previousFocus: null, ownerLayer: null };
+    const layer: DialogLayer = { panel, dialogEl, previousFocus: null, ownerLayer: null, pendingResyncCloses: 0 };
     let active = true;
     let released = false;
 
@@ -108,7 +107,11 @@ export function useDialogLayer(
     }
 
     function handleNativeClose() {
-      if (resyncingLayers || released || !active) return;
+      if (layer.pendingResyncCloses > 0) {
+        layer.pendingResyncCloses--;
+        return;
+      }
+      if (released || !active || dialogEl.value?.open) return;
       const index = dialogLayers.indexOf(layer);
       if (props.locked) {
         if (props.open && index !== -1) resyncTopLayersFrom(index);

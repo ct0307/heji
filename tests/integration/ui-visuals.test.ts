@@ -72,8 +72,12 @@ test('封面读写拒绝白名单以外的 Emoji', () => {
   assert.equal(resolveLedgerCover('trip', '旅行', storage), '✈️');
 });
 
-test('封面数据损坏或存储不可用时安全回退', () => {
+test('封面数据损坏可自愈重建，存储不可用时安全回退', () => {
   const brokenJson = memory('{');
+  assert.equal(resolveLedgerCover('trip', '旅行', brokenJson), '🌿');
+  assert.equal(saveLedgerCover('trip', '✈️', brokenJson), true);
+  assert.equal(resolveLedgerCover('trip', '旅行', brokenJson), '✈️');
+
   let writesAfterReadError = 0;
   const readError: AppearanceStorage = {
     getItem() { throw new Error('不可读取'); },
@@ -83,7 +87,7 @@ test('封面数据损坏或存储不可用时安全回退', () => {
     getItem: () => null,
     setItem() { throw new Error('不可写入'); },
   };
-  for (const storage of [brokenJson, readError, writeError, undefined]) {
+  for (const storage of [readError, writeError, undefined]) {
     assert.equal(resolveLedgerCover('trip', '旅行', storage), '🌿');
     assert.equal(saveLedgerCover('trip', '✈️', storage), false);
   }

@@ -1,5 +1,11 @@
 # 开发进度
 
+## 2026-12-08 邀请本地二维码 T9 完成（T1–T15 队列全部收口）
+
+- 用户单独批准采用 `uqr@0.1.3`（MIT，npm 官方源，0 传递依赖，无安装生命周期脚本）。安装时禁用脚本并锁定版本，`npm.cmd audit` 报 0 漏洞。实现及修订提交为 `a8993b9`、`2d1cd25`。
+- 宿主 `npm.cmd test` 203/203 通过。`invitation-join-ui.py`（15/15）、`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py` 四套隔离回归均通过。
+- 独立只读终审未发现 P0/P1，保留 3 项可选 P2。隔离验收覆盖本地渲染和矩阵一致性，未连接或写入真实 API/数据库。跨设备扫码与生产部署仍未实测。详见 `docs/TASKS.md` 的 T9 完成记录。
+
 ## 2026-12-07 UI 视觉与交互抛光 T12–T15 完成
 - T12–T15 按单任务流程串行完成并通过独立只读审查；提交记录见 `docs/TASKS.md`，本轮实现提交为 T15 `5094ad9`（基线 `9a652e0`）。
 - 宿主验证：`npm.cmd test` 198/198、`npm.cmd run typecheck`、标准 `npm.cmd run build`（62 模块，1.14s）、Python 编译与 `git diff --check` 均通过。

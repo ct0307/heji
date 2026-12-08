@@ -123,10 +123,18 @@
 
 ### T9 — 评估并实现本地二维码（依赖门禁）
 
-- 状态：阻塞（等待单独依赖许可）
+- 状态：完成
 - 前置：先向用户说明包名、npm 来源、用途和安装脚本风险，取得本任务的明确许可并完成审计。
 - 范围：在浏览器本地生成与邀请链接相同内容的二维码；不调用外部二维码服务。
 - Done When：编码内容与复制链接一致；回环地址明确标记仅本机可用；无外部请求；未获许可时保持阻塞，不安装依赖。
+
+完成记录：
+- 基线：`852836f`
+- 依赖许可与审计：用户明确批准采用 `uqr@0.1.3`（MIT，npm 官方源 `https://registry.npmjs.org/uqr/-/uqr-0.1.3.tgz`，0 传递依赖，无 `preinstall`/`install`/`postinstall` 生命周期脚本）。执行 `npm.cmd install --ignore-scripts --save-exact --workspace @heji/web uqr@0.1.3` 后，`npm.cmd audit` 报 0 漏洞，`package-lock.json` 仅新增 `node_modules/uqr` 一项。
+- 提交：`a8993b9`（`feat(web): add local invitation QR code with loopback notice using uqr (T9)`）、`2d1cd25`（`fix(web): harden QR origin/link strictness and mock-book-b test routes (T9)`）
+- 改动文件：`apps/web/package.json`、`package-lock.json`、`apps/web/src/invitation-qr.ts`、`apps/web/src/components/InvitationQr.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/appearance.css`、`tests/integration/invitation-qr.test.ts`、`tests/web/invitation-join-ui.py`、`docs/TASKS.md`、`docs/development/invitation-join-ux-plan.md`、`docs/development/task_plan.md`、`docs/development/progress.md`
+- 验证：宿主 `npm.cmd test` 203/203 通过（含 `invitation-qr.test.ts` 5/5）、`npm.cmd run typecheck` 通过、标准 `npm.cmd run build`（66 模块，1.44s）通过，`python -X utf8 -m py_compile tests/web/invitation-join-ui.py` 与 `git diff --check` 通过。宿主临时隔离 Vite（`127.0.0.1:58146`，测后 `PORT_58146_LISTEN=0`）下运行 `tests/web/invitation-join-ui.py`（15/15 PASS，零事件监听器异常，覆盖本地 SVG 渲染与剪贴板/复制链接逐字符一致、回环地址「仅本机可用」提示、键盘展开/收起、撤销后生成 `TOKEN_B` 默认收起且矩阵更新、切换账本清除旧二维码、零外部请求、存储与控制台零 token 泄露、A/B × 1440/360/390 无溢出），以及 `tests/web/ui-polish-ux-ui.py`、`tests/web/mobile-book-navigation-ui.py` 与 `tests/web/expense-quick-entry-ui.py`，全部通过（退出 0）。实际目检 2 张仓库外临时 PNG 截图（`a-390-members-qr.png`、`b-1440-members-qr.png`），确认无溢出、白底静区锐利、回环提示清晰。所有接口/WS 隔离，无真实 API/数据库连接或写入。真实跨设备扫码与生产验收仍未实测。
+- Reviewer：首轮独立只读审查（基线 `852836f`，目标 `a8993b9`）零 P0/P1，提出 4 项 P2（非法 `origin` 尾部反斜杠/`@` 拒绝、拒绝含首尾空白链接以保持与复制逐字一致、补齐撤销后再生成新邀请与切账本清理断言、补核 `package-lock.json`）。收口并补齐完整锁文件差异与上下文后，经全新独立只读 Reviewer 终审（基线 `852836f`，目标 `2d1cd25`，完整覆盖上述 8 个实现与测试文件，已排除工作区 `docs/GEMINI-CODEX-WORKFLOW.md` 与 `.planning/`），未发现 P0/P1 问题，保留 3 项不阻断交付的可选 P2（`InvitationQr.vue` 降级分支文案、可选模拟截图遮罩二维码、独立第三方解码器反向解码断言）。
 
 ### T10 — 完成邀请流程隔离浏览器验收
 

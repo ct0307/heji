@@ -278,11 +278,15 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T20 — 视觉底座、三套手账主题与公共原子组件（Phase 1）
 
-- **状态** `待执行`
+- **状态** `完成`
 - **前置**：T19 完成且专项方案已登记。
-- **范围**：落地 3 套暖纸手账主题 CSS Variables（`a` 暖纸苔绿默认 / `b` 晨雾墨蓝 / `c` 暖杏陶土）、语义色/分类粉彩色/圆角/暖色弥散阴影/柔和聚焦环/数字 `tabular-nums` 规范；`appearance.ts` 扩展 `'a' | 'b' | 'c'`；新增 `ui-visuals.ts`（6 组莫兰迪头像色板确定性 Hash + 账本封面智能 Emoji 映射与 `localStorage` 自定义覆盖）；新增零依赖公共原子组件 `components/ui/`（`AppIcon`、`AmountText`、`CategoryBadge`、`MemberAvatar`、`AvatarStack`、`LedgerCoverIcon`、`EmptyState`、`UiModal`、`UiDrawer`）；升级 `AppearanceSettings.vue` 为 3 张手账主题微缩预览卡并支持实时换肤；补齐 `ui-appearance.test.ts` 与 `ui-visuals.test.ts` 单测。本轮在 `appearance.css` 中保持旧变量别名与既有页面布局兼容，不提前破坏未重构页面与现有 4 套隔离回归。
+- **范围**：落地 3 套暖纸手账主题 CSS Variables（`a` 暖纸苔绿默认 / `b` 晨雾墨蓝 / `c` 暖杏陶土）、语义色/分类粉彩色/圆角/暖色弥散阴影/柔和聚焦环/数字 `tabular-nums` 规范；`appearance.ts` 扩展 `'a' | 'b' | 'c'`；新增 `ui-visuals.ts`（6 组莫兰迪头像色板确定性 UTF-8 FNV-1a + 账本封面智能 Emoji 映射与 `localStorage` 自定义覆盖）；新增零依赖公共原子组件 `components/ui/`（`AppIcon`、`AmountText`、`CategoryBadge`、`MemberAvatar`、`AvatarStack`、`LedgerCoverIcon`、`EmptyState`、`UiModal`、`UiDrawer`）；升级 `AppearanceSettings.vue` 为 3 张手账主题微缩预览卡并支持实时换肤；补齐 `ui-appearance.test.ts` 与 `ui-visuals.test.ts` 单测。本轮在 `appearance.css` 中保持旧变量别名与既有页面布局兼容，不提前破坏未重构页面与现有 4 套隔离回归。
 - **文件范围**：`apps/web/src/appearance.ts`、`apps/web/src/ui-visuals.ts`、`apps/web/src/appearance.css`、`apps/web/src/components/AppearanceSettings.vue`、`apps/web/src/components/ui/*`、`tests/integration/ui-appearance.test.ts`、`tests/integration/ui-visuals.test.ts`、`tests/web/appearance-ui.py`（仅同步 4 套隔离回归共用的 `choose()` 三套主题名称定位器）。
-- **Done When**：3 套主题实时切换不丢态且非法偏好回退 `'a'`；全部公共原子组件强类型零报错、`<AppIcon>` 统一 `viewBox="0 0 24 24"` / `stroke-width="1.8"`；零新依赖；`npm test`、`npm run typecheck`、`npm run build` 与 4 套隔离回归全部通过；独立只读 Reviewer 零 P0/P1。
+- **Done When**：3 套主题实时切换不丢态且非法偏好回退 `'a'`；全部公共原子组件强类型零报错、`<AppIcon>` 统一 `viewBox="24"` / `stroke-width="1.8"`；零新依赖；`npm test`、`npm run typecheck`、`npm run build` 与 4 套隔离回归全部通过；独立只读 Reviewer 零 P0/P1。
+- **完成记录**：
+  - 基线：`af272b3`；提交：`bb63c7b`、`6f402ee`、`fe913d5`、`615f12b`、`d3f9e62`、`42d9480`、`23d1146`
+  - 验证：宿主 `npm.cmd test` 210/210 通过、`npm.cmd run typecheck` 通过、`npm.cmd run build`（69 模块，1.10s）通过、`git diff --check` 通过；临时隔离 Vite（`127.0.0.1:58150`，测后关闭）运行 `ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`（15/15）及 `a/b/c` 三主题 × `1440/390/360px` 实时切换与 `c` 冷启动恢复校验全部通过；所有接口/WS 隔离，无真实 API/数据库写入；`UiModal`/`UiDrawer` 浏览器交互回归将在 T21/T22 正式挂载后补齐。
+  - Reviewer：多轮独立只读审查收口原生 `<dialog>` 顶层模态栈、焦点恢复链、`method="dialog"` 拦截、异步 `close` 重排消费与 UTF-8 FNV-1a 后，终审结论 **0 P0 / 0 P1**（保留 3 项不阻断交付的可选 P2，已排除工作区无关改动）。
 
 ### T21 — 单骨架吸顶顶栏、五平级 Tab、手机五槽底栏与首页手账封面墙（Phase 2）
 

@@ -232,6 +232,42 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 上述三项既有隔离回归指 `tests/web/appearance-ui.py`、`tests/web/appearance-refinement-ui.py`、`tests/web/mobile-book-navigation-ui.py`；`tests/m4/m4-preview-stale-ui.py` 为真实 API 脚本，仅只读核对并在 `tests/web/**` 隔离覆盖其关键行为，不得把未运行写成通过。验收矩阵及证据输出限制统一遵循专项方案。
 
+## 纸面质感 UI 重构
+
+按 T16 → T17 → T18 → T19 串行执行。各项 Done When 同时要求通过专项方案的 A/B × 1440px、360px、390px 正常、空、错误状态检查，以及 `npm test`、`npm run typecheck`、`npm run build` 和 `tests/web/` 下的 `ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py` 四套隔离回归。 [专项方案与验收要求](development/paper-ledger-ui-plan.md)
+
+### T16 — 建立纸面样式与账本入口
+
+- **状态** `待执行`
+- **前置**为 T15 完成。
+- **范围**包括 A/B Design Tokens、纸面边线、金额与无障碍基础样式，以及账本网格末尾的等高内联虚线新建卡。
+- **文件范围**为 `apps/web/src/appearance.css`、`apps/web/src/views/BooksView.vue`、`tests/web/invitation-join-ui.py`、`tests/web/ui-polish-ux-ui.py`。
+- **Done When** 要求 `data-interface` 纯 CSS 切换不丢态，可见的 `<h2>创建新账本</h2>` 和原表单可用，新建卡位于网格末尾且同排等高。邀请的有效期、一次性、同源、本地 SVG 二维码和回环提示通过回归。
+
+### T17 — 结算双栏联单
+
+- **状态** `待执行`
+- **前置**为 T16 完成。
+- **范围**包括结算双栏联单视觉、确认前后对比和两类转账列表的独立样式。
+- **文件范围**为 `apps/web/src/components/SettlementPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
+- **Done When** 要求保留 `.settlement-columns > section` 与 `align-items: start`，待确认和已确认流水 class 不串位，T14 断言通过。建议仅预填，未确认转账不影响余额，确认前后对比、勾选门禁、30 秒锁窗和 `PREVIEW_STALE` 通过隔离验证。
+
+### T18 — 明细分类与分页月分组
+
+- **状态** `待执行`
+- **前置**为 T17 完成。
+- **范围**包括 6px 低饱和分类色点、文字标签和分页安全的按月分组，沿用服务端筛选和现有接口。
+- **文件范围**为 `apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`tests/web/expense-quick-entry-ui.py`。
+- **Done When** 要求跨页同月归组，有 `nextCursor` 时末月隐藏小计，其余月份显示「已加载 N 笔 · 小计」。验证作废删除线、冻结、归档只读和分页错误重试，快速录入流程通过回归。
+
+### T19 — 统计可视化与终验
+
+- **状态** `待执行`
+- **前置**为 T18 完成。
+- **范围**包括成员垫付与承担的同起点正向双条、手写 Donut SVG，以及 T16–T19 整体验收。
+- **文件范围**为 `apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`。
+- **Done When** 要求双条准确呈现垫付和承担，Donut 与分类明细及 `.category-bar-fill` 共存，超大期间总额在标题区完整显示。零额和大额可读，A/B 桌面与手机视觉复核完成，四套隔离回归全量通过。
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

@@ -512,6 +512,23 @@ async def check_path_variant_navigation_failure(browser, origin):
             await context.close()
 
 
+async def check_join_card(browser, origin):
+    for interface in ("a", "b", "c"):
+        context, page, api = await new_page(browser, origin, interface=interface)
+        try:
+            await page.goto(origin + "/join#" + TOKEN, wait_until="networkidle")
+            await expect(page).to_have_url(origin + "/join")
+            card = page.get_by_role("region", name="模拟合租账本", exact=True)
+            for width in (1440, 390, 360):
+                await page.set_viewport_size(dict(width=width, height=844))
+                await expect(card.get_by_role("button", name="确认加入账本")).to_be_visible()
+                await no_overflow(page)
+            require(not any(r["path"] == "/invitations/accept" for r in api.requests), "预览不应自动加入")
+            isolated(api, page)
+        finally:
+            await context.close()
+
+
 async def check_login_restore(browser, origin):
     context, page, api = await new_page(browser, origin, anonymous=True)
     try:
@@ -999,6 +1016,7 @@ async def main(origin, shots_dir):
             print("PASS 切换账号后不泄露旧账号邀请草稿", flush=True)
             await check_path_variant_navigation_failure(browser, origin)
             print("PASS 路径变体的取消导航反馈与键盘焦点", flush=True)
+            await check_join_card(browser, origin)
             await check_login_restore(browser, origin)
             print("PASS 匿名邀请登录恢复与明确确认", flush=True)
             await check_layouts(browser, origin)

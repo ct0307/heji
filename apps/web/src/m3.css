@@ -1,7 +1,5 @@
-.sync-status{display:flex;align-items:center;gap:9px;color:#60738c;font-size:12px;min-height:24px}.sync-status::before{content:"";width:7px;height:7px;border-radius:50%;background:#a9b4c2;flex:none}.sync-status[data-state=live]::before{background:#56856a}.sync-status[data-state=offline]::before{background:#b58943}.period-filters{display:grid;grid-template-columns:1fr 1fr auto auto;gap:16px;align-items:end;margin:23px 0 14px}.consumption-ranking{list-style:none;margin:0 0 18px;padding:0}.consumption-ranking>li{display:grid;grid-template-columns:35px 1fr auto;gap:14px;align-items:center;padding:17px 0;border-top:1px solid var(--line);font-size:13px}.rank-number{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:20px;color:#4f739f}.consumption-ranking strong{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:19px;font-variant-numeric:tabular-nums}.refresh-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 15px;margin-bottom:16px;border:1px solid #cbd9ed;border-radius:7px;background:#f3f7fc;font-size:13px}@media(max-width:1100px){.period-filters{grid-template-columns:1fr 1fr}.period-filters .text-button{justify-self:start}}@media(max-width:700px){.period-filters{grid-template-columns:1fr}.period-filters .primary{width:100%}.refresh-notice{align-items:flex-start;flex-direction:column}.consumption-ranking>li{gap:10px;grid-template-columns:25px minmax(0,1fr) auto}.consumption-ranking>li>span:nth-child(2){overflow-wrap:anywhere}}
+.period-filters{display:grid;grid-template-columns:1fr 1fr auto auto;gap:16px;align-items:end;margin:23px 0 14px}.consumption-ranking{list-style:none;margin:0 0 18px;padding:0}.consumption-ranking>li{display:grid;grid-template-columns:35px 1fr auto;gap:14px;align-items:center;padding:17px 0;border-top:1px solid var(--line);font-size:13px}.rank-number{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:20px;color:#4f739f}.consumption-ranking strong{font-family:Bahnschrift,'Segoe UI',sans-serif;font-size:19px;font-variant-numeric:tabular-nums}.refresh-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 15px;margin-bottom:16px;border:1px solid #cbd9ed;border-radius:7px;background:#f3f7fc;font-size:13px}@media(max-width:1100px){.period-filters{grid-template-columns:1fr 1fr}.period-filters .text-button{justify-self:start}}@media(max-width:700px){.period-filters{grid-template-columns:1fr}.period-filters .primary{width:100%}.refresh-notice{align-items:flex-start;flex-direction:column}.consumption-ranking>li{gap:10px;grid-template-columns:25px minmax(0,1fr) auto}.consumption-ranking>li>span:nth-child(2){overflow-wrap:anywhere}}
 /* T12：辅助条同步状态保留文字，窄屏可换行。 */
-.book-utility-bar{min-width:0}
-.book-utility-bar .sync-status{max-width:100%;line-height:1.55;overflow-wrap:anywhere}
 
 /* T13：统计结构；视觉比例不参与金额或名次计算。 */
 .report-presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
@@ -51,8 +49,6 @@
 .overview-member-list>li{grid-template-columns:minmax(0,1fr) auto}
 .overview-member-list>li strong{font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
 .overview-members>.muted{margin-top:14px}
-.overview-empty{padding:24px 0 8px;border-top:1px solid var(--line)}
-.overview-empty p{font-size:13px;margin:8px 0 16px}
 .more-menu{max-width:none}
 .more-menu h2{margin-bottom:18px}
 .more-menu-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -75,6 +71,5 @@
   .mobile-book-nav .count-badge{position:absolute;top:2px;right:calc(50% - 22px);min-width:17px;height:17px;padding:0 4px;border-radius:var(--radius-pill);background:var(--status-payable-fg);color:#fff;font-size:10px}
   .mobile-book-nav .mobile-add-shortcut{color:var(--brand-primary);font-weight:600}
   .mobile-add-shortcut>span:first-child{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--radius-pill);background:var(--brand-primary);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--brand-primary) 30%,transparent)}
-  .book-content{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .heading-actions .record-expense{display:none}
 }

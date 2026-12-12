@@ -368,7 +368,7 @@ async def states(browser, origin, evidence):
                         await no_overflow(page, f'{interface}/{width}/empty-expenses')
                         await screenshot(page, evidence, f'{interface}-empty-expenses-{width}')
                         await page.get_by_role('navigation', name='账本导航', exact=True).get_by_role('button', name='结算', exact=True).click()
-                        await expect(page.get_by_text('没有待确认的转账或冲正请求。', exact=True)).to_be_visible()
+                        await expect(page.get_by_text('暂无待确认的收款或冲正', exact=True)).to_be_visible()
                         await screenshot(page, evidence, f'{interface}-empty-settlement-{width}')
                         await no_overflow(page, f'{interface}/{width}/empty-settlement')
                         await page.get_by_role('navigation', name='账本导航', exact=True).get_by_role('button', name='明细', exact=True).click()

@@ -38,6 +38,15 @@ async def check_nav(browser, origin, interface, width):
             assert bottom_padding >= nav_height, (
                 f"{interface}/{width} 内容底部留白 {bottom_padding}px 小于导航高度 {nav_height}px"
             )
+            # 在 Chromium 中模拟有手势条的设备，检查实际生效的安全区与内容留白。
+            cdp = await context.new_cdp_session(page)
+            await cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": 34}})
+            await expect(nav).to_have_css("padding-bottom", "34px")
+            padded = await page.locator(".book-content").evaluate(
+                "element => parseFloat(getComputedStyle(element).paddingBottom)"
+            )
+            assert padded >= (await nav.bounding_box())["height"]
+            assert padded >= bottom_padding + 34
         else:
             await expect(nav).to_be_hidden()
             await expect(tabs).to_be_visible()

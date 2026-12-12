@@ -40,6 +40,9 @@ async def new_page(browser, origin, *, socket_mode="connecting", api_mode="norma
             await socket.close(code=1011, reason="simulated offline")
             return
 
+        if socket_mode == "revoked":
+            page.test_socket = socket
+
         def on_message(message):
             if socket_mode == "live" and '"type":"SUBSCRIBE"' in message:
                 socket.send(
@@ -89,6 +92,11 @@ async def assert_header_order(page, interface, tab, width):
     assert all(boxes), f"{interface}/{tab}/{width} 顶栏、页头或正文缺少布局盒"
     assert boxes[0]["y"] + boxes[0]["height"] <= boxes[1]["y"] + 2, f"{interface}/{tab}/{width} 顶栏未在标题上方"
     assert boxes[1]["y"] + boxes[1]["height"] <= boxes[2]["y"] + 2, f"{interface}/{tab}/{width} 标题未在正文上方"
+    switcher = await page.locator(".topbar-left .book-switcher").bounding_box()
+    sync = await page.locator(".topbar-right .topbar-sync").bounding_box()
+    assert switcher and sync and switcher["x"] + switcher["width"] + 3 <= sync["x"], (
+        f"{interface}/{tab}/{width} 账本切换与同步按钮重叠"
+    )
     if width > 700:
         tabs_nav = page.locator(".book-tabs")
         await expect(tabs_nav).to_be_visible()
@@ -168,6 +176,21 @@ async def sync_states(browser, origin):
             await context.close()
 
 
+    # 完成加载后再撤销订阅，避免初次请求覆盖被移除状态。
+    context, page, api = await new_page(browser, origin, socket_mode="revoked")
+    try:
+        await open_book(page, origin)
+        page.test_socket.send('{"type":"SUBSCRIPTION_REVOKED","bookId":"' + BOOK + '"}')
+        await expect(page.get_by_role("alert")).to_contain_text("你已不在这个账本中")
+        await expect(page.locator(".book-heading")).to_have_count(0)
+        refresh = page.locator(".app-topbar .topbar-sync")
+        await expect(refresh).to_have_attribute("data-state", "stopped")
+        await expect(refresh).to_contain_text("同步已停止")
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def content_states(browser, origin, shots_dir):
     context, page, api = await new_page(browser, origin)
     try:
@@ -184,7 +207,7 @@ async def content_states(browser, origin, shots_dir):
     finally:
         await context.close()
 
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         context, page, api = await new_page(browser, origin, api_mode="empty")
         try:
             await open_book(page, origin)
@@ -199,7 +222,7 @@ async def content_states(browser, origin, shots_dir):
         finally:
             await context.close()
 
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         for width in (1440, 360, 390):
             context, page, api = await new_page(browser, origin, api_mode="error")
             try:
@@ -612,12 +635,15 @@ async def settlement_layouts(browser, origin, shots_dir):
                         await page.get_by_role("button", name="刷新登记", exact=True).click()
                         await expect(page.locator(".transfer-list > li")).to_have_count(4)
                     elif mode == "empty":
-                        await expect(page.get_by_text("当前净余额已平。没有需要结清的金额。", exact=True)).to_be_visible()
-                        await expect(page.get_by_text("没有待确认的转账或冲正请求。", exact=True)).to_be_visible()
+                        await expect(page.get_by_text("账目已平，大家谁也不欠谁啦", exact=True)).to_be_visible()
+                        await expect(page.get_by_text("暂无待确认的收款或冲正", exact=True)).to_be_visible()
                     elif mode == "archived":
                         await expect(page.locator(".settlement-columns form")).to_have_count(0)
                         await expect(page.get_by_role("button", name="填入登记表", exact=True)).to_have_count(0)
                     else:
+                        await expect(page.locator(".pending-transfers h2")).to_contain_text("待确认收款")
+                        await expect(page.locator(".settlement-suggestions h2")).to_contain_text("推荐这样结清")
+                        await expect(page.get_by_role("button", name="确认已转出", exact=True)).to_be_visible()
                         rows = page.locator(".suggestion-list > li")
                         await expect(rows.nth(0)).to_contain_text("待对方付款")
                         await expect(rows.nth(0).get_by_role("button")).to_have_count(0)
@@ -681,7 +707,7 @@ def is_settlement_get(request, resource):
 
 
 async def hide_and_restore_settlement(page):
-    async with page.expect_response(lambda response: is_settlement_get(response.request, "settlement-window")) as window:
+    async with page.expect_event("requestfinished", lambda req: is_settlement_get(req, "settlement-window")) as window:
         await page.evaluate("""() => {
           const original = Object.getOwnPropertyDescriptor(document, 'visibilityState');
           try {
@@ -694,7 +720,8 @@ async def hide_and_restore_settlement(page):
             else delete document.visibilityState;
           }
         }""")
-    assert await (await window.value).finished() is None
+    response = await (await window.value).response()
+    assert response and response.ok
 
 
 async def settlement_delayed_preview_focus(browser, origin):
@@ -778,11 +805,12 @@ async def settlement_focus_and_guards(browser, origin):
         await amount.focus()
         scrolls = await page.evaluate("previewScrolls.length")
         refresh = page.locator(".app-topbar .topbar-sync")
-        async with page.expect_response(lambda response: is_settlement_get(response.request, "settlement-window")) as window:
-            async with page.expect_response(lambda response: is_settlement_get(response.request, "transfer-requests")) as requests:
+        async with page.expect_event("requestfinished", lambda req: is_settlement_get(req, "settlement-window")) as window:
+            async with page.expect_event("requestfinished", lambda req: is_settlement_get(req, "transfer-requests")) as requests:
                 await refresh.evaluate("el => el.click()")
-        for response in (await window.value, await requests.value):
-            assert await response.finished() is None
+        for request in (await window.value, await requests.value):
+            response = await request.response()
+            assert response and response.ok
         await expect(page.get_by_role("button", name="刷新登记", exact=True)).to_be_enabled()
         await expect(amount).to_be_focused()
         assert await page.evaluate("previewScrolls.length") == scrolls
@@ -1199,6 +1227,9 @@ async def t17_layout_cases(browser, origin):
                 else:
                     await expect(receipt).to_be_hidden()
                 await no_overflow(page, f"T21/{interface}/login/{width}")
+                await page.get_by_role("link", name="创建账号", exact=True).click()
+                await expect(page.get_by_label("密码", exact=True)).to_have_attribute("aria-describedby", "password-hint")
+                await no_overflow(page, f"T24/{interface}/register/{width}")
             baseline.assert_isolated(api, page)
         finally:
             await context.close()

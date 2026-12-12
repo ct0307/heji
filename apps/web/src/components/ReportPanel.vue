@@ -75,7 +75,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
     </form><p class="muted small">按消费日期统计，包含结束当天。余额与结算始终按全部账目计算。</p>
   </section>
   <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="load">重新加载统计</button></p><p v-if="loading" class="muted" role="status">正在核对消费统计…</p>
-  <template v-if="report"><section class="panel report-total"><p class="eyebrow">{{ periodLabel }}</p><h2>共同消费合计</h2><strong class="hero-number">¥{{ money(report.expenseTotalFen) }}</strong><p class="muted small">只统计每笔支出的当前有效版本。转账和冲正不属于消费。</p></section>
+  <template v-if="report"><section class="panel report-total"><h2>共同消费合计</h2><p class="report-range">{{ periodLabel }}</p><strong class="hero-number">¥{{ money(report.expenseTotalFen) }}</strong><p class="muted small">只统计每笔支出的当前有效版本。转账和冲正不属于消费。</p></section>
   <div class="finance-columns report-columns">
     <section class="panel report-categories"><h2>消费花在哪里</h2>
       <p v-if="report.expenseTotalFen==='0'" class="empty-inline muted">这段时间没有共同消费，可调整日期或录入开销。</p>
@@ -102,7 +102,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
         </li></ul>
       </div>
     </section>
-    <section class="panel report-contributions"><h2>垫付与承担，分别查看</h2>
+    <section class="panel report-contributions"><h2>谁垫付、谁分摊</h2>
       <ul class="report-members"><li v-for="member in report.members" :key="member.memberId">
         <strong class="report-member-name journal-person"><MemberAvatar :name="name(member.memberId)" size="xs" />{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong>
         <span class="report-metric"><span class="report-metric-label">垫付</span><span class="report-amount">¥{{ money(member.paidFen) }}</span>
@@ -114,7 +114,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
       </li></ul><p class="muted small">垫付是实际先付的钱，承担是消费分摊；两者都不等于当前净余额。</p>
     </section>
   </div>
-  <section class="panel report-ranking"><div class="section-title"><div><p class="eyebrow">{{ periodLabel }}</p><h2>成员期间消费排行</h2></div><span class="status-pill">按承担金额</span></div>
+  <section class="panel report-ranking"><div class="section-title"><div><h2>成员期间消费排行</h2><p class="report-range">{{ periodLabel }}</p></div><span class="status-pill">按承担金额</span></div>
     <ol class="consumption-ranking"><li v-for="item in report.ranking" :key="item.memberId">
       <span class="rank-bar" aria-hidden="true" :style="{width:ratio(item.amountFen,highestShare)+'%'}"></span>
       <span class="rank-number">{{ item.rankNo }}</span>

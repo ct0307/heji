@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MemberAvatar from './ui/MemberAvatar.vue';
 import { computed,onMounted,ref,watch } from 'vue';
 import { api } from '../api.ts';
 import { categoryNames,money } from '../finance.ts';
@@ -63,7 +64,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
 </script>
 <template>
   <section class="panel report-period">
-    <p class="eyebrow">按消费发生日期</p><h2>查看一段时间的消费</h2>
+    <h2>查看一段时间的消费</h2>
     <div class="report-presets" role="group" aria-label="快捷统计期间">
       <button v-for="preset in presets" :key="preset.id" type="button" :aria-pressed="activePreset===preset.id" :disabled="loading" @click="selectPreset(preset.id)">{{ preset.label }}</button>
     </div>
@@ -71,8 +72,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
       <label>统计开始日期<input v-model="from" type="date" @input="activePreset=null"></label>
       <label>统计结束日期<input v-model="to" type="date" @input="activePreset=null"></label>
       <button class="primary" :disabled="loading">查看期间统计</button>
-      <button class="text-button" type="button" :disabled="loading" @click="reset">查看全部日期</button>
-    </form><p class="muted small">结束日包含当天。顶部余额与结算始终按全量账目计算。</p>
+    </form><p class="muted small">按消费日期统计，包含结束当天。余额与结算始终按全部账目计算。</p>
   </section>
   <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="load">重新加载统计</button></p><p v-if="loading" class="muted" role="status">正在核对消费统计…</p>
   <template v-if="report"><section class="panel report-total"><p class="eyebrow">{{ periodLabel }}</p><h2>共同消费合计</h2><strong class="hero-number">¥{{ money(report.expenseTotalFen) }}</strong><p class="muted small">只统计每笔支出的当前有效版本。转账和冲正不属于消费。</p></section>
@@ -104,7 +104,7 @@ onMounted(load);watch(()=>props.refreshNumber,()=>load());
     </section>
     <section class="panel report-contributions"><h2>垫付与承担，分别查看</h2>
       <ul class="report-members"><li v-for="member in report.members" :key="member.memberId">
-        <strong class="report-member-name">{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong>
+        <strong class="report-member-name journal-person"><MemberAvatar :name="name(member.memberId)" size="xs" />{{ name(member.memberId) }}{{ members.find(x=>x.id===member.memberId)?.status==='LEFT'?'（已退出）':'' }}</strong>
         <span class="report-metric"><span class="report-metric-label">垫付</span><span class="report-amount">¥{{ money(member.paidFen) }}</span>
           <span class="member-bar" aria-hidden="true"><span class="member-bar-fill is-paid" :style="{width:ratio(member.paidFen,highestMemberMetric)+'%'}"></span></span>
         </span>

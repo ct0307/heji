@@ -740,3 +740,87 @@ input, select, textarea { transition: background-color var(--transition-soft), b
   .join-book-dialog { padding: 24px 20px; }
   .join-book-heading h2 { font-size: 22px; }
 }
+
+/* 结算页以头像、姓名和方向串起每笔收付。 */
+.book-content :is(.pending-transfers, .settlement-columns, .confirmed-transfers,
+  .report-total, .report-columns, .report-ranking, .journal-members ~ .panel) { margin-top: 18px; }
+.journal-person { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.balance-strip .balance-list { gap: 10px; margin-top: 14px; }
+.balance-strip .balance-list > li {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 6px 12px; padding: 10px 14px; border: 0;
+  background: var(--bg-subtle); border-radius: var(--radius-control);
+}
+.balance-strip .balance-list strong { margin-left: auto; overflow-wrap: anywhere; }
+.pending-transfers .transfer-list { display: grid; gap: 12px; }
+.pending-transfers .transfer-list > li { border-radius: var(--radius-control); margin: 0; }
+.settlement-suggestions .suggestion-list > li {
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  margin-top: 12px; padding: 14px; border: 0; border-radius: var(--radius-control); background: var(--surface);
+}
+.suggestion-list .payment-route {
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) 44px minmax(0,1fr);
+  gap: 8px; align-items: center; margin: 0;
+}
+.payment-route > :last-child { text-align: right; }
+.route-arrow { text-align: center; color: var(--accent); background: var(--accent-soft); border-radius: 99px; font-size: 20px; }
+.settlement-suggestions .suggestion-amount { justify-self: start; justify-content: flex-start; }
+.settlement-suggestions .text-button { justify-self: end; color: var(--accent); }
+.recipient-picker { margin: 0; padding: 0; border: 0; min-width: 0; }
+.recipient-picker legend { padding: 0; font-size: 14px; font-weight: 600; }
+.recipient-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.recipient-options label {
+  display: flex; align-items: center; gap: 7px; cursor: pointer; max-width: 100%;
+  min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-pill);
+  overflow-wrap: anywhere; background: var(--surface);
+}
+.recipient-options input[type=radio] {
+  flex: none; width: 15px; height: 15px; padding: 0; margin: 0; min-height: 0; accent-color: var(--accent);
+}
+.recipient-options label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.recipient-options label:focus-within { box-shadow: var(--focus-ring); }
+.settlement-register input[type=date], .confirmation-panel input[type=date],
+.report-period input[type=date], .report-presets > button { border-radius: var(--radius-pill); }
+@media (max-width: 900px) {
+  .settlement-suggestions .suggestion-list > li { grid-template-columns: minmax(0,1fr); }
+}
+
+/* 同一分类在圆环、色点、比例条上使用同一色值。 */
+.report-total { background: linear-gradient(110deg, var(--bg-accent-soft), var(--surface)); }
+.report-categories [data-category] { --chart-color: color-mix(in srgb, var(--category-color, var(--accent)) 72%, white); }
+.report-categories .category-dot {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;
+}
+.report-categories .donut-segment { stroke: var(--chart-color); }
+.report-categories :is(.category-dot,.category-bar-fill) { background: var(--chart-color); }
+.report-contributions .member-bar-fill.is-paid { background: color-mix(in srgb, var(--accent) 78%, white); }
+.report-contributions .member-bar-fill.is-share { background: #df9062; }
+@media (min-width: 701px) {
+  .report-period .period-filters { grid-template-columns: repeat(2,minmax(0,1fr)) auto; }
+}
+
+/* 成员卡、邀请函与按时间排列的账本动态。 */
+.journal-members { align-items: start; }
+.journal-members > :only-child { grid-column: 1 / -1; }
+.journal-members .member-list { display: grid; gap: 10px; }
+.journal-members .member-list > li {
+  display: flex; gap: 10px; align-items: center; padding: 12px; border: 0;
+  background: var(--bg-subtle); border-radius: var(--radius-control);
+}
+.journal-members .member-list .push-right { margin-left: auto; }
+.journal-members .invitation-panel { border: 1px dashed var(--accent); background: var(--accent-soft); }
+.invitation-panel .status-pill { margin-top: 8px; background: var(--surface); }
+.journal-settings .actions { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.journal-timeline { margin: 18px 0 0; padding: 0; }
+.journal-timeline > li {
+  position: relative; padding: 0 0 22px 24px; border: 0; gap: 4px 16px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; overflow-wrap: anywhere;
+}
+.journal-timeline > li:last-child { padding-bottom: 0; }
+.journal-timeline > li:not(:last-child)::before {
+  content: ''; position: absolute; top: 9px; bottom: -9px; left: 5px; border-left: 1px solid var(--line);
+}
+.journal-timeline > li::after {
+  content: ''; position: absolute; left: 1px; top: 6px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+}

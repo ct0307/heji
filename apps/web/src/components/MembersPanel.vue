@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MemberAvatar from './ui/MemberAvatar.vue';
 import { computed,onBeforeUnmount,onMounted,ref,watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { BookDto,MemberDto,FinanceSnapshotDto } from '../../../../packages/contracts/src/index.ts';
@@ -54,8 +55,8 @@ onBeforeUnmount(()=>{mounted.value=false});
 </script>
 <template>
   <p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="notice" class="success-note" role="status">{{ notice }}</p>
-  <div class="finance-columns"><section class="panel"><h2>一起记账的人</h2><ul class="member-list"><li v-for="member in members" :key="member.id"><span class="avatar">{{ member.displayName.slice(0,1) }}</span><div><strong>{{ member.displayName }}</strong><p class="muted small">{{ member.userId===book.createdByUserId?'创建者':member.status==='LEFT'?'已退出':'成员' }}{{ member.id===snapshot.memberId?' · 你':'' }}</p></div><button v-if="owner&&!book.isArchived&&member.status==='ACTIVE'&&member.userId!==book.createdByUserId" class="text-button push-right" type="button" :disabled="busy" @click="askRemove(member)">移除成员</button></li></ul></section>
-    <section v-if="owner&&!book.isArchived" class="panel invitation-panel"><p class="eyebrow">一人一条链接</p><h2>邀请朋友加入</h2><p class="muted section-copy">每个邀请供一位新成员使用，默认24小时有效。</p><button v-if="!invitation" class="primary" type="button" :disabled="busy" @click="invite">生成一次性邀请</button>
+  <div class="finance-columns journal-members"><section class="panel"><h2>一起记账的人</h2><ul class="member-list"><li v-for="member in members" :key="member.id"><MemberAvatar :name="member.displayName" size="md" /><div><strong>{{ member.displayName }}</strong><p class="muted small">{{ member.userId===book.createdByUserId?'创建者':member.status==='LEFT'?'已退出':'成员' }}{{ member.id===snapshot.memberId?' · 你':'' }}</p></div><button v-if="owner&&!book.isArchived&&member.status==='ACTIVE'&&member.userId!==book.createdByUserId" class="text-button push-right" type="button" :disabled="busy" @click="askRemove(member)">移除成员</button></li></ul></section>
+    <section v-if="owner&&!book.isArchived" class="panel invitation-panel"><h2>邀请朋友加入</h2><span class="status-pill">一人一条链接</span><p class="muted section-copy">每个邀请供一位新成员使用，默认24小时有效。</p><button v-if="!invitation" class="primary" type="button" :disabled="busy" @click="invite">生成一次性邀请</button>
       <template v-else>
         <label>邀请链接<input :value="invitation.link" readonly aria-label="邀请链接"></label>
         <div class="actions invitation-actions">
@@ -70,7 +71,7 @@ onBeforeUnmount(()=>{mounted.value=false});
       </div>
     </section>
   </div>
-  <section v-if="owner" class="panel"><h2>账本设置</h2><form v-if="!book.isArchived" class="inline-form" @submit.prevent="rename"><label>账本名称<input v-model="newName" maxlength="80" required></label><button class="secondary" :disabled="busy">保存名称</button></form><div class="actions"><button class="secondary" type="button" :disabled="busy" @click="askArchive">{{ book.isArchived?'恢复账本':'归档账本' }}</button><span class="muted small">归档须所有余额为零，且无待确认登记。</span></div></section>
+  <section v-if="owner" class="panel journal-settings"><h2>账本设置</h2><form v-if="!book.isArchived" class="inline-form" @submit.prevent="rename"><label>账本名称<input v-model="newName" maxlength="80" required></label><button class="secondary" :disabled="busy">保存名称</button></form><div class="actions"><button class="secondary" type="button" :disabled="busy" @click="askArchive">{{ book.isArchived?'恢复账本':'归档账本' }}</button><span class="muted small">归档须所有余额为零，且无待确认登记。</span></div></section>
   <section v-else-if="!book.isArchived" class="panel"><h2>成员资格</h2><p class="muted section-copy">退出前先核对余额，并处理涉及你的待确认登记。</p><button class="secondary" type="button" :disabled="busy" @click="askLeave">退出账本</button></section>
   <section v-if="pendingAction" class="panel confirmation-panel"><h2>{{ pendingAction.title }}</h2><p class="section-copy">{{ pendingAction.description }}</p><div class="actions"><button class="primary" type="button" :disabled="busy" @click="executeAction">确认{{ pendingAction.title }}</button><button class="text-button" type="button" :disabled="busy" @click="pendingAction=null">暂不操作</button></div></section>
   <section class="panel">
@@ -78,6 +79,6 @@ onBeforeUnmount(()=>{mounted.value=false});
     <p v-if="auditLoading" class="muted" role="status">正在读取操作历史…</p>
     <p v-else-if="auditError" class="error" role="alert">{{ auditError }} <button type="button" class="text-button" @click="loadAudit">重新读取历史</button></p>
     <p v-else-if="!audit.length" class="empty-inline muted">还没有操作记录。成员变动、开销修改和转账确认都会按时间记录在这里。</p>
-    <ul v-else class="audit-list"><li v-for="event in audit" :key="event.id"><span>{{ actorName(event.actorUserId) }} · {{ eventNames[event.eventType]??'更新账本记录' }}</span><time>{{ new Date(event.createdAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}) }}</time></li></ul>
+    <ul v-else class="audit-list journal-timeline"><li v-for="event in audit" :key="event.id"><span>{{ actorName(event.actorUserId) }} · {{ eventNames[event.eventType]??'更新账本记录' }}</span><time :datetime="event.createdAt">{{ new Date(event.createdAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}) }}</time></li></ul>
   </section>
 </template>

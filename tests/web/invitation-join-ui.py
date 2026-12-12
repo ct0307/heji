@@ -575,6 +575,7 @@ async def open_invitation(browser, origin, width=1440, interface="a"):
             button = page.get_by_role("button", name=name, exact=True)
             await expect(button).to_be_visible()
             require((await button.bounding_box())["height"] >= 44, "邀请操作按钮高度不足")
+        await expect(page.locator(".journal-members .member-avatar").first).to_be_visible()
         await expect(page.locator(".invitation-panel")).to_contain_text("24小时")
         await expect(page.locator(".invitation-panel")).to_contain_text("一人一条")
         return context, page, api, value

@@ -335,7 +335,7 @@ async def choose_period(page, api, label, start, end):
     assert api.report_queries[-1] == ({"from": [start], "to": [end]} if start else {})
     selected = page.locator('.report-presets button[aria-pressed="true"]')
     await expect(selected).to_have_count(1)
-    await expect(selected).to_have_text("全部日期" if label == "查看全部日期" else label)
+    await expect(selected).to_have_text(label)
 
 
 async def report_dates(browser, origin):
@@ -375,7 +375,8 @@ async def report_dates(browser, origin):
             # 给意外异步请求一个事件循环窗口，不能仅在点击同一时刻检查计数。
             await page.wait_for_timeout(150)
             assert len(api.report_queries) == before, "非法区间发送了统计请求"
-            await choose_period(page, api, "查看全部日期", "", "")
+            await expect(page.get_by_role("button", name="查看全部日期", exact=True)).to_have_count(0)
+            await choose_period(page, api, "全部日期", "", "")
             api.report_gate = asyncio.Event()
             await page.get_by_role("button", name="本月", exact=True).click()
             await expect(page.get_by_role("status").filter(has_text="正在核对消费统计")).to_be_visible()
@@ -591,12 +592,15 @@ async def settlement_layout(page, label):
 
 
 async def settlement_layouts(browser, origin, shots_dir):
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c"):
         for width in (1440, 360, 390):
             for mode in ("normal", "empty", "error", "archived"):
                 context, page, api = await settlement_page(browser, origin, "empty" if mode == "empty" else "normal")
                 try:
                     api.list_error = mode == "error"
+                    if mode == "normal":
+                        api.data["members"].append(dict(id="second-recipient", userId="mock-second",
+                                                        displayName="另一位收款人", status="ACTIVE"))
                     api.data["book"]["isArchived"] = mode == "archived"
                     await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
                     await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
@@ -617,8 +621,20 @@ async def settlement_layouts(browser, origin, shots_dir):
                         rows = page.locator(".suggestion-list > li")
                         await expect(rows.nth(0)).to_contain_text("待对方付款")
                         await expect(rows.nth(0).get_by_role("button")).to_have_count(0)
+                        picker = page.get_by_role("group", name="收款人", exact=True)
+                        await expect(picker.get_by_role("radio")).to_have_count(2)
+                        await expect(picker.locator("input:checked")).to_have_count(0)
+                        alternative = picker.get_by_role("radio", name="另一位收款人", exact=True)
+                        if width == 390:
+                            await picker.locator("label").filter(has_text="另一位收款人").locator(".member-avatar").click()
+                            await expect(alternative).to_be_checked()
+                            await expect(page.get_by_label("转账金额（元）", exact=True)).to_have_value("")
                         await rows.nth(1).get_by_role("button", name="填入登记表", exact=True).click()
-                        await expect(page.locator(".settlement-columns select")).to_have_value(baseline.OTHER)
+                        recipient = page.get_by_role("radio", name="用于结算核对的长姓名成员", exact=True)
+                        await expect(alternative).not_to_be_checked()
+                        await expect(recipient).to_be_checked()
+                        assert api.mutations() == [], "点选收款人或回填建议不应提交登记"
+                        await expect(recipient).to_have_value(baseline.OTHER)
                         await expect(page.get_by_label("转账金额（元）", exact=True)).to_have_value("123.45")
                         await expect(page.get_by_label("转账金额（元）", exact=True)).to_be_focused()
                         await expect(page.get_by_role("status").filter(has_text="已填入建议金额")).to_be_visible()
@@ -1148,6 +1164,7 @@ async def audit_history_states(browser, origin, interface, width, shots_dir):
         await check_state(loading, "retry-loading")
         api.audit_gate.set()
         await check_state(events, "success")
+        await expect(events.locator("time")).to_have_attribute("datetime", api.audit_events[0]["createdAt"])
         await expect(events.locator("li")).to_have_text([re.compile(r"林清（模拟） · 修改开销")])
         baseline.assert_isolated(api, page)
     finally:
@@ -1360,6 +1377,7 @@ async def t19_expense_report_cases(browser, origin):
             await open_book(page, origin, "reports")
             donut = page.locator(".report-donut-svg")
             await expect(donut).to_be_visible()
+            await expect(page.locator(".report-category-list .category-dot").first).to_be_visible()
             await expect(page.locator(".donut-center")).to_contain_text(center)
             await expect(donut.locator(".donut-segment")).to_have_count(expected_arcs)
             assert not re.search(r"NaN|Infinity", await donut.evaluate("node => node.outerHTML"))
@@ -1370,7 +1388,7 @@ async def t19_expense_report_cases(browser, origin):
                 await expect(fills).to_have_count(len(report["members"]))
                 expected = ["0%"] * 3 if state == "zero" else ["100%", "100%", "100%" if metric == "paid" else "0%"]
                 assert await fills.evaluate_all("nodes => nodes.map(node => node.style.width)") == expected
-            for interface in ("a", "b"):
+            for interface in ("a", "b", "c"):
                 await set_interface(page, interface)
                 for width in (1440, 360, 390):
                     await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))

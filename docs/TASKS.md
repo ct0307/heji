@@ -314,11 +314,15 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T23 — 结算流向卡片、暖色统计看板与成员时间轴页（Phase 4A）
 
-- **状态** `待执行`
+- **状态** `完成`
 - **前置**：T22 完成。
 - **范围**：重构 `SettlementPanel.vue`（横向净额芯片卡、待确认操作卡、流向条建议一键回填高亮、头像点选收款人表单、日期胶囊，完整保留预览核对/30 秒锁窗倒计时/勾选门禁/`PREVIEW_STALE`/拒绝/取消/冲正）；重构 `ReportPanel.vue`（删除冗余「查看全部日期」按钮、日期胶囊、粉彩环形图与双色成员条，沿用 BigInt 安全比例）；重构 `MembersPanel.vue`（成员卡 + 邀请面板保留复制/系统分享/本地二维码/撤销 + 账本设置/改名/归档/退出 + 时间轴账本动态）；同步更新 `ui-polish-ux-ui.py` 与 `invitation-join-ui.py`。
 - **文件范围**：`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/components/ReportPanel.vue`、`apps/web/src/components/MembersPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`tests/web/invitation-join-ui.py`。
 - **Done When**：锁窗/预览/`PREVIEW_STALE`/建议回填不自动提交/BigInt 零除零/本地二维码零外链全绿；项目测试/构建及 4 套隔离回归全绿；独立只读 Reviewer 零 P0/P1。
+- **完成记录**
+  - 基线 `a35b715`，实现提交 `45797d0`。独立只读审查覆盖上述六个文件的工作区差异。首轮两项 P2 已补齐图例色点和双收款人切换验证，复审无 P0/P1/P2。
+  - `npm.cmd test` 210/210 通过，`npm.cmd run typecheck`、`npm.cmd run build`（101 模块）及 `git diff --cached --check` 通过。
+  - 临时 Vite（127.0.0.1:58154，已关闭）下的 `ui-polish-ux-ui.py`、`invitation-join-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py` 均退出 0。覆盖三主题结算布局、建议更换收款人且零提交、预览过期与锁窗、统计零值、成员动态和邀请二维码。界面抛光脚本报告断言通过，同时出现 Playwright 异步 `Target closed` 异常，原因未确认。API 和 WebSocket 均为模拟，未做真实数据库或生产验收。
 
 ### T24 — 全站去后台化文案核对、旧 CSS 收敛与三主题实机终验（Phase 4B）
 

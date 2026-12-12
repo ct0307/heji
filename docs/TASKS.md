@@ -326,11 +326,15 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T24 — 全站去后台化文案核对、旧 CSS 收敛与三主题实机终验（Phase 4B）
 
-- **状态** `待执行`
+- **状态** `完成`
 - **前置**：T23 完成。
 - **范围**：全站核对去后台化文案对照表、清理残留灰色眉标与 `m1/m2/m3.css` 冗余冲突样式，校准 `AuthView.vue` / `JoinView.vue` 手账风一致性；在 3 套主题（`a/b/c`）× 1440px / 390px / 360px 完成实机浏览器视觉终验（含弹窗、抽屉、正常/空/错态与底部安全区）。
 - **文件范围**：`apps/web/src/views/AuthView.vue`、`apps/web/src/views/JoinView.vue`、`apps/web/src/m1.css`、`apps/web/src/m2.css`、`apps/web/src/m3.css`、`apps/web/src/appearance.css`、`tests/web/*`。
 - **Done When**：4 套隔离回归 + 项目测试/类型检查/构建 100% 通过，完成 3 主题实机视觉目检，独立只读 Reviewer 零 P0/P1。
+- **完成记录**
+  - 基线 `5c25943`，实现提交 `d918035`。经用户明确授权补充 `SettlementPanel.vue`、`ReportPanel.vue`、`MembersPanel.vue` 的文案、展示与无障碍属性，财务逻辑不变。独立只读审查及复审覆盖本轮 13 个文件，未发现 P0/P1/P2。
+  - `npm.cmd test` 210/210 通过，`npm.cmd run build` 内含 TypeScript 与 Vue 类型检查，构建 101 模块通过，`git diff --cached --check` 通过。临时 Vite 127.0.0.1:58155 已关闭。隔离回归 `ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py` 全部退出 0。补验订阅撤销后的停止态。结算请求改用 requestfinished 与响应成功断言后复跑未见上轮 Target closed 异常。
+  - 本机 Chromium 三主题 × 1440/390/360px，检查登录、邀请预览、明细、弹窗、抽屉、空账本与加载失败共 63 个画面。修复 390px 下同步按钮遮挡账本切换箭头，增加间距断言并重新截图复核。手机宽度使用 CDP 模拟 34px 底部安全区。测试使用模拟 API 与 WebSocket，未验证实体手机、真实数据库或生产环境。
 
 ## 每项任务的执行记录
 

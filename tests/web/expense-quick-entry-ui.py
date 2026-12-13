@@ -875,6 +875,13 @@ async def t5_responsive(browser, origin, report, shots_dir):
                 await page.locator(".overview-row-btn").first.click()
                 drawer = page.get_by_role("dialog", name="开销详情", exact=True)
                 await expect(drawer).to_be_visible()
+                await expect(drawer.locator(".drawer-summary-copy strong")).to_have_css("font-size", "17px")
+                for selector in (".drawer-pill", ".drawer-disclosure > summary", ".drawer-actions .primary"):
+                    nodes = drawer.locator(selector)
+                    heights = await nodes.evaluate_all("xs => xs.map(x => x.getBoundingClientRect().height)")
+                    assert heights and min(heights) >= 44, (interface, width, selector, heights)
+                summary = drawer.locator(".drawer-summary-card")
+                assert await summary.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
                 old = next(item for item in api.data["expenses"] if item["id"].endswith("311"))
                 await drawer.get_by_label("用途与备注", exact=True).fill("T5 冲突草稿")
                 edit_body = dict(amountFen=old["amountFen"], paidByMemberId=old["paidByMemberId"],

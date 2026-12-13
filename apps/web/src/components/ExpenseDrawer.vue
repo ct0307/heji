@@ -448,19 +448,21 @@ async function voidExpense() {
 </template>
 
 <style scoped>
-.drawer-body { display: grid; gap: 16px; }
+.drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .drawer-summary-card {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-control);
   background: var(--bg-subtle);
 }
-.drawer-summary-copy { display: grid; gap: 3px; flex: 1; min-width: 0; }
-.drawer-summary-copy strong { font-size: 15px; overflow-wrap: anywhere; }
-.drawer-latest-line { margin: 0; }
+.drawer-summary-copy { display: grid; gap: 3px; flex: 1 1 120px; min-width: 0; }
+.drawer-summary-copy strong { font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.drawer-summary-card > .amount { margin-left: auto; }
+.drawer-latest-line { margin: 0; overflow-wrap: anywhere; }
 .drawer-form, .drawer-fieldset { display: grid; gap: 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .drawer-field-group { display: grid; gap: 8px; }
 .field-label { font-size: 13px; color: var(--text-secondary); }
@@ -469,13 +471,15 @@ async function voidExpense() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
+  max-width: 100%;
   padding: 4px 12px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .drawer-pill.active {
   background: var(--bg-accent-soft);
@@ -488,13 +492,13 @@ async function voidExpense() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-pill);
   background: var(--bg-subtle);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 14px;
 }
 .drawer-date-native { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .drawer-date-wrap:focus-within .drawer-date-pill {
@@ -511,12 +515,12 @@ async function voidExpense() {
   background: var(--bg-subtle);
 }
 .drawer-mode-switch > button {
-  min-height: 36px;
+  min-height: 44px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
 }
 .drawer-mode-switch > button.active {
   background: var(--bg-surface);
@@ -526,20 +530,21 @@ async function voidExpense() {
 }
 .drawer-share-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .drawer-share-list > li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.drawer-check-row { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.drawer-check-row { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; font-size: 13px; overflow-wrap: anywhere; }
 .drawer-check-row input { width: 16px; height: 16px; min-height: 16px; accent-color: var(--brand-primary); }
-.drawer-exact-input { width: 96px; min-height: 36px; padding: 6px 10px; text-align: right; }
-.drawer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.drawer-exact-input { width: 96px; min-height: 44px; padding: 6px 10px; font-size: 14px; text-align: right; }
+.drawer-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.drawer-actions .primary { min-height: 46px; }
 .drawer-disclosure {
-  padding: 12px 14px;
+  padding: 6px 14px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-control);
   background: var(--bg-subtle);
   display: grid;
   gap: 10px;
 }
-.drawer-disclosure > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.drawer-history-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; }
+.drawer-disclosure > summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+.drawer-history-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .drawer-danger-disclosure { background: var(--danger-bg); border-color: var(--danger-border); }
 .voided { text-decoration: line-through; opacity: 0.6; }
 </style>

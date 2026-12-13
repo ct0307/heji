@@ -368,14 +368,14 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T27 — 录入与详情
 
-- 状态：`待执行`。前置 T26。细化记一笔、明细抽屉与编辑的响应式交互，保留草稿、冻结、历史、冲突与权限回归。
+- 状态：`待审查`。前置 T26。细化记一笔、明细抽屉与编辑的响应式交互，保留草稿、冻结、历史、冲突与权限回归。
 - [交接入口与验证命令](superpowers/plans/2026-12-13-ui-handoff.md) · [T27 详细计划](superpowers/plans/2026-12-13-t27-expenses.md)。T27、T28 作为阶段汇总，以下每个子编号为独立任务，每轮只执行一个。按序执行，上一项完成才开始下一项。
 
 | 任务 | 状态 | 交付与验收 |
 | --- | --- | --- |
 | [T27.1](superpowers/plans/2026-12-13-t27-expenses.md#t271) | 待审查 | 手机按日流水。分页同日不重复，保留已加载月小计、作废状态与可访问日期。 |
 | [T27.2](superpowers/plans/2026-12-13-t27-expenses.md#t272) | 待审查 | 记一笔。金额、用途与选择控件层级明确，分摊和失败草稿完整。 |
-| [T27.3](superpowers/plans/2026-12-13-t27-expenses.md#t273) | 待执行 | 详情与编辑。核对冻结、归档、作废、历史、412 与焦点，完成 T27 阶段验收。 |
+| [T27.3](superpowers/plans/2026-12-13-t27-expenses.md#t273) | 待审查 | 详情与编辑。核对冻结、归档、作废、历史、412 与焦点，完成 T27 阶段验收。 |
 
 #### T27.1 验证记录（2026-12-13，待审查）
 
@@ -386,10 +386,17 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 #### T27.2 验证记录（2026-12-13，待审查）
 
-- 基线 `3973e00`；改动文件：`apps/web/src/components/ExpenseModal.vue`（仅 `<style scoped>`，未改业务逻辑）、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`。
+- 基线 `3973e00`；提交 `4cb9a91`；改动文件：`apps/web/src/components/ExpenseModal.vue`（仅 `<style scoped>`，未改业务逻辑）、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`。
 - 红灯复现：先在 `t5_responsive` 增加触控高度（`>= 44px`）与用途字号（`16px`）断言后运行 `expense-quick-entry-ui.py`，失败于 `T5 a/1440`（旧 `.category-pill`/`.member-chip` 38px、`.date-pill-btn` 40px、`.expense-note-input` 14px）。
 - 验证：`python -X utf8 -B tests/web/expense-quick-entry-ui.py --origin http://127.0.0.1:58160` 全量退出 0（覆盖 `a/b/c/d` 四主题 × `1440/360/390px` 触控高度、用途字号、金额聚焦、Dirty Check 双分支、分摊/补齐、503 同键重试与无遮挡）；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
 - 审查与未覆盖项：因 Codex 五小时额度用尽，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；使用模拟 API/WS，未验证真实数据库或实体手机。
+
+#### T27.3 与 T27 阶段验收记录（2026-12-13，待审查）
+
+- 基线 `4cb9a91`；改动文件：`apps/web/src/components/ExpenseDrawer.vue`（仅 `<style scoped>`，未改业务逻辑与冻结/412 路径）、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`。
+- 红灯复现：先在 `t5_responsive` 增加抽屉标题 `17px`、控件高度 `>= 44px` 与摘要卡零横向溢出断言后运行 `expense-quick-entry-ui.py`，失败于 `T5 a/1440`（旧标题 `15px`、`.drawer-pill` `36px`）。
+- 阶段验收：重启干净临时 Vite（`127.0.0.1:58160`，测后已关闭）运行全量阶段验收全部通过（退出 0）：`npm.cmd test` 211/211 通过；`npm.cmd run build`（含 `tsc --noEmit`、`vue-tsc --noEmit`、`vite build` 101 模块，1.00s）通过；4 套隔离 Playwright 回归（`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`）全部 PASS；`git diff --check` 通过。
+- 审查与未覆盖项：因 Codex 五小时额度用尽，经用户明确授权由 Antigravity 代为实施与验证整个 T27（`T27.1`–`T27.3`），尚未经独立只读 Codex Reviewer 审查，故 T27 及三项子任务均标为 `待审查`；待 Codex 额度恢复后对基线 `5f8b793` 至本提交范围执行独立只读审查，零 P0/P1 后再标记 `完成`。所有浏览器回归均使用模拟 API/WS，未验证真实数据库或实体手机。
 
 ### T28 — 结算、统计与成员
 

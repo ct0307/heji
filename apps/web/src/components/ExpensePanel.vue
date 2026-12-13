@@ -85,6 +85,16 @@ function monthHeader(index: number) {
   return index === 0 || rows.value[index - 1]?.occurredOn.slice(0, 7) !== rows.value[index]?.occurredOn.slice(0, 7);
 }
 
+function startsDay(index: number) {
+  return index === 0 || rows.value[index - 1]?.occurredOn !== rows.value[index]?.occurredOn;
+}
+
+function dayLabel(iso: string) {
+  const day = new Date(iso + 'T00:00:00Z');
+  const weekday = '日一二三四五六'[day.getUTCDay()];
+  return (day.getUTCMonth() + 1) + '月' + day.getUTCDate() + '日 周' + weekday;
+}
+
 function monthSummary(key: string) {
   const group = monthGroups.value.get(key)!;
   return nextCursor.value && key === lastMonthKey.value
@@ -283,6 +293,13 @@ onBeforeUnmount(() => {
           <strong>{{ row.occurredOn.slice(0, 4) }}年{{ row.occurredOn.slice(5, 7) }}月</strong>
           <span>{{ monthSummary(monthKey(row)) }}</span>
         </div>
+
+        <time
+          v-if="startsDay(index)"
+          class="expense-day-header"
+          :datetime="row.occurredOn"
+          aria-hidden="true"
+        >{{ dayLabel(row.occurredOn) }}</time>
 
         <button
           type="button"

@@ -531,6 +531,27 @@ fieldset { min-width: 0; }
 }
 .expense-month-header strong { color: var(--text-primary); font-size: 16px; font-weight: 600; }
 .expense-month-header > span { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.expense-day-header { display: none; }
+@media (max-width: 700px) {
+  .expense-rows .expense-day-header {
+    display: block;
+    padding: 8px 6px 0;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .expense-byline > .expense-date {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .expense-row-trigger {
   width: 100%;
   display: grid;

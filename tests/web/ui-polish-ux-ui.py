@@ -1361,12 +1361,33 @@ class T19MockApi(ReportMockApi):
         parsed = urlsplit(request.url)
         if request.method == "GET" and parsed.path == f"/api/v1/books/{BOOK}/expenses":
             self.requests.append(dict(method="GET", path=f"/books/{BOOK}/expenses"))
+            if getattr(self, "fail_expenses", False):
+                await route.fulfill(status=503, json={"error": {"code": "MOCK_UNAVAILABLE", "message": "模拟加载明细失败"}})
+                return
+            next_page = "mock-next-month-page" if len(self.data["expenses"]) > 4 else None
             pages = {
-                None: (self.data["expenses"][:4], "mock-next-month-page"),
+                None: (self.data["expenses"][:4], next_page),
                 "mock-next-month-page": (self.data["expenses"][4:], None),
             }
             items, cursor = pages[parse_qs(parsed.query).get("cursor", [None])[0]]
             await route.fulfill(json={"data": {"items": items, "nextCursor": cursor}})
+            return
+        if request.method == "GET" and parsed.path.startswith(f"/api/v1/books/{BOOK}/expenses/"):
+            suffix = parsed.path[len(f"/api/v1/books/{BOOK}/expenses/"):]
+            self.requests.append(dict(method="GET", path=f"/books/{BOOK}/expenses/{suffix}"))
+            if suffix.endswith("/history"):
+                await route.fulfill(json={"data": {"items": []}})
+                return
+            item = next((row for row in self.data["expenses"] if row["id"] == suffix), self.data["expenses"][0])
+            detail = dict(
+                item,
+                shares=[{"memberId": item["paidByMemberId"], "amountFen": item["amountFen"]}],
+                canEdit=True,
+                canEditFinancial=True,
+                canVoid=True,
+                isFrozen=False,
+            )
+            await route.fulfill(headers={"ETag": '"v1"'}, json={"data": detail})
             return
         await super().route(route)
 
@@ -1398,7 +1419,12 @@ async def t19_expense_report_cases(browser, origin):
                 if width <= 700:
                     first = page.locator(".expense-row-trigger").first
                     await assert_t15_amounts(first.locator(".row-amount"), ["¥1000000000000000.01"], label)
-                    date = await first.locator(".expense-date").evaluate(T15_AMOUNT_LAYOUT)
+                    heading = page.locator(".expense-rows > li").first.locator(".expense-day-header")
+                    await expect(heading).to_be_visible()
+                    await expect(heading).to_have_attribute("datetime", "2026-11-18")
+                    date = await heading.evaluate(T15_AMOUNT_LAYOUT)
+                    hb, rb = await heading.bounding_box(), await first.bounding_box()
+                    assert hb and rb and hb["y"] + hb["height"] <= rb["y"] + 1, label
                     assert date["singleLine"] and date["fits"], f"{label} 大额开销日期折行或裁切"
                     desc = await first.locator(".expense-description").bounding_box()
                     amount = await first.locator(".row-amount").bounding_box()
@@ -1501,6 +1527,82 @@ async def t26_books_overview(browser, origin):
         await context.close()
 
 
+async def t27_daily_rows(browser, origin):
+    context, page, api = await new_page(
+        browser, origin, api_class=T19MockApi, timezone_id="America/Los_Angeles"
+    )
+    try:
+        sample = api.data["expenses"][0]
+        days = ["2026-12-13", "2026-12-13", "2026-12-12", "2026-11-30", "2026-11-30"]
+        api.data["expenses"] = [
+            dict(sample, id=f"daily-{i}", occurredOn=day, amountFen="125", isVoided=i == 1)
+            for i, day in enumerate(days)
+        ]
+        for theme in "abcd":
+            await page.set_viewport_size(dict(width=390, height=844))
+            await open_book(page, origin, "expenses")
+            await set_interface(page, theme)
+            items = page.locator(".expense-rows > li")
+            labels = items.locator(".expense-day-header:visible")
+            months = items.locator(".expense-month-header")
+            await expect(items).to_have_count(4)
+            await expect(labels).to_have_text(["12月13日 周日", "12月12日 周六", "11月30日 周一"])
+            await expect(months.first).to_contain_text("已加载 2 笔 · 小计 ¥2.50")
+            await expect(months.last).to_contain_text("已加载 1 笔有效")
+            await expect(months.last).not_to_contain_text("小计")
+            await expect(items.nth(1)).to_contain_text("已作废")
+            await page.get_by_role("button", name="加载更多", exact=True).click()
+            await expect(items).to_have_count(5)
+            await expect(months).to_have_count(2)
+            await expect(months.last).to_contain_text("已加载 2 笔 · 小计 ¥2.50")
+            for width in (360, 390, 700, 701, 1440):
+                await page.set_viewport_size(dict(width=width, height=844))
+                await expect(labels).to_have_count(3 if width <= 700 else 0)
+                for i, day in enumerate(days):
+                    date = items.nth(i).locator(".expense-row-trigger .expense-date")
+                    await expect(date).to_have_attribute("datetime", day)
+                    await expect(date).to_have_text(day)
+                    if width > 700:
+                        await expect(date).to_be_visible()
+                if width <= 700:
+                    await expect(items.nth(4).locator(".expense-day-header")).to_have_count(0)
+                    await expect(labels.first).to_have_attribute("datetime", days[0])
+                    if width in (360, 390):
+                        hb = await labels.first.bounding_box()
+                        rb = await items.first.locator(".expense-row-trigger").bounding_box()
+                        assert hb and rb and hb["y"] >= 0 and rb["y"] + rb["height"] <= 844, f"T27.1/{theme}/{width} 首屏不可见"
+                await no_overflow(page, f"T27.1/{theme}/{width}")
+        await page.set_viewport_size(dict(width=390, height=844))
+        first_trigger = page.locator(".expense-rows > li").first.locator(".expense-row-trigger")
+        await page.locator(".date-filter-toggle").focus()
+        await page.keyboard.press("Tab")
+        await expect(first_trigger).to_be_focused()
+        await page.keyboard.press("Enter")
+        drawer = page.locator("dialog.ui-drawer[open]")
+        await expect(drawer).to_be_visible()
+        await page.keyboard.press("Escape")
+        await expect(drawer).to_be_hidden()
+        await expect(first_trigger).to_be_focused()
+
+        api.data["expenses"] = [dict(sample, id="daily-only", occurredOn="2026-12-13", amountFen="125", category="FOOD")]
+        await page.locator(".expense-category-filter-pills").get_by_role("button", name="餐饮").click()
+        await expect(page.locator(".expense-rows > li")).to_have_count(1)
+        await expect(page.locator(".expense-day-header:visible")).to_have_text(["12月13日 周日"])
+
+        api.data["expenses"] = []
+        await page.locator(".expense-category-filter-pills").get_by_role("button", name="交通").click()
+        await expect(page.locator(".expense-day-header")).to_have_count(0)
+
+        api.fail_expenses = True
+        await page.locator(".expense-category-filter-pills").get_by_role("button", name="全部").click()
+        await expect(page.locator(".expense-list [role='alert']")).to_be_visible()
+        await expect(page.locator(".expense-day-header")).to_have_count(0)
+        api.fail_expenses = False
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1517,6 +1619,7 @@ async def main():
         browser = await playwright.chromium.launch(headless=True)
         try:
             await t26_books_overview(browser, origin)
+            await t27_daily_rows(browser, origin)
             await layout_cases(browser, origin, shots_dir)
             await sync_states(browser, origin)
             await content_states(browser, origin, shots_dir)

@@ -968,7 +968,6 @@ fieldset { min-width: 0; }
   .report-presets { gap: 8px; }
   .report-presets > button { flex: 1 1 calc(50% - 8px); }
   .report-columns .report-amount, .report-ranking .consumption-ranking .report-amount { font-size: 14px; }
-  .report-total .hero-number { font-size: clamp(18px, 5vw, 32px); white-space: nowrap; letter-spacing: -.5px; }
   .report-ranking .section-title { flex-wrap: wrap; }
 }
 
@@ -1085,7 +1084,25 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 }
 
 /* 同一分类在圆环、色点、比例条上使用同一色值。 */
-.report-total { background: linear-gradient(110deg, var(--bg-accent-soft), var(--surface)); }
+.report-total { background: var(--surface); }
+.report-total .report-range { color: var(--accent); font-size: 14px; font-weight: 600; }
+.report-total .hero-number {
+  display: block;
+  min-width: 0;
+  font-size: clamp(18px, 5vw, 36px);
+  font-family: var(--number-font);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+  letter-spacing: -.025em;
+}
+.report-categories .category-percentage { font-size: 13px; color: var(--muted); }
+.report-presets > button { min-height: 44px; font-size: 14px; }
+.report-members .report-member-name, .report-ranking .rank-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.report-ranking .section-title { flex-wrap: wrap; gap: 8px 12px; }
 .report-categories [data-category] { --chart-color: color-mix(in srgb, var(--category-color, var(--accent)) 72%, white); }
 .report-categories .category-dot {
   display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;

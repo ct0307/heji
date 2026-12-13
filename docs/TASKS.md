@@ -406,16 +406,23 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | 任务 | 状态 | 交付与验收 |
 | --- | --- | --- |
 | [T28.1](superpowers/plans/2026-12-13-t28-panels.md#t281) | 待审查 | 结算核对。区分行动人，保留预填、确认窗口、防重复与过期保护。 |
-| [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 待执行 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
+| [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 待审查 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
 | [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 待执行 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
 | [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 待执行 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
 
 #### T28.1 验证记录（2026-12-13，待审查）
 
-- 基线 `7c4d371`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `SettlementPanel.vue`，未改 DOM/业务；工作区既有无关改动已隔离）。
+- 基线 `7c4d371`；提交 `b2ba2f3`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `SettlementPanel.vue`，未改 DOM/业务；工作区既有无关改动已隔离）。
 - 红灯复现：先在 `settlement_layouts` 增加待确认标题 `17px`、行零溢出、按钮高度 `>= 44px`、金额单行不溢出断言后跑 `settle`，失败于待确认 `h3` 实测 `14px`（预期 `17px`）。
 - 验证：`Invoke-HejiUiCase settle`（端口 `58160` 临时 Vite，Chromium 无头模拟 API/WS）退出 0，覆盖 `settlement_layouts`（正常/空/503 错误重试/归档）、`settlement_delayed_preview_focus`、`settlement_focus_and_guards` 与 `t18_settlement_toast_cases`；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
 - 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；使用模拟 API/WS，未验证真实数据库或实体手机。
+
+#### T28.2 验证记录（2026-12-13，待审查）
+
+- 基线 `b2ba2f3`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `ReportPanel.vue` 与 `m3.css`，移除旧 `.report-total` 渐变与旧手机 hero 字号覆盖）。
+- 红灯复现：先将 `report_layouts` 扩展至 `a/b/c/d` 四主题并在 `assert_report_visuals` 增加 `.report-total .hero-number` 单行不溢出、`.category-percentage` `13px`、`.report-presets > button` `>= 44px` 断言后运行 `report`，失败于 `.report-total .hero-number` `white-space` 实测 `normal`（预期 `nowrap`；旧 `.category-percentage` 亦为 `12px`）。
+- 验证：`Invoke-HejiUiCase report`（端口 `58160` 临时 Vite，Chromium 无头模拟 API/WS）退出 0，覆盖 `report_dates`、`report_layouts`（`a/b/c/d` 四主题 × `1440/360/390px` × `zero=False/True`、巨额 `¥3000000000000000.03` 单行完整、三类 `33.3%`、并列 `1/1/3`、期间切换不重拉余额、503 失败重试）及 `t19_expense_report_cases`（`a/b` 双主题环图三类/单类/零消费）；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
+- 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；`t19_expense_report_cases` 仅覆盖 `a/b`，测试使用模拟 API/WS，未验证真实数据库或实体手机。
 
 ## 每项任务的执行记录
 

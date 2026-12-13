@@ -442,6 +442,13 @@ async def assert_report_visuals(page, zero):
     await expect(page.locator(".report-members > li").nth(1)).to_contain_text("（已退出）")
     await expect(page.locator(".consumption-ranking > li").nth(2)).to_contain_text("¥0.00")
     await expect(page.locator(".report-total .hero-number")).to_have_text("¥0.00" if zero else "¥3000000000000000.03")
+    total = page.locator(".report-total .hero-number")
+    await expect(total).to_have_css("white-space", "nowrap")
+    assert await total.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    await expect(page.locator(".category-percentage").first).to_have_css("font-size", "13px")
+    for preset in await page.locator(".report-presets > button").all():
+        box = await preset.bounding_box()
+        assert box and box["height"] >= 44
     if zero:
         await expect(page.get_by_text("这段时间没有共同消费，可调整日期或录入开销。", exact=True)).to_be_visible()
     else:
@@ -462,7 +469,7 @@ async def assert_report_visuals(page, zero):
 
 
 async def report_layouts(browser, origin, shots_dir):
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             for zero in (False, True):
                 context, page, api = await report_page(browser, origin)

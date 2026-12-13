@@ -400,7 +400,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T28 — 结算、统计与成员
 
-- 状态：`待执行`。前置 T27。细化结算核对、报表与成员记录，并完成四主题全站视觉复核。沿用四套隔离回归和项目验收合同。
+- 状态：`待审查`。前置 T27。细化结算核对、报表与成员记录，并完成四主题全站视觉复核。沿用四套隔离回归和项目验收合同。
 - [交接入口与验证命令](superpowers/plans/2026-12-13-ui-handoff.md) · [T28 详细计划](superpowers/plans/2026-12-13-t28-panels.md)。沿用 T27 单子项执行与审查方式。
 
 | 任务 | 状态 | 交付与验收 |
@@ -408,7 +408,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | [T28.1](superpowers/plans/2026-12-13-t28-panels.md#t281) | 待审查 | 结算核对。区分行动人，保留预填、确认窗口、防重复与过期保护。 |
 | [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 待审查 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
 | [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 待审查 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
-| [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 待执行 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
+| [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 待审查 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
 
 #### T28.1 验证记录（2026-12-13，待审查）
 
@@ -426,10 +426,21 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 #### T28.3 验证记录（2026-12-13，待审查）
 
-- 基线 `154ebb1`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `MembersPanel.vue`，未改角色判断、链接生成、系统分享、二维码与归档流程）。
+- 基线 `154ebb1`；提交 `6e63010`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `MembersPanel.vue`，未改角色判断、链接生成、系统分享、二维码与归档流程）。
 - 红灯复现：先将 `expense_and_audit_regression` 扩至 `a/b/c/d` 四主题并在 `audit_history_states` 补充历史时间 `13px` 与成员行按钮 `>= 44px`/零溢出断言、新增 `t28_member_roles` 后跑 `detail`，失败于 `.audit-list time` 实测 `12px`（预期 `13px`）。
 - 验证：`Invoke-HejiUiCase members`（创建者/普通成员 × 未归档/已归档 × `a/b/c/d` 四主题 × `360/390/1440px`，覆盖“生成一次性邀请/移除成员/保存名称/恢复账本/归档账本/退出账本”6 项前端入口边界与 40 字超长成员名零溢出）、`Invoke-HejiUiCase detail`（`a/b/c/d` 四主题 × `1440/360/390px` 明细与操作历史加载/空/错/重试/成功严格互斥及北京时间 `datetime`）、`Invoke-HejiUiCase invite`（`invitation-join-ui.py` 全量 15/15 PASS）均退出 0；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
 - 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；本项仅验证前端模拟入口可见性，不等同于真实服务端授权或 MySQL 验证，亦未点击执行真实移除/退出/归档动作或验证实体手机。
+
+#### T28.4 四主题全站验收记录（2026-12-13，待审查）
+
+- 基线 `6e63010`（覆盖 `T27.1–T28.3` 范围 `5f8b793..6e63010`）；本项仅更新 `docs/TASKS.md`，零产品源码改动。
+- 阶段验收命令（重启干净临时 Vite `127.0.0.1:58160`，测后已关闭且 `PORT_58160_LISTEN=0`）：
+  - `npm.cmd test`：退出 0，211/211 通过；
+  - `npm.cmd run build`：退出 0（`tsc --noEmit` + `vue-tsc --noEmit` + `vite build` 101 模块，963ms）；
+  - 4 套隔离 Playwright 回归连续全绿退出 0：`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`（核实 `check_appearance` 真实点击 4 项主题设置 radio、保留筛选草稿、Escape 恢复焦点、刷新恢复 `d` 曜石黑且 `color-scheme: dark`）、`expense-quick-entry-ui.py`、`invitation-join-ui.py`（首轮全量跑 `expense-quick-entry-ui.py` 曾在 `T5 b/390` 出现一次未复现的 `AssertionError`，单独复测 `t5_responsive` 及本轮完整连续 4 套回归均退出 0，根因未完全复现，已留作风险观察）；
+  - `git diff --check -- apps/web/src tests/web docs/TASKS.md`：退出 0。
+- 40 张四主题对照截图：生成至仓库外系统临时目录 `C:\Users\chentao\AppData\Local\Temp\heji-t284-vvaa6qwu`（`40 PNG OK`，零告警、零邀请链接、零横向溢出），覆盖 `a/b/c/d` × `390/1440px` × `overview/expenses/settlement/reports/members`。实际目检 13 张跨四主题/双宽度/五页代表图（`expenses-390-{a,b,c,d}`、`overview-390-a`、`settlement-390-d`、`reports-390-c`、`members-390-d`、`overview-1440-b`、`expenses-1440-c`、`settlement-1440-a`、`reports-1440-d`、`members-1440-a`），确认五检查面（入口与邀请、总览/明细/700-701 导航、新建/编辑/空/错草稿、结算/统计/成员排版、四主题深浅对比与焦点/同步）证据齐全且无遮挡或乱序。
+- 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为完成 T27–T28 实施、阶段验收与截图复核，尚未经独立只读 Codex Reviewer 对 `5f8b793..6e63010` 全部改动文件（`apps/web/src/appearance.css`、`apps/web/src/components/{ExpensePanel,ExpenseModal,ExpenseDrawer}.vue`、`tests/web/{ui-polish-ux-ui,expense-quick-entry-ui}.py`）审查签字，故 T27、T28 及全部子项均保持 `待审查`；全部浏览器回归均基于无头 Chromium 与模拟 API/WS，不构成生产上线、实体手机或真实 MySQL 数据库验收。
 
 ## 每项任务的执行记录
 

@@ -1030,6 +1030,29 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 .balance-strip .balance-list strong { margin-left: auto; overflow-wrap: anywhere; }
 .pending-transfers .transfer-list { display: grid; gap: 12px; }
 .pending-transfers .transfer-list > li { border-radius: var(--radius-control); margin: 0; }
+.pending-transfers .transfer-list > li > div { min-width: 0; overflow-wrap: anywhere; }
+.pending-transfers .transfer-list h3 { font-size: 17px; line-height: 1.5; margin: 6px 0 2px; }
+.pending-transfers .transfer-list .row-amount {
+  font-family: var(--number-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pending-transfers .actions, .confirmation-panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.pending-transfers .actions button, .confirmation-panel .actions button {
+  min-height: 44px;
+  white-space: normal;
+}
+.confirmation-panel .preview-balances > div { min-width: 0; overflow-wrap: anywhere; }
+.confirmed-transfers .confirmed-transfer-list h3 { font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .pending-transfers .transfer-list > li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pending-transfers .transfer-list > li > * { grid-column: 1; }
+  .pending-transfers .transfer-list .row-amount { justify-self: start; font-size: 20px; }
+}
 .settlement-suggestions .suggestion-list > li {
   grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
   margin-top: 12px; padding: 14px; border: 0; border-radius: var(--radius-control); background: var(--surface);

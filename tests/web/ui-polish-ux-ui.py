@@ -665,6 +665,16 @@ async def settlement_layouts(browser, origin, shots_dir):
                         await expect(page.get_by_label("转账金额（元）", exact=True)).to_be_focused()
                         await expect(page.get_by_role("status").filter(has_text="已填入建议金额")).to_be_visible()
                         pending = page.locator(".transfer-list > li")
+                        for row in await pending.all():
+                            title = row.locator("h3")
+                            await expect(title).to_have_css("font-size", "17px")
+                            assert await row.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                            for action in await row.get_by_role("button").all():
+                                box = await action.bounding_box()
+                                assert box and box["height"] >= 44, (interface, width, await action.inner_text())
+                            amount = row.locator(".row-amount")
+                            await expect(amount).to_have_css("white-space", "nowrap")
+                            assert await amount.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
                         for i in range(4):
                             row = pending.nth(i)
                             await expect(row).to_contain_text("待自己核对" if i % 2 == 0 else "待对方核对")

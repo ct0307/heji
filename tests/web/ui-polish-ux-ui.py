@@ -1212,6 +1212,15 @@ async def audit_history_states(browser, origin, interface, width, shots_dir):
         await check_state(loading, "retry-loading")
         api.audit_gate.set()
         await check_state(events, "success")
+        await expect(events.locator("time")).to_have_css("font-size", "13px")
+        members = page.locator(".journal-members .member-list > li")
+        assert await members.count() > 0
+        for member in await members.all():
+            assert await member.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            for action in await member.get_by_role("button").all():
+                bounds = await action.bounding_box()
+                assert bounds and bounds["height"] >= 44
+        await no_overflow(page, f"T28.3/{interface}/{width}/members")
         await expect(events.locator("time")).to_have_attribute("datetime", api.audit_events[0]["createdAt"])
         await expect(events.locator("li")).to_have_text([re.compile(r"林清（模拟） · 修改开销")])
         baseline.assert_isolated(api, page)
@@ -1221,7 +1230,7 @@ async def audit_history_states(browser, origin, interface, width, shots_dir):
 
 
 async def expense_and_audit_regression(browser, origin, shots_dir):
-    for interface in ("a", "b"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             await expense_and_overview_states(browser, origin, interface, width, shots_dir)
             await audit_history_states(browser, origin, interface, width, shots_dir)
@@ -1620,6 +1629,42 @@ async def t27_daily_rows(browser, origin):
         await context.close()
 
 
+async def t28_member_roles(browser, origin):
+    for owner in (True, False):
+        for archived in (False, True):
+            context, page, api = await new_page(browser, origin, socket_mode="live")
+            try:
+                api.data = baseline.fixtures(empty=archived)
+                other = api.data["members"][1]
+                other["displayName"] = "长姓名成员" * 8
+                api.data["book"].update(
+                    createdByUserId=baseline.USER if owner else other["userId"],
+                    isArchived=archived,
+                )
+                await open_book(page, origin, "members")
+                await expect(page.locator(".journal-members .member-list > li")).to_have_count(2)
+                for label, allowed in (
+                    ("生成一次性邀请", owner and not archived),
+                    ("移除成员", owner and not archived),
+                    ("保存名称", owner and not archived),
+                    ("恢复账本", owner and archived),
+                    ("归档账本", owner and not archived),
+                    ("退出账本", not owner and not archived),
+                ):
+                    action = page.get_by_role("button", name=label, exact=True)
+                    await expect(action).to_have_count(int(allowed))
+                for theme in "abcd":
+                    await set_interface(page, theme)
+                    for width in (360, 390, 1440):
+                        await page.set_viewport_size(dict(width=width, height=844))
+                        await no_overflow(page, f"T28.3/{owner}/{archived}/{theme}/{width}")
+                        row = page.locator(".journal-members .member-list > li").last
+                        assert await row.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1647,6 +1692,7 @@ async def main():
             await settlement_delayed_preview_focus(browser, origin)
             await settlement_focus_and_guards(browser, origin)
             await expense_and_audit_regression(browser, origin, shots_dir)
+            await t28_member_roles(browser, origin)
             await t17_layout_cases(browser, origin)
             await t18_settlement_toast_cases(browser, origin)
             await t19_expense_report_cases(browser, origin)

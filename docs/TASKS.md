@@ -407,7 +407,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | --- | --- | --- |
 | [T28.1](superpowers/plans/2026-12-13-t28-panels.md#t281) | 待审查 | 结算核对。区分行动人，保留预填、确认窗口、防重复与过期保护。 |
 | [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 待审查 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
-| [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 待执行 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
+| [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 待审查 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
 | [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 待执行 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
 
 #### T28.1 验证记录（2026-12-13，待审查）
@@ -419,10 +419,17 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 #### T28.2 验证记录（2026-12-13，待审查）
 
-- 基线 `b2ba2f3`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `ReportPanel.vue` 与 `m3.css`，移除旧 `.report-total` 渐变与旧手机 hero 字号覆盖）。
+- 基线 `b2ba2f3`；提交 `154ebb1`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `ReportPanel.vue` 与 `m3.css`，移除旧 `.report-total` 渐变与旧手机 hero 字号覆盖）。
 - 红灯复现：先将 `report_layouts` 扩展至 `a/b/c/d` 四主题并在 `assert_report_visuals` 增加 `.report-total .hero-number` 单行不溢出、`.category-percentage` `13px`、`.report-presets > button` `>= 44px` 断言后运行 `report`，失败于 `.report-total .hero-number` `white-space` 实测 `normal`（预期 `nowrap`；旧 `.category-percentage` 亦为 `12px`）。
 - 验证：`Invoke-HejiUiCase report`（端口 `58160` 临时 Vite，Chromium 无头模拟 API/WS）退出 0，覆盖 `report_dates`、`report_layouts`（`a/b/c/d` 四主题 × `1440/360/390px` × `zero=False/True`、巨额 `¥3000000000000000.03` 单行完整、三类 `33.3%`、并列 `1/1/3`、期间切换不重拉余额、503 失败重试）及 `t19_expense_report_cases`（`a/b` 双主题环图三类/单类/零消费）；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
 - 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；`t19_expense_report_cases` 仅覆盖 `a/b`，测试使用模拟 API/WS，未验证真实数据库或实体手机。
+
+#### T28.3 验证记录（2026-12-13，待审查）
+
+- 基线 `154ebb1`；改动文件：`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（只读核对 `MembersPanel.vue`，未改角色判断、链接生成、系统分享、二维码与归档流程）。
+- 红灯复现：先将 `expense_and_audit_regression` 扩至 `a/b/c/d` 四主题并在 `audit_history_states` 补充历史时间 `13px` 与成员行按钮 `>= 44px`/零溢出断言、新增 `t28_member_roles` 后跑 `detail`，失败于 `.audit-list time` 实测 `12px`（预期 `13px`）。
+- 验证：`Invoke-HejiUiCase members`（创建者/普通成员 × 未归档/已归档 × `a/b/c/d` 四主题 × `360/390/1440px`，覆盖“生成一次性邀请/移除成员/保存名称/恢复账本/归档账本/退出账本”6 项前端入口边界与 40 字超长成员名零溢出）、`Invoke-HejiUiCase detail`（`a/b/c/d` 四主题 × `1440/360/390px` 明细与操作历史加载/空/错/重试/成功严格互斥及北京时间 `datetime`）、`Invoke-HejiUiCase invite`（`invitation-join-ui.py` 全量 15/15 PASS）均退出 0；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
+- 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；本项仅验证前端模拟入口可见性，不等同于真实服务端授权或 MySQL 验证，亦未点击执行真实移除/退出/归档动作或验证实体手机。
 
 ## 每项任务的执行记录
 

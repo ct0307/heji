@@ -1118,13 +1118,22 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 /* 成员卡、邀请函与按时间排列的账本动态。 */
 .journal-members { align-items: start; }
 .journal-members > :only-child { grid-column: 1 / -1; }
-.journal-members .member-list { display: grid; gap: 10px; }
+.journal-members .member-list { display: grid; gap: 0; }
 .journal-members .member-list > li {
-  display: flex; gap: 10px; align-items: center; padding: 12px; border: 0;
-  background: var(--bg-subtle); border-radius: var(--radius-control);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.journal-members .member-list .push-right { margin-left: auto; }
-.journal-members .invitation-panel { border: 1px dashed var(--accent); background: var(--accent-soft); }
+.journal-members .member-list > li + li { border-top: 1px solid var(--line); }
+.journal-members .member-list > li > div { min-width: 0; overflow-wrap: anywhere; }
+.journal-members .member-list > li > div > strong { font-size: 16px; line-height: 1.5; }
+.journal-members .member-list .push-right { margin-left: auto; min-height: 44px; font-size: 14px; }
+.journal-members .invitation-panel { border: 1px solid var(--line); background: var(--surface); }
 .invitation-panel .status-pill { margin-top: 8px; background: var(--surface); }
 .journal-settings .actions { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .journal-timeline { margin: 18px 0 0; padding: 0; }
@@ -1139,4 +1148,9 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 .journal-timeline > li::after {
   content: ''; position: absolute; left: 1px; top: 6px; width: 9px; height: 9px;
   border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.audit-list.journal-timeline > li { font-size: 15px; line-height: 1.6; }
+.audit-list.journal-timeline time { font-size: 13px; color: var(--muted); }
+@media (max-width: 700px) {
+  .journal-timeline > li > time { flex: 0 0 100%; }
 }

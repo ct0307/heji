@@ -39,8 +39,8 @@ withDefaults(defineProps<{
   height: 56px;
   margin-bottom: 4px;
   border-radius: 50%;
-  background: color-mix(in srgb, #f9e8d6 65%, var(--bg-surface));
-  color: #805637;
+  background: var(--accent-soft);
+  color: var(--accent);
   font-size: 24px;
 }
 .empty-state--compact .empty-state__icon { width: 40px; height: 40px; font-size: 20px; }

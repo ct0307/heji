@@ -336,6 +336,34 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd test` 210/210 通过，`npm.cmd run build` 内含 TypeScript 与 Vue 类型检查，构建 101 模块通过，`git diff --cached --check` 通过。临时 Vite 127.0.0.1:58155 已关闭。隔离回归 `ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py` 全部退出 0。补验订阅撤销后的停止态。结算请求改用 requestfinished 与响应成功断言后复跑未见上轮 Target closed 异常。
   - 本机 Chromium 三主题 × 1440/390/360px，检查登录、邀请预览、明细、弹窗、抽屉、空账本与加载失败共 63 个画面。修复 390px 下同步按钮遮挡账本切换箭头，增加间距断言并重新截图复核。手机宽度使用 CDP 模拟 34px 底部安全区。测试使用模拟 API 与 WebSocket，未验证实体手机、真实数据库或生产环境。
 
+## 合记 UI 3.0 · 四主题
+
+### T25 — 四主题、公共组件与响应式明细样式
+
+- 状态：`完成`。基线 `37c55b3`，前置 T24 完成。专项要求见 [四主题契约](SPEC.md#合记-ui-30--四主题t25-起)。
+- 范围：更新本队列和 `docs/SPEC.md`，在 `apps/web/src/` 内调整主题偏好、设置弹窗、公共样式、导航、明细排版及相关组件的主题适配。测试限 `tests/integration/ui-appearance.test.ts` 与 `tests/web/`。零新依赖，不改后端、业务请求或财务规则。
+- 验收：四主题可在设置中切换、刷新恢复、非法值回退，主题切换保留输入。覆盖 1440/390/360px 的正常、空、错误态和明细，核对深色下主要操作和弹层。运行 npm test、typecheck、build 和四套隔离浏览器回归。独立只读审查无 P0/P1 后标记完成。
+
+#### T25 验收记录（2026-12-13）
+
+- 改动文件为本队列与 `docs/SPEC.md`、`apps/web/src/` 下的 `App.vue`、`appearance.ts`、`appearance.css`、`components/{AppearanceSettings,ExpenseModal,ExpenseDrawer}.vue`、`components/ui/EmptyState.vue`、`views/BookView.vue`，以及 `tests/integration/ui-appearance.test.ts`、`tests/web/appearance-ui.py` 和下列四个回归脚本。
+- `npm.cmd test` 211/211 通过，`npm.cmd run build` 包含 TypeScript 和 Vue 类型检查，构建 101 个模块通过。新增的偏好测试先复现 d 被错误读成 a，修复后通过。
+- 临时 Vite 端口 58159 上，分别运行 `python -X utf8 -B tests/web/<脚本> --origin http://127.0.0.1:58159`，`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py` 均退出 0。邀请路径变体复测曾失败，在新启动的服务上单项与全量均通过，未确认前次原因。服务已关闭。
+- Chromium 检查四主题与 1440/390/360px 正常、空、错误状态，核对设置面板、深色弹窗、日期草稿保留、刷新恢复、手机底栏及大额明细。四主题覆盖公共布局，部分专项沿用 A/B 用例。使用模拟 API 与 WebSocket，未连接真实数据库。
+- 项目审查脚本因账号不支持指定模型无法运行，改由独立 Codex 会话只读检查 16 个文件的工作区差异。无 P0/P1，唯一 P2 为超长金额缺少日期折行与遮挡断言。补齐后独立复核无 P0/P1/P2。
+
+### T26 — 入口与账本主页
+
+- 状态：`待执行`。前置 T25。细化登录、加入、账本选择与总览的桌面及手机布局，保持路由、同步、身份和邀请流程，检查四主题与长文本。
+
+### T27 — 录入与详情
+
+- 状态：`待执行`。前置 T26。细化记一笔、明细抽屉与编辑的响应式交互，保留草稿、冻结、历史、冲突与权限回归。
+
+### T28 — 结算、统计与成员
+
+- 状态：`待执行`。前置 T27。细化结算核对、报表与成员记录，并完成四主题全站视觉复核。沿用四套隔离回归和项目验收合同。
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

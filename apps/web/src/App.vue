@@ -153,7 +153,9 @@ onBeforeUnmount(() => {
             <span class="topbar-divider" aria-hidden="true">/</span>
             <div ref="switcherRoot" class="topbar-menu-root">
               <button ref="switcherTrigger" type="button" class="book-switcher" :aria-expanded="switcherOpen" :aria-controls="switcherPanelId" @click="toggleSwitcher">
-                <span>{{ bookTopbar.book.name }}</span><AppIcon name="chevron-down" :size="15" />
+                <span class="switcher-name">{{ bookTopbar.book.name }}</span>
+                <span class="switcher-label">切换账本</span>
+                <AppIcon name="chevron-down" :size="15" />
               </button>
               <div v-if="switcherOpen" :id="switcherPanelId" class="topbar-menu book-switcher-menu" aria-label="快速切换账本">
                 <p v-if="bookTopbar.booksStatus === 'loading'" class="topbar-menu-note" role="status">正在读取账本…</p>
@@ -237,7 +239,7 @@ onBeforeUnmount(() => {
 .book-switcher-menu { left: 0; right: auto; }
 .topbar-menu-note, .topbar-menu-error { margin: 0; padding: 6px 10px; font-size: 12px; line-height: 1.6; }
 .topbar-menu-note { color: var(--text-secondary); }
-.topbar-menu-error { color: #9b3434; }
+.topbar-menu-error { color: var(--danger); }
 .book-switcher-item, .topbar-menu-link, .account-menu-signout { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; }
 .book-switcher-item span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-switcher-item:hover, .topbar-menu-link:hover, .account-menu-signout:hover { background: var(--bg-subtle); }

@@ -119,7 +119,7 @@ async def assert_header_order(page, interface, tab, width):
 
 
 async def layout_cases(browser, origin, shots_dir):
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         context, page, api = await new_page(browser, origin, socket_mode="live")
         try:
             await open_book(page, origin)
@@ -207,7 +207,7 @@ async def content_states(browser, origin, shots_dir):
     finally:
         await context.close()
 
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         context, page, api = await new_page(browser, origin, api_mode="empty")
         try:
             await open_book(page, origin)
@@ -222,7 +222,7 @@ async def content_states(browser, origin, shots_dir):
         finally:
             await context.close()
 
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             context, page, api = await new_page(browser, origin, api_mode="error")
             try:
@@ -615,7 +615,7 @@ async def settlement_layout(page, label):
 
 
 async def settlement_layouts(browser, origin, shots_dir):
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             for mode in ("normal", "empty", "error", "archived"):
                 context, page, api = await settlement_page(browser, origin, "empty" if mode == "empty" else "normal")
@@ -1208,7 +1208,7 @@ async def expense_and_audit_regression(browser, origin, shots_dir):
 
 
 async def t17_layout_cases(browser, origin):
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         context, page, api = await new_page(browser, origin)
         try:
             async def anonymous_session(route):
@@ -1388,6 +1388,17 @@ async def t19_expense_report_cases(browser, origin):
                 await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 1 笔有效$")])
                 await expect(page.locator(".expense-rows > li").nth(1).locator(".category-badge[data-kind='TRANSPORT']")).to_be_visible()
                 await no_overflow(page, f"{label}/expenses")
+                if width <= 700:
+                    first = page.locator(".expense-row-trigger").first
+                    await assert_t15_amounts(first.locator(".row-amount"), ["¥1000000000000000.01"], label)
+                    date = await first.locator(".expense-date").evaluate(T15_AMOUNT_LAYOUT)
+                    assert date["singleLine"] and date["fits"], f"{label} 大额开销日期折行或裁切"
+                    desc = await first.locator(".expense-description").bounding_box()
+                    amount = await first.locator(".row-amount").bounding_box()
+                    assert desc and amount and (
+                        desc["x"] + desc["width"] <= amount["x"] + 1
+                        or desc["y"] + desc["height"] <= amount["y"] + 1
+                    ), f"{label} 大额开销遮挡描述"
                 await page.get_by_role("button", name="加载更多", exact=True).click()
                 await expect(page.locator(".expense-rows > li")).to_have_count(5)
                 await expect(headers).to_have_text([november, re.compile(r"^2026年10月\s*已加载 2 笔 · 小计 ¥4\.00$")])
@@ -1419,7 +1430,7 @@ async def t19_expense_report_cases(browser, origin):
                 await expect(fills).to_have_count(len(report["members"]))
                 expected = ["0%"] * 3 if state == "zero" else ["100%", "100%", "100%" if metric == "paid" else "0%"]
                 assert await fills.evaluate_all("nodes => nodes.map(node => node.style.width)") == expected
-            for interface in ("a", "b", "c"):
+            for interface in ("a", "b", "c", "d"):
                 await set_interface(page, interface)
                 for width in (1440, 360, 390):
                     await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))

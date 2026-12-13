@@ -540,6 +540,6 @@ async function voidExpense() {
 }
 .drawer-disclosure > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .drawer-history-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; }
-.drawer-danger-disclosure { background: #fff7f6; border-color: #f0d0cd; }
+.drawer-danger-disclosure { background: var(--danger-bg); border-color: var(--danger-border); }
 .voided { text-decoration: line-through; opacity: 0.6; }
 </style>

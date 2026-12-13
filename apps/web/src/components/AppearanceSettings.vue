@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { saveAppearance, type Appearance } from '../appearance.ts';
+import { appearances, resolveAppearance, saveAppearance, type Appearance } from '../appearance.ts';
 import AppIcon from './ui/AppIcon.vue';
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
 function currentAppearance(): Appearance {
-  const value = document.documentElement.dataset.interface;
-  return value === 'b' || value === 'c' ? value : 'a';
+  return resolveAppearance(document.documentElement.dataset.interface);
 }
 const selected = ref<Appearance>(currentAppearance());
 const notice = ref('');
@@ -41,20 +40,13 @@ function backdrop(event: MouseEvent) {
     <div class="appearance-heading"><h2 id="appearance-title">界面设置</h2><button type="button" class="appearance-close" aria-label="关闭界面设置" @click="close">×</button></div>
     <p class="appearance-intro">选一种喜欢的界面，当前账目和已填写内容会保留。</p>
     <fieldset class="appearance-options"><legend class="sr-only">选择界面</legend>
-      <label class="appearance-option" :class="{ selected: selected === 'a' }">
-        <input type="radio" name="appearance" value="a" :checked="selected === 'a'" @change="choose('a')">
-        <span class="appearance-preview preview-a" aria-hidden="true"><span class="preview-header"><i></i><i></i></span><span class="preview-page"><i class="preview-title"></i><i class="preview-balance"></i><i class="preview-row"></i><i class="preview-row"></i></span></span>
-        <span class="appearance-option-copy"><strong>暖纸苔绿</strong><span class="appearance-option-subtitle">A · 默认</span></span>
-      </label>
-      <label class="appearance-option" :class="{ selected: selected === 'b' }">
-        <input type="radio" name="appearance" value="b" :checked="selected === 'b'" @change="choose('b')">
-        <span class="appearance-preview preview-b" aria-hidden="true"><span class="preview-header"><i></i><i></i></span><span class="preview-page"><i class="preview-title"></i><i class="preview-balance"></i><i class="preview-row"></i><i class="preview-row"></i></span></span>
-        <span class="appearance-option-copy"><strong>晨雾墨蓝</strong><span class="appearance-option-subtitle">B</span></span>
-      </label>
-      <label class="appearance-option" :class="{ selected: selected === 'c' }">
-        <input type="radio" name="appearance" value="c" :checked="selected === 'c'" @change="choose('c')">
-        <span class="appearance-preview preview-c" aria-hidden="true"><span class="preview-header"><i></i><i></i></span><span class="preview-page"><i class="preview-title"></i><i class="preview-balance"></i><i class="preview-row"></i><i class="preview-row"></i></span></span>
-        <span class="appearance-option-copy"><strong>暖杏陶土</strong><span class="appearance-option-subtitle">C</span></span>
+      <label v-for="theme in appearances" :key="theme.id" class="appearance-option" :class="{ selected: selected === theme.id }">
+        <input type="radio" name="appearance" :value="theme.id" :checked="selected === theme.id" @change="choose(theme.id)">
+        <span class="appearance-preview" :data-preview="theme.id" aria-hidden="true">
+          <span class="preview-header"><i></i><i></i></span>
+          <span class="preview-page"><i></i><i></i></span>
+        </span>
+        <span class="appearance-option-copy">{{ theme.name }}<small v-if="theme.id === 'a'">默认</small></span>
       </label>
     </fieldset>
     <p class="appearance-note">选择会保存在当前浏览器，下次打开时继续使用。</p><p v-if="notice" class="appearance-notice" role="status">{{ notice }}</p>
@@ -86,21 +78,30 @@ function backdrop(event: MouseEvent) {
 .appearance-close{display:grid;place-items:center;width:44px;height:44px;flex:none;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--muted);font-size:25px}
 .appearance-close:hover{color:var(--ink);background:var(--page)}
 .appearance-intro{font-size:14px;line-height:1.8;color:var(--muted);margin:12px 0 20px}
-.appearance-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;border:0}
-.appearance-option{position:relative;display:flex;flex-direction:column;gap:12px;align-items:stretch;padding:10px;min-width:0;border:1px solid var(--line);border-radius:var(--radius-card);cursor:pointer;background:var(--surface)}
-.appearance-option:hover{border-color:var(--field-border)}
-.appearance-option.selected{border-color:var(--accent);background:var(--surface-subtle)}
-.appearance-option input{position:absolute;right:17px;top:17px;z-index:1;width:18px;height:18px;min-height:18px;margin:0;padding:0;accent-color:var(--accent)}
-.appearance-option:has(input:focus-visible){border-color:var(--accent)}
-.appearance-preview{height:88px;display:grid;grid-template-rows:20px 1fr;overflow:hidden;border:1px solid var(--border-hairline);border-radius:var(--radius-control);pointer-events:none}
-.appearance-preview i{display:block;border-radius:3px}
-.preview-a{background:#FAF8F4}.preview-a .preview-header{background:#F3F0E9}.preview-a .preview-header i:first-child{background:#245947}.preview-a .preview-balance{background:#E8F3EE}
-.preview-b{background:#F6F8FB}.preview-b .preview-header{background:#EEF2F7}.preview-b .preview-header i:first-child{background:#2E4A6B}.preview-b .preview-balance{background:#EBF1F8}
-.preview-c{background:#FBF7F2}.preview-c .preview-header{background:#F4EDE5}.preview-c .preview-header i:first-child{background:#B85A3A}.preview-c .preview-balance{background:#F9ECE6}
-.preview-header{display:flex;align-items:center;gap:6px;padding:0 8px}.preview-header i:first-child{width:10px;height:10px;border-radius:50%}.preview-header i:last-child{width:24px;height:4px;background:#c9c5bd}
-.preview-page{display:flex;flex-direction:column;gap:5px;padding:8px;min-width:0}.preview-title{height:4px;width:38%;background:#77736d}.preview-balance{height:18px}.preview-row{height:6px;background:#fff;border-bottom:1px solid var(--border-hairline)}
-.appearance-option-copy{display:grid;gap:3px;min-width:0}.appearance-option-copy strong{font-size:13px;font-weight:600;line-height:1.5;color:var(--ink)}.appearance-option-subtitle{color:var(--muted);font-size:11px;line-height:1.5}
+.appearance-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:0; padding:0; border:0 }
+.appearance-option { display:grid; grid-template-columns:minmax(0,1fr) 18px; align-items:center; gap:10px 3px; padding:10px; min-width:0; border:1px solid var(--line-strong); border-radius:12px; cursor:pointer }
+.appearance-option:hover { border-color:var(--accent) }
+.appearance-option.selected { border-color:var(--accent); background:var(--accent-soft) }
+.appearance-option input { grid-area:2/2; width:18px; height:18px; min-height:0; margin:0; padding:0; accent-color:var(--accent) }
+.appearance-preview { grid-column:1/-1; border-radius:7px; overflow:hidden; background:var(--bg-canvas); border:1px solid var(--border-hairline); pointer-events:none }
+.preview-header { background:var(--masthead); display:flex; justify-content:space-between; padding:10px }
+.preview-header i { width:34%; height:6px; border-radius:4px; background:var(--mast-ink) }
+.preview-header i + i { width:12%; opacity:.6 }
+.preview-page { display:block; background:var(--bg-surface); padding:0 9px; margin:6px; border-radius:5px }
+.preview-page i { display:block; height:22px; background:radial-gradient(circle at 5px center,var(--brand-primary) 4px,transparent 5px),
+  linear-gradient(var(--text-secondary),var(--text-secondary)) left 16px center / 32% 4px no-repeat,
+  linear-gradient(var(--text-primary),var(--text-primary)) right center / 22% 5px no-repeat }
+.preview-page i + i { border-top:1px solid var(--border-hairline) }
+.appearance-option-copy { display:flex; flex-wrap:wrap; align-items:center; gap:5px; font-weight:600; font-size:15px }
+.appearance-option-copy small { color:var(--muted); font-size:12px; font-weight:400 }
 .appearance-note{color:var(--muted);font-size:12px;line-height:1.8;margin-top:16px}.appearance-notice{font-size:13px;line-height:1.8;color:var(--ink);background:var(--accent-soft);padding:11px 13px;border-radius:var(--radius-control);margin-top:14px;overflow-wrap:anywhere}
 .appearance-actions{display:flex;justify-content:flex-end;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.appearance-actions .primary{min-width:104px;min-height:44px}
-@media(max-width:500px){.appearance-dialog{padding:24px 20px}.appearance-options{grid-template-columns:1fr;gap:10px}.appearance-option{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:10px;align-items:center}.appearance-preview{height:72px}.appearance-option input{right:12px;top:12px;width:16px;height:16px;min-height:16px}.appearance-option-copy{padding-right:18px}.appearance-heading h2{font-size:22px}}
+@media(max-width:500px){
+  .appearance-dialog{padding:18px 14px}
+  .appearance-options{gap:8px}
+  .appearance-option{padding:7px}
+  .appearance-option-copy{font-size:14px}
+  .appearance-heading h2{font-size:21px}
+}
+@media(max-width:374px){.appearance-option-copy small{display:none}}
 </style>

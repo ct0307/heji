@@ -582,7 +582,7 @@ async function submit() {
 .expense-modal-form { display: grid; gap: 16px; }
 .expense-modal-fields { display: grid; gap: 18px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .expense-hero-block { display: grid; gap: 12px; padding-top: 4px; }
-.expense-hero-block.is-flash .expense-amount-wrap { border-bottom-color: #c75830; }
+.expense-hero-block.is-flash .expense-amount-wrap { border-bottom-color: var(--danger); }
 .expense-amount-wrap {
   display: flex;
   align-items: baseline;
@@ -816,10 +816,10 @@ async function submit() {
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  border: 1px solid #e5beba;
+  border: 1px solid var(--danger-border);
   border-radius: var(--radius-control);
-  background: #fff3f2;
-  color: #9b3434;
+  background: var(--danger-bg);
+  color: var(--danger);
   font-size: 13px;
 }
 .discard-actions { display: inline-flex; gap: 8px; }
@@ -833,7 +833,7 @@ async function submit() {
   width: 14px;
   height: 14px;
   border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  border-top-color: var(--on-brand);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }

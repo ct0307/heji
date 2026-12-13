@@ -140,6 +140,34 @@ async def check_empty_archived_and_error(browser, origin):
         await context.close()
 
 
+async def check_appearance(browser, origin):
+    context, page, api = await baseline.new_page(browser, origin)
+    try:
+        await page.set_viewport_size({"width": 360, "height": 800})
+        await baseline.visit_book(page, origin, "expenses")
+        root = page.locator("html")
+        await expect(root).to_have_attribute("data-interface", "a")
+        await page.locator(".date-filter-toggle").click()
+        draft = page.get_by_label("开始日期", exact=True)
+        await draft.fill("2026-11-01")
+        for theme in ("b", "c", "a", "d"):
+            dialog = await baseline.choose(page, theme, close=False)
+            await expect(dialog.get_by_role("radio")).to_have_count(4)
+            await baseline.no_overflow(page, f"设置/{theme}")
+            await page.keyboard.press("Escape")
+            await expect(page.locator(".appearance-trigger")).to_be_focused()
+            await expect(draft).to_have_value("2026-11-01")
+            await expect(root).to_have_css("color-scheme", "dark" if theme == "d" else "light")
+        await page.reload(wait_until="networkidle")
+        await expect(root).to_have_attribute("data-interface", "d")
+        await expect(page.locator(".mobile-add-shortcut > span:first-child")).to_have_css(
+            "color", "rgb(16, 16, 17)"
+        )
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -149,14 +177,15 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
-            for interface in ("a", "b", "c"):
+            await check_appearance(browser, origin)
+            for interface in ("a", "b", "c", "d"):
                 for width in (1440, 390, 360):
                     await check_nav(browser, origin, interface, width)
                 await check_routes(browser, origin, interface)
             await check_empty_archived_and_error(browser, origin)
         finally:
             await browser.close()
-    print("T11/T21 browser regression passed: A/B/C, desktop/mobile, routes/states, zero business writes.")
+    print("T11/T21 browser regression passed: A/B/C/D, desktop/mobile, routes/states, zero business writes.")
 
 
 if __name__ == "__main__":

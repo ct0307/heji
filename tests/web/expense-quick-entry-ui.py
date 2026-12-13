@@ -1,4 +1,4 @@
-"""T22 记一笔极速弹窗与右侧详情抽屉回归：验证弹窗、严格金额校验、Dirty Check、芯片点选、实时分摊、抽屉编辑/冻结/只读/412/作废、幂等与三主题响应式。
+"""T22 记一笔极速弹窗与右侧详情抽屉回归：验证弹窗、严格金额校验、Dirty Check、芯片点选、实时分摊、抽屉编辑/冻结/只读/412/作废、幂等与四主题响应式。
 
 由调用者准备本地 Vue 服务；HTTP/WS 全部隔离，不启动 API、不连接数据库。
 默认只输出脱敏报告；--evidence 写 JSON，--shots-dir 仅向仓库外写 PNG，不保存浏览器日志。
@@ -620,7 +620,7 @@ async def t2_modal_and_drawer(page, api, interface, width):
 
 async def t2_common_fields_and_edit(browser, origin, report):
     report.update(stage="T22 弹窗与抽屉全路径检查", t2="failed", t2Layouts=[])
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             report["stage"] = f"T22 {interface.upper()}/{width} 弹窗与抽屉检查"
             context, page, api = await new_page(browser, origin, T2MockApi)
@@ -833,7 +833,7 @@ def shots_directory(value):
 async def t5_shot(page, directory, name):
     if directory is None:
         return
-    require(re.fullmatch(r"[abc]-(1440|360|390)-[a-z0-9-]+", name) is not None,
+    require(re.fullmatch(r"[abcd]-(1440|360|390)-[a-z0-9-]+", name) is not None,
             "T5_SHOT_NAME", "截图文件名不在固定白名单内")
     directory = shots_directory(str(directory))
     directory.mkdir(parents=True, exist_ok=True)
@@ -861,7 +861,7 @@ async def t5_uncovered(page, locator):
 async def t5_responsive(browser, origin, report, shots_dir):
     report.update(t5="failed", t5Layouts=[])
     target = "/api/v1" + BASE + "/expenses"
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         for width in (1440, 360, 390):
             context, page, api = await new_page(browser, origin, T4MockApi)
             try:
@@ -910,7 +910,7 @@ async def t5_responsive(browser, origin, report, shots_dir):
                 finally:
                     await context.close()
     report["t5"] = "passed"
-    print("[T5] 三套主题 × 1440/360/390px 弹窗 503 与抽屉 412 零溢出、无遮挡及隔离通过。", flush=True)
+    print("[T5] 四套主题 × 1440/360/390px 弹窗 503 与抽屉 412 零溢出、无遮挡及隔离通过。", flush=True)
 
 
 async def run(origin, report, stage=None, shots_dir=None):

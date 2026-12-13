@@ -334,44 +334,28 @@ onBeforeUnmount(() => {
   }
 
   .book-workspace .book-tabs {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px;
-    margin: 0 0 24px;
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-pill);
-    background: var(--bg-subtle);
-    max-width: 100%;
-    overflow-x: auto;
+    display: flex;
+    gap: clamp(12px, 3vw, 36px);
+    border-bottom: 1px solid var(--line);
+    margin: 0 0 20px;
   }
 
   .book-workspace .book-tabs > button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 18px;
+    position: relative;
+    padding: 0 4px 6px;
+    min-height: 46px;
     border: 0;
-    border-radius: var(--radius-pill);
     background: transparent;
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 500;
-    white-space: nowrap;
   }
 
-  .book-workspace .book-tabs > button:hover {
-    color: var(--text-primary);
-    background: color-mix(in srgb, var(--bg-surface) 58%, transparent);
-  }
-
+  .book-workspace .book-tabs > button:hover,
   .book-workspace .book-tabs > button.active {
-    background: var(--bg-surface);
     color: var(--text-primary);
-    font-weight: 600;
-    box-shadow: 0 2px 8px rgba(45, 38, 28, 0.08);
   }
+
+  .book-workspace .book-tabs > button.active { font-weight: 650; }
 }
 </style>

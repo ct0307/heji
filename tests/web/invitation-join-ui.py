@@ -513,7 +513,7 @@ async def check_path_variant_navigation_failure(browser, origin):
 
 
 async def check_join_card(browser, origin):
-    for interface in ("a", "b", "c"):
+    for interface in ("a", "b", "c", "d"):
         context, page, api = await new_page(browser, origin, interface=interface)
         try:
             await page.goto(origin + "/join#" + TOKEN, wait_until="networkidle")

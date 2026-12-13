@@ -26,6 +26,13 @@ test('选择C后持久化为小写c，重新读取恢复C',()=>{
   assert.equal(storage.getItem(APPEARANCE_STORAGE_KEY),'c');
   assert.equal(loadAppearance(storage),'c');
 });
+test('四主题共用原有偏好，曜石黑可保存、恢复并切回默认',()=>{
+  const storage=memory();
+  for(const theme of ['a','b','c','d','a'] as const){
+    assert.equal(saveAppearance(theme,storage),true);
+    assert.equal(loadAppearance(storage),theme);
+  }
+});
 test('无法保存时返回失败供界面提示，不能让切换抛出异常',()=>{
   const storage:AppearanceStorage={getItem:()=>null,setItem(){throw new Error('不可保存')}};
   assert.equal(saveAppearance('b',storage),false);

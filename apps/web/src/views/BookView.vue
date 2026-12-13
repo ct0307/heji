@@ -72,6 +72,10 @@ const balanceTitle = computed(() =>
         ? '你当前应付'
         : '你当前净额已平'
 );
+const balanceCaption = computed(() => {
+  if (!hasExpenses.value) return book.value?.isArchived ? '暂无应收与应付' : '记账后显示应收与应付';
+  return snapshot.value?.isSettled ? '账目已平' : '仅已确认转账计入余额';
+});
 
 async function load(background = false) {
   const current = ++sequence;
@@ -233,21 +237,21 @@ onBeforeUnmount(() => {
 
       <div :key="book.id" class="book-content">
         <section v-show="activeTab === 'overview'" class="overview-page">
-          <section v-if="activeTab === 'overview'" class="ledger-overview" aria-label="当前账本概览">
+          <section v-if="activeTab === 'overview'" class="ledger-overview" :class="{ 'has-large-total': snapshot.expenseTotalFen.length > 10 }" aria-label="当前账本概览">
             <div class="personal-balance" :data-direction="BigInt(ownBalance) > 0n ? 'receivable' : BigInt(ownBalance) < 0n ? 'payable' : 'settled'">
               <p class="overview-label">{{ balanceTitle }}</p>
-              <strong class="hero-number"><span class="overview-currency">¥</span><span class="amount-int">{{ heroAmount.integer }}</span><span class="amount-frac">{{ heroAmount.fraction }}</span></strong>
-              <span class="small overview-caption">{{ !hasExpenses ? '记下第一笔后显示成员应收与应付' : snapshot.isSettled ? '账目已平，大家谁也不欠谁啦' : snapshot.pendingCount ? '还有收款等待双方核对' : '仅已确认转账计入余额' }}</span>
+              <strong class="hero-number" :style="{ '--amount-length': heroAmount.integer.length + 4 }"><span class="overview-currency">¥</span><span class="amount-int">{{ heroAmount.integer }}</span><span class="amount-frac">{{ heroAmount.fraction }}</span></strong>
+              <span class="small overview-caption">{{ balanceCaption }}</span>
             </div>
             <div class="overview-detail">
               <p class="overview-label">共同消费总额</p>
-              <strong>¥{{ money(snapshot.expenseTotalFen) }}</strong>
+              <strong :style="{ '--amount-length': snapshot.expenseTotalFen.length + 2 }">¥{{ money(snapshot.expenseTotalFen) }}</strong>
               <span class="small muted overview-caption">当前有效开销</span>
             </div>
             <button type="button" class="overview-detail pending-shortcut" @click="selectTab('settlement')">
-              <p class="overview-label">待确认收款</p>
+              <p class="overview-label">待确认收款 <AppIcon name="chevron-right" :size="16" /></p>
               <strong>{{ snapshot.pendingCount }} <span class="small">笔</span></strong>
-              <span class="small muted overview-caption">{{ snapshot.pendingCount ? '待双方核对 · 尚未计入余额' : '暂无待确认收款' }} →</span>
+              <span class="small muted overview-caption">{{ snapshot.pendingCount ? '尚未计入余额' : '暂无待确认收款' }}</span>
             </button>
           </section>
           <OverviewPanel

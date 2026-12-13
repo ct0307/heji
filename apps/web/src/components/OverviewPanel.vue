@@ -95,7 +95,7 @@ watch(() => [props.book.id, props.refreshNumber], () => void load());
         v-else
         icon="book"
         title="还没有共同开销"
-        description="记下第一笔消费后，成员分摊和当前余额会在这里呈现。"
+        :description="book.isArchived ? '账本已归档，只能查看已有记录。' : '记下第一笔消费后，就能看到每个人的分摊。'"
       >
         <template v-if="!book.isArchived" #action>
           <button type="button" class="primary" @click="emit('add')">
@@ -116,6 +116,7 @@ watch(() => [props.book.id, props.refreshNumber], () => void load());
             <MemberAvatar :name="memberName(balance.memberId)" size="sm" />
             <span class="overview-member-name">
               {{ memberName(balance.memberId) }}
+              <span v-if="balance.memberId === snapshot.memberId" class="muted small"> · 你</span>
               <span v-if="members.find(member => member.id === balance.memberId)?.status === 'LEFT'" class="muted small"> · 已退出</span>
             </span>
           </div>
@@ -124,7 +125,7 @@ watch(() => [props.book.id, props.refreshNumber], () => void load());
           </strong>
         </li>
       </ul>
-      <p class="muted small overview-member-footnote">净额总和为零，待确认转账暂不计入。</p>
+      <p class="muted small overview-member-footnote">待确认的转账不计入净额。</p>
     </section>
   </div>
 </template>

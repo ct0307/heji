@@ -161,23 +161,38 @@ onBeforeUnmount(() => { booksViewMounted = false; loadSeq++; });
 
 <template>
   <header class="page-heading books-heading">
-    <div><h1>我的账本</h1><p class="muted">聚餐、旅行、合租，各有一本清楚的账。</p></div>
-    <button ref="joinTrigger" type="button" class="secondary join-book-trigger" aria-haspopup="dialog" @click="openJoin">加入账本</button>
+    <div class="books-title">
+      <h1>我的账本</h1>
+      <span v-if="books.length && !loading && !error" class="books-count">{{ books.length }} 本</span>
+    </div>
+    <button ref="joinTrigger" type="button" class="secondary join-book-trigger" aria-haspopup="dialog" @click="openJoin">
+      <AppIcon name="users" :size="18" />加入账本
+    </button>
   </header>
   <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="load">重新加载</button></p>
   <p v-if="loading" role="status">正在加载账本…</p>
   <template v-else>
     <div v-if="books.length" class="book-grid">
-      <RouterLink v-for="book in books" :key="book.id" class="panel book-card" :to="'/books/'+book.id">
-        <div class="book-card-top"><LedgerCoverIcon :book-id="book.id" :name="book.name" size="md" /><span class="status-pill" :class="{ 'is-archived': book.isArchived }">{{ book.isArchived ? '已归档' : '共享账本' }}</span></div>
-        <h2>{{ book.name }}</h2>
-        <span class="book-card-action"><span>进入账本</span><AppIcon name="arrow-right" :size="15" /></span>
+      <RouterLink v-for="book in books" :key="book.id" class="panel book-card" :class="{ 'is-archived': book.isArchived }" :to="'/books/'+book.id">
+        <LedgerCoverIcon :book-id="book.id" :name="book.name" size="md" />
+        <div class="book-card-copy">
+          <h2>{{ book.name }}</h2>
+          <span class="book-card-state">{{ book.isArchived ? '已归档 · 仅可查看' : '共享账本' }}</span>
+        </div>
+        <AppIcon name="chevron-right" :size="19" />
       </RouterLink>
-      <button ref="createTrigger" type="button" class="create-book-trigger" aria-haspopup="dialog" @click="openCreate"><span class="create-book-plus" aria-hidden="true"><AppIcon name="plus" :size="20" /></span><strong>新建一本账</strong><span class="muted small">聚餐、旅行或合租分摊</span></button>
+      <button ref="createTrigger" type="button" class="create-book-trigger" aria-haspopup="dialog" @click="openCreate">
+        <AppIcon name="plus" :size="21" />新建一本账
+      </button>
     </div>
-    <div v-else-if="!error" class="books-empty">
-      <EmptyState emoji="📒" title="一起记下第一笔共同开销" description="先创建账本，再邀请朋友加入。收到邀请时，直接打开或粘贴邀请链接。" />
-      <button ref="createTrigger" type="button" class="create-book-trigger" aria-haspopup="dialog" @click="openCreate"><span class="create-book-plus" aria-hidden="true"><AppIcon name="plus" :size="20" /></span><strong>新建一本账</strong><span class="muted small">聚餐、旅行或合租分摊</span></button>
+    <div v-else-if="!error" class="books-empty panel">
+      <EmptyState icon="book" title="一起记下第一笔共同开销" description="创建账本后就能邀请朋友。已有邀请链接？点击上方的「加入账本」。">
+        <template #action>
+          <button ref="createTrigger" type="button" class="primary" aria-haspopup="dialog" @click="openCreate">
+            <AppIcon name="plus" :size="18" />新建一本账
+          </button>
+        </template>
+      </EmptyState>
     </div>
   </template>
 

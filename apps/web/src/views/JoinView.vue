@@ -27,13 +27,15 @@ onBeforeUnmount(()=>{loadNumber++});
 </script>
 <template>
   <section class="panel join-panel" aria-labelledby="join-heading">
-    <div class="join-emblem"><AppIcon name="users" :size="26" /></div>
+    <div class="join-emblem"><AppIcon name="users" :size="22" />账本邀请</div>
     <h1 id="join-heading">{{ preview?.bookName??'加入朋友的账本' }}</h1>
     <p v-if="loading" role="status">正在核对邀请…</p><p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="preview&&!error">
-      <p class="muted">{{ preview.alreadyJoined?'你已经是账本成员，可以直接进入。':'朋友邀请你加入这本账，一起查看和记录开销。' }}</p>
+      <p class="muted">{{ preview.alreadyJoined?'你已经是账本成员，可以直接进入。':'加入后，你可以和朋友一起查看、记录开销。' }}</p>
       <p v-if="preview.rejoining" class="notice">你曾加入过此账本。重新加入后，历史修正可能再次产生余额，历史身份会保留。</p>
-      <p v-if="!preview.alreadyJoined" class="small muted join-note">查看邀请不会用掉链接。确认后才会加入账本。</p>
+      <p v-if="!preview.alreadyJoined" class="muted join-note">
+        <AppIcon name="info" :size="17" />查看邀请不会用掉链接。确认后才会加入账本。
+      </p>
       <button v-if="session.user" class="primary" :disabled="busy" @click="accept">{{ busy?'正在加入…':preview.alreadyJoined?'进入账本':'确认加入账本' }}</button>
       <RouterLink v-else class="primary button-link" to="/login">登录后确认加入</RouterLink>
     </template>

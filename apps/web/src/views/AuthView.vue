@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import AppIcon from '../components/ui/AppIcon.vue';
 import { authenticate, retrySession, session } from '../api.ts';
 const route=useRoute(),router=useRouter();
 const registering=computed(()=>route.path==='/register');
@@ -14,12 +15,27 @@ async function submit(){
 <template>
   <section class="auth-layout">
     <div class="auth-intro">
-      <h1>一起花的钱，<br>一起记清楚</h1>
-      <p>谁先垫付、每人分摊多少、还有哪些款项待确认，打开同一本账就能看到。</p>
-      <div class="auth-sample-receipt" role="group" aria-label="示例票据，仅作界面示意"><div class="receipt-caption">示例票据 · 仅作界面示意</div><div class="receipt-title">周末聚餐</div><div class="receipt-total"><span>共同开销</span><strong>¥186<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-rule"></div><div class="receipt-detail"><span>3 人平摊</span><strong>每人 ¥62<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-detail"><span>另两人各付</span><strong>¥62<span class="amount-frac-inline">.00</span></strong></div><div class="receipt-detail"><span>垫付人共收</span><strong>¥124<span class="amount-frac-inline">.00</span></strong></div><span class="receipt-stamp">✓ 已核对</span></div>
+      <div class="auth-pitch">
+        <p class="auth-motto">一起花的钱，<br>一起记清楚。</p>
+        <p>在同一本账里，查看谁先垫付、每人分摊多少。</p>
+      </div>
+      <div class="auth-sample-receipt" role="group" aria-label="示例票据，仅作界面示意">
+        <div class="receipt-heading">
+          <AppIcon name="utensils" :size="20" />
+          <strong>周末聚餐</strong>
+          <span class="receipt-verified"><AppIcon name="check" :size="15" />已核对</span>
+        </div>
+        <div class="receipt-total"><span>共同开销</span><strong>¥186.00</strong></div>
+        <div class="receipt-shares">
+          <span>3 人平摊</span><strong>每人 ¥62.00</strong>
+          <span>垫付人共收</span><strong>¥124.00</strong>
+        </div>
+        <div class="receipt-caption">示例票据 · 仅作界面示意</div>
+      </div>
     </div>
     <div class="panel auth-panel">
-      <h2>{{ registering?'创建你的账号':'欢迎回来' }}</h2><p class="muted">{{ registering?'用自己的账号，和朋友一起记账。':'登录后查看你的共享账本。' }}</p>
+      <h1>{{ registering ? '创建你的账号' : '欢迎回来' }}</h1>
+      <p class="muted">{{ registering ? '注册后就能创建账本，邀请朋友一起记账。' : '登录后查看你的共享账本。' }}</p>
       <div v-if="session.issue" class="notice" role="alert"><p>{{ session.issue }}</p><button type="button" class="text-button" @click="retrySession">重试连接</button></div>
       <form @submit.prevent="submit">
         <label v-if="registering">昵称<input v-model="displayName" autocomplete="nickname" maxlength="40" required></label>

@@ -984,6 +984,7 @@ T15_TEXT_LAYOUT = """el => {
 
 T15_AMOUNT_LAYOUT = """el => {
     const tops = [];
+    const bottoms = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const bounds = el.getBoundingClientRect();
     let fits = el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
@@ -994,11 +995,13 @@ T15_AMOUNT_LAYOUT = """el => {
       for (const rect of range.getClientRects()) {
         if (!rect.width) continue;
         tops.push(rect.top);
+        bottoms.push(rect.bottom);
         fits &&= rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
                  rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
       }
     }
-    const singleLine = tops.length > 0 && (Math.max(...tops) - Math.min(...tops)) < 8;
+    // 货币符号、整数和小数字号不同，同一行的文字矩形应有共同的纵向交集。
+    const singleLine = tops.length > 0 && Math.max(...tops) < Math.min(...bottoms);
     return { singleLine, fits, nowrap: getComputedStyle(el).whiteSpace === 'nowrap' };
 }"""
 
@@ -1219,6 +1222,8 @@ async def t17_layout_cases(browser, origin):
                 await page.set_viewport_size({"width": width, "height": 900})
                 await page.goto(f"{origin}/login", wait_until="networkidle")
                 await set_interface(page, interface)
+                await expect(page.get_by_role("heading", name="欢迎回来", exact=True)).to_be_visible()
+                await expect(page.get_by_role("button", name="登录", exact=True)).to_be_in_viewport()
                 receipt = page.locator(".auth-sample-receipt")
                 if width > 700:
                     await expect(receipt).to_be_visible()
@@ -1228,6 +1233,8 @@ async def t17_layout_cases(browser, origin):
                     await expect(receipt).to_be_hidden()
                 await no_overflow(page, f"T21/{interface}/login/{width}")
                 await page.get_by_role("link", name="创建账号", exact=True).click()
+                await expect(page.get_by_role("heading", name="创建你的账号", exact=True)).to_be_visible()
+                await expect(page.get_by_role("button", name="注册并登录")).to_be_in_viewport()
                 await expect(page.get_by_label("密码", exact=True)).to_have_attribute("aria-describedby", "password-hint")
                 await no_overflow(page, f"T24/{interface}/register/{width}")
             baseline.assert_isolated(api, page)
@@ -1440,6 +1447,60 @@ async def t19_expense_report_cases(browser, origin):
         await context.close()
 
 
+async def t26_books_overview(browser, origin):
+    """验证真实组件的长账本名、归档提示、极大金额与结算入口。"""
+    context, page, api = await new_page(browser, origin, socket_mode="live")
+    try:
+        api.data = baseline.fixtures(empty=True)
+        api.data["book"].update(name="共享账本" * 20, isArchived=True)
+        await page.goto(origin + "/books", wait_until="networkidle")
+        card = page.locator(".book-card")
+        await expect(card).to_contain_text("已归档")
+        await expect(card.locator("h2")).to_have_text(api.data["book"]["name"])
+        for width in (1440, 390, 360):
+            await page.set_viewport_size({"width": width, "height": 844})
+            await no_overflow(page, f"T26/books/{width}")
+            title = await card.locator("h2").evaluate(T15_TEXT_LAYOUT)
+            assert title["fits"] and title["rows"] >= 2
+            assert await card.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        await card.click()
+        await expect(page.locator(".book-meta")).to_contain_text("已归档")
+        await expect(page.locator(".personal-balance .overview-caption")).to_have_text("暂无应收与应付")
+        await expect(page.locator(".overview-recent")).to_contain_text("账本已归档，只能查看已有记录。")
+        await expect(page.get_by_role("button", name=re.compile("记一笔"))).to_have_count(0)
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+    context, page, api = await new_page(browser, origin)
+    try:
+        snapshot = api.data["snapshot"]
+        huge = "100000000000000001"
+        snapshot["expenseTotalFen"] = huge
+        snapshot["balances"][0].update(balanceFen=huge, paidFen=huge, shareFen="0")
+        snapshot["balances"][1].update(balanceFen="-" + huge, paidFen="0", shareFen=huge)
+        api.data["members"][1]["displayName"] = T15_LONG_NAME
+        await open_book(page, origin)
+        for theme in ("a", "b", "c", "d"):
+            await set_interface(page, theme)
+            for width in (1440, 801, 701, 390, 360):
+                await page.set_viewport_size({"width": width, "height": 844})
+                label = f"T26/{theme}/{width}"
+                await no_overflow(page, label)
+                for selector in (".personal-balance .hero-number", ".overview-detail:not(button) > strong"):
+                    amount = page.locator(selector)
+                    await expect(amount).to_have_text("¥1000000000000000.01")
+                    layout = await amount.evaluate(T15_AMOUNT_LAYOUT)
+                    assert layout["fits"] and layout["singleLine"], f"{label} 总览金额折行或裁切：{selector}"
+                await expect(page.locator(".overview-member-name").first).to_contain_text("你")
+        await page.locator(".pending-shortcut").click()
+        await expect(page).to_have_url(re.compile(r"[?&]tab=settlement(?:&|$)"))
+        await expect(page).to_have_url(re.compile(r"[?&]keep=original(?:&|$)"))
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1455,6 +1516,7 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
+            await t26_books_overview(browser, origin)
             await layout_cases(browser, origin, shots_dir)
             await sync_states(browser, origin)
             await content_states(browser, origin, shots_dir)

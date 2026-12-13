@@ -374,15 +374,22 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | 任务 | 状态 | 交付与验收 |
 | --- | --- | --- |
 | [T27.1](superpowers/plans/2026-12-13-t27-expenses.md#t271) | 待审查 | 手机按日流水。分页同日不重复，保留已加载月小计、作废状态与可访问日期。 |
-| [T27.2](superpowers/plans/2026-12-13-t27-expenses.md#t272) | 待执行 | 记一笔。金额、用途与选择控件层级明确，分摊和失败草稿完整。 |
+| [T27.2](superpowers/plans/2026-12-13-t27-expenses.md#t272) | 待审查 | 记一笔。金额、用途与选择控件层级明确，分摊和失败草稿完整。 |
 | [T27.3](superpowers/plans/2026-12-13-t27-expenses.md#t273) | 待执行 | 详情与编辑。核对冻结、归档、作废、历史、412 与焦点，完成 T27 阶段验收。 |
 
 #### T27.1 验证记录（2026-12-13，待审查）
 
-- 基线 `5f8b793`；改动文件：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（工作区已有 `docs/GEMINI-CODEX-WORKFLOW.md`、`.planning/`、`docs/PROJECT_PLAN_v2.md`、`docs/PROJECT_SPEC_v2.md` 已隔离）。
+- 基线 `5f8b793`；提交 `3973e00`；改动文件：`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`（工作区已有 `docs/GEMINI-CODEX-WORKFLOW.md`、`.planning/`、`docs/PROJECT_PLAN_v2.md`、`docs/PROJECT_SPEC_v2.md` 已隔离）。
 - 红灯复现：先新增 `t27_daily_rows` 后执行 `days` 专项，失败于 `.expense-day-header:visible` 返回空列表（0 元素）。
 - 验证：`Invoke-HejiUiCase days` 与 `Invoke-HejiUiCase detail`（端口 `58160` 临时 Vite，Chromium 无头模拟 API/WS）均退出 0，覆盖 `a/b/c/d` 四主题 × `360/390/700/701/1440px`、`America/Los_Angeles` 西半球时区、翻页同日不重复、月小计保留、首屏可见、Tab/Enter/Escape 焦点恢复、单条筛选、空态、503 错误及大额日期底边与按钮顶边无覆盖；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
 - 审查与未覆盖项：因 Codex 五小时额度用尽，经用户明确授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；测试均使用模拟 API/WS，未验证真实数据库或实体手机。
+
+#### T27.2 验证记录（2026-12-13，待审查）
+
+- 基线 `3973e00`；改动文件：`apps/web/src/components/ExpenseModal.vue`（仅 `<style scoped>`，未改业务逻辑）、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`。
+- 红灯复现：先在 `t5_responsive` 增加触控高度（`>= 44px`）与用途字号（`16px`）断言后运行 `expense-quick-entry-ui.py`，失败于 `T5 a/1440`（旧 `.category-pill`/`.member-chip` 38px、`.date-pill-btn` 40px、`.expense-note-input` 14px）。
+- 验证：`python -X utf8 -B tests/web/expense-quick-entry-ui.py --origin http://127.0.0.1:58160` 全量退出 0（覆盖 `a/b/c/d` 四主题 × `1440/360/390px` 触控高度、用途字号、金额聚焦、Dirty Check 双分支、分摊/补齐、503 同键重试与无遮挡）；`npm.cmd test` 211/211 通过；`npm.cmd run typecheck` 通过；`git diff --check` 通过。
+- 审查与未覆盖项：因 Codex 五小时额度用尽，经用户授权由 Antigravity 代为实施与验证，尚未经独立只读 Codex Reviewer 审查，故标为 `待审查`；使用模拟 API/WS，未验证真实数据库或实体手机。
 
 ### T28 — 结算、统计与成员
 

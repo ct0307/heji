@@ -889,6 +889,12 @@ async def t5_responsive(browser, origin, report, shots_dir):
 
                 # 打开极速记账弹窗、展开调整分摊、触发 503 检查提示与主按钮无遮挡
                 modal = await open_expense_modal(page)
+                for selector in (".category-pill", ".member-chip", ".date-pill-btn", ".expense-submit-btn"):
+                    controls = modal.locator(selector)
+                    assert await controls.count() > 0, selector
+                    heights = await controls.evaluate_all("nodes => nodes.map(n => n.getBoundingClientRect().height)")
+                    assert min(heights) >= 44, (interface, width, selector, heights)
+                await expect(modal.locator(".expense-note-input")).to_have_css("font-size", "16px")
                 await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("12.00")
                 await modal.get_by_role("textbox", name="用途", exact=True).fill("T5 弹窗 503")
                 await modal.get_by_role("button", name="调整分摊", exact=True).click()

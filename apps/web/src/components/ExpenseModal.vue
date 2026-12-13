@@ -597,14 +597,15 @@ async function submit() {
 .expense-hero-input {
   width: 100%;
   max-width: 240px;
+  min-width: 0;
   min-height: 52px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text-primary);
   font-family: var(--number-font);
-  font-size: 40px;
-  font-weight: 700;
+  font-size: clamp(32px, 9vw, 40px);
+  font-weight: 600;
   line-height: 1.15;
   text-align: center;
 }
@@ -618,7 +619,7 @@ async function submit() {
   border-radius: var(--radius-control);
   background: var(--bg-subtle);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 16px;
 }
 .expense-note-input:focus { background: var(--bg-surface); border-color: var(--brand-primary); }
 
@@ -627,13 +628,13 @@ async function submit() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 13px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   transition: transform var(--transition-soft), background-color var(--transition-soft), color var(--transition-soft), border-color var(--transition-soft);
 }
@@ -665,18 +666,18 @@ async function submit() {
 .split-toggle-btn .is-rotated { transform: rotate(180deg); }
 
 .member-chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.member-chip-list.is-scrollable { max-height: 92px; overflow-y: auto; padding-right: 4px; }
+.member-chip-list.is-scrollable { max-height: 96px; overflow-y: auto; padding-right: 4px; }
 .member-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 4px 12px 4px 6px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   max-width: 100%;
 }
@@ -693,12 +694,13 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-control);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .expense-preview-strip.is-error { background: var(--status-payable-bg); color: var(--status-payable-fg); }
@@ -785,13 +787,13 @@ async function submit() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--bg-subtle);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 .date-native-overlay {
@@ -799,7 +801,7 @@ async function submit() {
   inset: 0;
   width: 100%;
   height: 100%;
-  min-height: 40px;
+  min-height: 44px;
   opacity: 0;
   cursor: pointer;
 }
@@ -823,12 +825,12 @@ async function submit() {
   font-size: 13px;
 }
 .discard-actions { display: inline-flex; gap: 8px; }
-.discard-actions > button { min-height: 36px; padding: 0 12px; font-size: 12px; }
+.discard-actions > button { min-height: 44px; padding: 0 12px; font-size: 14px; }
 
 .expense-modal-error { margin: 0; }
 .expense-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.expense-recorder { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expense-submit-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 112px; justify-content: center; }
+.expense-recorder { min-width: 0; font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expense-submit-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 112px; min-height: 46px; flex-shrink: 0; justify-content: center; }
 .mini-spinner {
   width: 14px;
   height: 14px;

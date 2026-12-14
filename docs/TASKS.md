@@ -453,7 +453,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 | 任务 | 模块 | 状态 | 范围与验收摘要 |
 | :---: | :---: | :---: | --- |
-| T29 | 生产运维 | 待执行 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
+| T29 | 生产运维 | 待审查 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
 | T30 | 生产运维 | 待执行 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
 | T31 | 生产运维 | 待执行 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
 | T32 | 生产运维 | 待执行 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
@@ -465,6 +465,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T38 | 体验升级 | 待执行 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单。 |
 | T39 | 工程门面 | 待执行 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 4 套 Playwright 隔离回归，需实施前确认）。 |
 | T40 | 工程门面 | 待执行 | 面向工程师/面试官的新版 `README.md` 与全链路真库+隔离回归终验封板。 |
+
+### T29 验证记录（2026-12-14，待审查）
+
+- 基线：`e277f15`
+- 改动文件：`apps/api/src/app.ts`、`apps/api/src/server.ts`、`apps/api/src/shared/logger.ts`、`apps/api/src/shared/shutdown.ts`、`tests/integration/health-logging.test.ts`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/health-logging.test.ts` 复现红灯（缺 `logger.ts` 报错）；追加停机超时用例时捕获 `shutdown.ts` 在 `timeoutMs` 触发 `exit(1)` 后因 `closeAllConnections()` 唤醒在途等待进而重复执行 `exit(0)` 的缺陷，加入 `timedOut` 守卫后全绿。
+- 验证命令与结果：
+  - `node --test tests/integration/health-logging.test.ts`：4/4 通过（覆盖 `/healthz`、`/readyz`、`draining` 立返 503 与 `Connection: close`、JSON 访问/错误日志 `ts/level/requestId/method/route/status/durationMs/errorCode`、零敏感字段/DSN/Token/密码/Stack 泄露、停机顺序与超时强退）；
+  - `npm.cmd test`：215/215 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：尚未运行 Codex 独立只读审查（待 `14:37` 额度恢复后对 `T29` 执行 `-Action review -Effort low` 复核）；未连接真实 MySQL 或 Linux 容器 `SIGTERM` 进程实测。
 
 ## 每项任务的执行记录
 

@@ -1665,22 +1665,36 @@ async def t28_member_roles(browser, origin):
                 await context.close()
 
 
+class T38MockApi(baseline.MockApi):
+    async def route(self, route):
+        request = route.request
+        if request.url.startswith("blob:") or request.url.startswith("data:"):
+            await route.continue_()
+            return
+        parsed = urlsplit(request.url)
+        if parsed.path == "/api/v1/books/" + BOOK + "/expenses" and request.method == "GET" and "expensesCursor" in self.data:
+            self.requests.append(dict(method="GET", path="/books/" + BOOK + "/expenses"))
+            await route.fulfill(status=200, json={"data": copy.deepcopy(dict(items=self.data["expenses"], nextCursor=self.data["expensesCursor"]))})
+            return
+        await super().route(route)
+
+
 async def t38_export_and_print(browser, origin):
     # 1. 空状态：无支出时不渲染 CSV 导出按钮
-    context, page, api = await new_page(browser, origin, socket_mode="live", api_mode="empty")
+    context, page, api = await new_page(browser, origin, socket_mode="live", api_mode="empty", api_class=T38MockApi)
     try:
-        await open_book(page, origin, "overview")
+        await open_book(page, origin, "expenses")
         await expect(page.locator(".expense-export-btn")).to_have_count(0)
         baseline.assert_isolated(api, page, mutations=0)
     finally:
         await context.close()
 
     # 2. 正常状态 + 公式注入防护 + hasMore 截断提示 + A4 @media print 对账单
-    context, page, api = await new_page(browser, origin, socket_mode="live")
+    context, page, api = await new_page(browser, origin, socket_mode="live", api_class=T38MockApi)
     try:
-        api.data["expenses"][0]["title"] = "=CMD|' /C calc'!A0"
+        api.data["expenses"][0]["note"] = "=CMD|' /C calc'!A0"
         api.data["expensesCursor"] = "cursor_next_page"
-        await open_book(page, origin, "overview")
+        await open_book(page, origin, "expenses")
         export_btn = page.get_by_role("button", name="导出 CSV", exact=True)
         await expect(export_btn).to_be_visible()
 
@@ -1691,8 +1705,8 @@ async def t38_export_and_print(browser, origin):
         csv_bytes = Path(await download.path()).read_bytes()
         assert csv_bytes.startswith(b"\xef\xbb\xbf"), "CSV 缺少 UTF-8 BOM"
         csv_text = csv_bytes.decode("utf-8-sig")
-        assert "\"'=CMD|' /C calc'!A0\"" in csv_text, f"未防御 CSV 公式注入: {csv_text}"
-        assert "当前仅导出已加载页" in csv_text, "分页截断时缺少提示"
+        assert ",'=CMD|' /C calc'!A0," in csv_text, f"未防御 CSV 公式注入: {csv_text}"
+        assert "仍有未加载历史记录，非全库导出" in csv_text, f"分页截断时缺少提示: {csv_text}"
         assert not re.search(r"heji_sid|cookie|token", csv_text, re.I)
 
         await page.get_by_role("button", name="统计分析", exact=True).click()
@@ -1723,6 +1737,7 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
     parser.add_argument("--shots-dir", type=Path, default=None, help="可选截图目录；不得位于仓库内或仓库上级")
+    parser.add_argument("--only", default="", help="仅运行指定用例前缀，如 t38")
     args = parser.parse_args()
     origin = args.origin.rstrip("/")
     assert urlsplit(origin).hostname in ("127.0.0.1", "localhost"), "只允许本地前端地址"
@@ -1734,6 +1749,10 @@ async def main():
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
+            if args.only == "t38":
+                await t38_export_and_print(browser, origin)
+                print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
+                return
             await t26_books_overview(browser, origin)
             await t27_daily_rows(browser, origin)
             await layout_cases(browser, origin, shots_dir)

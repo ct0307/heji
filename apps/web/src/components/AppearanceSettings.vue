@@ -17,7 +17,13 @@ function open() {
   dialog.value?.showModal();
 }
 function close() { dialog.value?.close(); }
-function restoreFocus() { trigger.value?.focus({ preventScroll: true }); }
+function restoreFocus() {
+  const active = document.activeElement;
+  // Async dialog 'close' must not steal focus if user/script already moved focus elsewhere.
+  if (!active || active === document.body || active === document.documentElement || dialog.value?.contains(active)) {
+    trigger.value?.focus({ preventScroll: true });
+  }
+}
 function choose(value: Appearance) {
   selected.value = applyAppearance(value);
   let saved = false;

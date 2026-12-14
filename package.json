@@ -11,6 +11,8 @@
     "db:summary:migrate": "node --env-file-if-exists=.env database/scripts/migrate-summaries.ts",
     "db:window:plan": "node database/scripts/migrate-windows.ts --plan",
     "db:window:migrate": "node --env-file-if-exists=.env database/scripts/migrate-windows.ts",
+    "db:cleanup:plan": "node --env-file-if-exists=.env database/scripts/cleanup-expired.ts --plan",
+    "db:cleanup:apply": "node --env-file-if-exists=.env database/scripts/cleanup-expired.ts --apply",
     "test": "node --test packages/domain/tests/*.test.ts tests/integration/*.test.ts",
     "test:domain": "node --test packages/domain/tests/*.test.ts",
     "test:db": "node --env-file-if-exists=.env --test tests/mysql/*.test.ts",

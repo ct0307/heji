@@ -455,7 +455,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | :---: | :---: | :---: | --- |
 | T29 | 生产运维 | 待审查 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
 | T30 | 生产运维 | 待审查 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
-| T31 | 生产运维 | 待执行 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
+| T31 | 生产运维 | 待审查 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
 | T32 | 生产运维 | 待执行 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
 | T33 | 生产运维 | 待执行 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
 | T34 | 体验升级 | 待执行 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
@@ -490,6 +490,19 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：高危鉴权/配额任务，待 `14:37` Codex 额度恢复后补跑 `-Action review -Effort medium`；`MysqlM1Store` 配额 SQL 经模拟事务 Pool 校验，尚未连接真实 MySQL 验证。
+
+### T31 验证记录（2026-12-14，待审查）
+
+- 基线：`883f465`
+- 改动文件：`database/scripts/cleanup-expired.ts`、`package.json`、`tests/integration/cleanup.test.ts`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/cleanup.test.ts` 复现红灯（缺 `cleanup-expired.ts`）；实现后通过模拟连接验证 `--plan` 只读估算与 `--apply` 按 `LIMIT 1000` 分批删除，并修正测试中字符串字面量比较以通过 `tsc --noEmit`。
+- 验证命令与结果：
+  - `node database/scripts/cleanup-expired.ts --plan`：无 `DB_NAME` 时安全输出 4 张表保留策略 JSON，未连库、未执行 SQL；
+  - `node --test tests/integration/cleanup.test.ts`：3/3 通过（覆盖参数互斥校验、4 张目标表与不可变财务/审计表隔离、`plan` 零 `DELETE`、`apply` 按 `LIMIT 1000` 分批收敛）；
+  - `npm.cmd test`：222/222 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：尚未运行 Codex 独立只读审查；未对真实 MySQL 执行 `--apply`（仅模拟连接单测验证）。
 
 ## 每项任务的执行记录
 

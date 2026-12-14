@@ -1,0 +1,84 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=caching_sha2_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - heji_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    stop_grace_period: 15s
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      APP_ORIGIN: https://${APP_DOMAIN}
+      TRUST_PROXY: "true"
+      TRUST_PROXY_HOPS: "1"
+      TRUSTED_PROXY_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
+      DRAIN_DELAY_MS: "2000"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MAX_ACTIVE_BOOKS_PER_USER: ${MAX_ACTIVE_BOOKS_PER_USER:-20}
+      MAX_ACTIVE_INVITATIONS_PER_BOOK: ${MAX_ACTIVE_INVITATIONS_PER_BOOK:-5}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-open}
+      DEMO_MODE_ENABLED: ${DEMO_MODE_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
+  nginx:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_UPSTREAM: api:3001
+    volumes:
+      - heji_certbot_www:/var/www/certbot:ro
+      - heji_letsencrypt:/etc/letsencrypt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /var/run/nginx.pid && wget -q --no-check-certificate -O /dev/null --header=\"Host: ${APP_DOMAIN}\" https://127.0.0.1/healthz"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  heji_mysql_data:
+  heji_certbot_www:
+  heji_letsencrypt:

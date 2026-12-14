@@ -1,0 +1,15 @@
+.git
+.gitignore
+.local
+.env
+.env.*
+!.env.example
+.planning
+node_modules
+**/node_modules
+apps/web/dist
+tests
+work
+docs
+*.log
+*.tsbuildinfo

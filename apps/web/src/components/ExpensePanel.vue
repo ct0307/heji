@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, ExpensePageDto, FinanceSnapshotDto, MemberDto } from '../../../../packages/contracts/src/index.ts';
 import { api } from '../api.ts';
 import { categoryNames, money } from '../finance.ts';
+import { buildCsvFilename, buildExpensesCsv, downloadCsvFile } from '../export-statement.ts';
+import { showToast } from '../toast.ts';
 import AmountText from './ui/AmountText.vue';
 import AppIcon, { type AppIconName } from './ui/AppIcon.vue';
 import CategoryBadge from './ui/CategoryBadge.vue';
@@ -200,13 +202,43 @@ watch(() => props.refreshNumber, () => {
 onBeforeUnmount(() => {
   clearTimeout(highlightTimer);
 });
+
+function exportCsv() {
+  if (!rows.value.length || loading.value) return;
+  const now = new Date();
+  const csv = buildExpensesCsv({
+    bookName: props.book.name,
+    members: props.members,
+    rows: rows.value,
+    filter: applied.value,
+    hasMore: Boolean(nextCursor.value),
+    exportedAt: now,
+  });
+  downloadCsvFile(buildCsvFilename(props.book.name, now), csv);
+  showToast(
+    nextCursor.value
+      ? `已导出当前已加载 ${rows.value.length} 笔（仍有未加载分页，详见表头提示）`
+      : `已导出 ${rows.value.length} 笔开销 CSV`,
+  );
+}
 </script>
 
 <template>
   <section class="panel expense-list" aria-labelledby="expense-list-title">
     <div class="section-title">
       <h2 id="expense-list-title">共同开销</h2>
-      <button v-if="hasAnyFilter" type="button" class="text-button" @click="resetFilters">清除筛选</button>
+      <div class="section-actions no-print">
+        <button v-if="hasAnyFilter" type="button" class="text-button" @click="resetFilters">清除筛选</button>
+        <button
+          v-if="rows.length"
+          type="button"
+          class="secondary expense-export-btn"
+          :disabled="loading"
+          @click="exportCsv"
+        >
+          导出 CSV
+        </button>
+      </div>
     </div>
 
     <div class="expense-filter-bar" role="region" aria-label="筛选明细">

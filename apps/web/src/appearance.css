@@ -1169,6 +1169,76 @@ input, select, textarea { transition: background-color var(--transition-soft), b
   }
 }
 
+.section-actions { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.expense-export-btn, .report-print-btn { min-height: 44px; font-size: 14px; }
+.print-statement-header, .print-balance-statement { display: none; }
+.print-balance-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.print-balance-table th, .print-balance-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  text-align: left;
+}
+.print-balance-table th:not(:first-child),
+.print-balance-table td:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.print-balance-table tfoot th,
+.print-balance-table tfoot td {
+  border-top: 2px solid var(--text-primary);
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+@page { size: A4; margin: 14mm; }
+@media print {
+  :root, :root[data-interface] {
+    color-scheme: light !important;
+    --bg-canvas: #fff;
+    --bg-surface: #fff;
+    --text-primary: #111;
+    --text-secondary: #333;
+    --text-muted: #555;
+    --border-hairline: #d4d4d8;
+  }
+  body { background: #fff !important; color: #111 !important; }
+  .app-topbar,
+  .public-header,
+  .demo-mode-banner,
+  .book-tabs,
+  .mobile-book-nav,
+  .heading-actions,
+  .toast-stack,
+  .skip-link,
+  .report-presets,
+  .period-filters,
+  .no-print,
+  .refresh-notice,
+  button {
+    display: none !important;
+  }
+  .journal-main, .book-workspace, .book-content {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .print-statement-header,
+  .print-balance-statement {
+    display: block !important;
+  }
+  .panel {
+    box-shadow: none !important;
+    border: 1px solid #d4d4d8 !important;
+    break-inside: avoid;
+  }
+}
+
 .auth-demo-box {
   margin-top: 16px;
   padding-top: 16px;

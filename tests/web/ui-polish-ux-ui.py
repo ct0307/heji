@@ -1665,6 +1665,60 @@ async def t28_member_roles(browser, origin):
                 await context.close()
 
 
+async def t38_export_and_print(browser, origin):
+    # 1. 空状态：无支出时不渲染 CSV 导出按钮
+    context, page, api = await new_page(browser, origin, socket_mode="live", api_mode="empty")
+    try:
+        await open_book(page, origin, "overview")
+        await expect(page.locator(".expense-export-btn")).to_have_count(0)
+        baseline.assert_isolated(api, page, mutations=0)
+    finally:
+        await context.close()
+
+    # 2. 正常状态 + 公式注入防护 + hasMore 截断提示 + A4 @media print 对账单
+    context, page, api = await new_page(browser, origin, socket_mode="live")
+    try:
+        api.data["expenses"][0]["title"] = "=CMD|' /C calc'!A0"
+        api.data["expensesCursor"] = "cursor_next_page"
+        await open_book(page, origin, "overview")
+        export_btn = page.get_by_role("button", name="导出 CSV", exact=True)
+        await expect(export_btn).to_be_visible()
+
+        async with page.expect_download() as dl_info:
+            await export_btn.click()
+        download = await dl_info.value
+        assert download.suggested_filename.startswith("合记-") and download.suggested_filename.endswith(".csv")
+        csv_bytes = Path(await download.path()).read_bytes()
+        assert csv_bytes.startswith(b"\xef\xbb\xbf"), "CSV 缺少 UTF-8 BOM"
+        csv_text = csv_bytes.decode("utf-8-sig")
+        assert "\"'=CMD|' /C calc'!A0\"" in csv_text, f"未防御 CSV 公式注入: {csv_text}"
+        assert "当前仅导出已加载页" in csv_text, "分页截断时缺少提示"
+        assert not re.search(r"heji_sid|cookie|token", csv_text, re.I)
+
+        await page.get_by_role("button", name="统计分析", exact=True).click()
+        await expect(page.locator(".report-total")).to_be_visible()
+        print_btn = page.get_by_role("button", name="打印 / 存为 PDF 对账单", exact=True)
+        await expect(print_btn).to_be_visible()
+        await expect(page.locator(".print-statement-header")).to_be_hidden()
+        await expect(page.locator(".print-balance-statement")).to_be_hidden()
+
+        await page.emulate_media(media="print")
+        await expect(page.locator(".app-topbar")).to_be_hidden()
+        await expect(page.locator(".book-tabs")).to_be_hidden()
+        await expect(print_btn).to_be_hidden()
+        await expect(page.locator(".print-statement-header")).to_be_visible()
+        await expect(page.locator(".report-total")).to_be_visible()
+        balance_stmt = page.locator(".print-balance-statement")
+        await expect(balance_stmt).to_be_visible()
+        await expect(balance_stmt).to_contain_text(f"锚定账本财务版本：v{api.data['snapshot']['financialVersion']}")
+        await expect(balance_stmt.locator("tfoot")).to_contain_text("合计核对（守恒行）")
+        await expect(balance_stmt.locator("tfoot")).to_contain_text("¥0.00")
+        await page.emulate_media(media="screen")
+        baseline.assert_isolated(api, page, mutations=0)
+    finally:
+        await context.close()
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", default="http://127.0.0.1:5174")
@@ -1696,6 +1750,7 @@ async def main():
             await t17_layout_cases(browser, origin)
             await t18_settlement_toast_cases(browser, origin)
             await t19_expense_report_cases(browser, origin)
+            await t38_export_and_print(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
@@ -1703,6 +1758,7 @@ async def main():
     print("T14 isolated browser regression passed: A/B settlement states, focus, stale recovery and window guards.")
     print("T15 isolated browser regression passed: expense rows, overview amounts and audit states.")
     print("T19 isolated browser regression passed: paginated month groups, donut and member bars.")
+    print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
 
 
 if __name__ == "__main__":

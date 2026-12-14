@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section v-show="activeTab === 'reports'">
-          <ReportPanel :book-id="book.id" :members="members" :refresh-number="refreshNumber" />
+          <ReportPanel :book="book" :book-id="book.id" :members="members" :snapshot="snapshot" :refresh-number="refreshNumber" />
         </section>
 
         <section v-show="activeTab === 'members'">

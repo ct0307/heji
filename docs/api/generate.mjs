@@ -20,7 +20,8 @@ const schemas={
   LoginInput:object({email:{type:'string',format:'email',maxLength:254},password:{type:'string',minLength:1,maxLength:128,writeOnly:true}}),
   RegisterInput:object({email:{type:'string',format:'email',maxLength:254},password:{type:'string',minLength:10,maxLength:128,writeOnly:true},displayName:{type:'string',minLength:1,maxLength:40}}),
   AuthResult:object({user:ref('User'),csrfToken:text}),
-  CsrfResult:object({csrfToken:text}),
+  DemoResult:object({user:ref('User'),book:ref('Book'),csrfToken:text}),
+  CsrfResult:object({csrfToken:text,demoEnabled:{type:'boolean'}},['csrfToken']),
   Invitation:object({id,expiresInHours:{type:'integer',const:24},token:{type:'string',description:'只在创建响应返回明文；页面链接放fragment，不写日志。'}}),
   InvitationPreview:object({bookId:id,bookName:text,alreadyJoined:{type:'boolean'},rejoining:{type:'boolean'}}),
   InvitationInput:object({token:{type:'string',minLength:43,maxLength:43,writeOnly:true}}),
@@ -78,6 +79,7 @@ add('/auth/me','get','读取当前用户','User',null,auth);
 add('/auth/register','post','注册并轮换会话','AuthResult','RegisterInput',{...auth,status:201,description:'先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409；REGISTRATION_MODE=closed时403 REGISTRATION_CLOSED。'});
 add('/auth/login','post','登录并轮换会话','AuthResult','LoginInput',{...auth,status:200,description:'先取得匿名Cookie/CSRF；错误邮箱和密码统一401 LOGIN_FAILED；已有登录409。'});
 add('/auth/logout','post','注销并撤销会话',null,'Empty',{...auth,status:204});
+add('/auth/demo','post','创建隔离演示沙盒账本并登录','DemoResult','Empty',{...auth,status:201,description:'仅当 DEMO_MODE_ENABLED=true 时可用；受每小时IP严格限流，事务内创建全新 @demo.heji.invalid 临时账号与预置多成员账本。'});
 add('/books','get','列出当前有效成员账本',array(ref('Book')));
 add('/books','post','创建账本','Book','NameInput',{description:'创建并加入账本；单用户活跃账本超过配额上限（默认20）返回429 QUOTA_EXCEEDED。'});
 add('/books/{bookId}','get','读取账本','Book');

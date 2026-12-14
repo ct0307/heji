@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppIcon from '../components/ui/AppIcon.vue';
-import { authenticate, retrySession, session } from '../api.ts';
+import { authenticate, enterDemoSandbox, retrySession, session } from '../api.ts';
 const route=useRoute(),router=useRouter();
 const registering=computed(()=>route.path==='/register');
 const email=ref(''),password=ref(''),displayName=ref(''),busy=ref(false),error=ref('');
@@ -10,6 +10,11 @@ async function submit(){
   if(busy.value)return;busy.value=true;error.value='';
   try {await authenticate({email:email.value,password:password.value,...(registering.value?{displayName:displayName.value}:{})},registering.value);await router.replace(sessionStorage.getItem('heji.pendingInvitation')?'/join':'/books')}
   catch(cause){error.value=cause instanceof Error?cause.message:'暂时无法登录'}finally{password.value='';busy.value=false}
+}
+async function startDemo(){
+  if(busy.value)return;busy.value=true;error.value='';
+  try {const book=await enterDemoSandbox();await router.replace('/books/'+book.id)}
+  catch(cause){error.value=cause instanceof Error?cause.message:'暂时无法进入体验模式，请稍后重试'}finally{busy.value=false}
 }
 </script>
 <template>
@@ -46,6 +51,12 @@ async function submit(){
         <button class="primary full" :disabled="busy">{{ busy?'正在处理…':registering?'注册并登录':'登录' }}</button>
       </form>
       <p class="auth-switch">{{ registering?'已经有账号？':'还没有账号？' }}<RouterLink :to="registering?'/login':'/register'">{{ registering?'去登录':'创建账号' }}</RouterLink></p>
+      <div v-if="!registering && session.demoEnabled" class="auth-demo-box">
+        <button type="button" class="secondary full auth-demo-btn" :disabled="busy" @click="startDemo">
+          {{ busy ? '正在准备演示账本…' : '一键体验演示账本' }}
+        </button>
+        <p class="muted small auth-demo-hint">免注册独立沙盒 · 含预置开销与待核对转账</p>
+      </div>
     </div>
   </section>
 </template>

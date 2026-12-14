@@ -5,6 +5,7 @@ import { ApiFault } from '../../shared/errors.ts';
 import { CommittedChanges } from '../realtime/changes.ts';
 import type { BookChangedEvent } from '../../../../../packages/contracts/src/index.ts';
 import { loadWindow,windowNow,assertWindowWrite,expireWindow } from '../../shared/settlement-window.ts';
+import { seedDemoSandbox } from './demo.ts';
 
 type Sql=Pool|PoolConnection;
 interface BookRow extends RowDataPacket { id: string; name: string; createdByUserId: string; isArchived: number; financialVersion: string }
@@ -177,4 +178,7 @@ export class MysqlM1Store implements M1Store {
     if(invite.revokedAt||invite.consumedAt)return;
     await db.execute('UPDATE invitations SET revokedAt=UTC_TIMESTAMP(3) WHERE id=?',[id]);await this.audit(db,bookId,userId,'INVITATION_REVOKED',id);
   })}
+  async createDemoSandbox(oldHash: string, newHash: string): Promise<{user: User; book: Book}> {
+    return this.transaction(db=>seedDemoSandbox(db,oldHash,newHash));
+  }
 }

@@ -14,6 +14,7 @@ export interface ApiRuntimeConfig {
   maxActiveBooksPerUser: number;
   maxActiveInvitationsPerBook: number;
   registrationMode: RegistrationMode;
+  demoModeEnabled: boolean;
 }
 
 const DEFAULT_LOOPBACK_CIDRS = ['127.0.0.1/32', '::1/128'];
@@ -158,6 +159,7 @@ export function parseApiRuntimeConfig(env: Record<string, string | undefined>): 
   if (rawRegMode !== 'open' && rawRegMode !== 'closed') {
     throw new Error('REGISTRATION_MODE须为open或closed');
   }
+  const demoModeEnabled = parseBoolEnv(env.DEMO_MODE_ENABLED, false, 'DEMO_MODE_ENABLED');
 
   return {
     host,
@@ -171,5 +173,6 @@ export function parseApiRuntimeConfig(env: Record<string, string | undefined>): 
     maxActiveBooksPerUser,
     maxActiveInvitationsPerBook,
     registrationMode: rawRegMode,
+    demoModeEnabled,
   };
 }

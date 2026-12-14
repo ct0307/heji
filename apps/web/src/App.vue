@@ -28,6 +28,7 @@ const switcherPanelId = useId();
 const accountPanelId = useId();
 const syncTooltipId = useId();
 const isBookRoute = computed(() => route.path.startsWith('/books/'));
+const isDemoUser = computed(() => Boolean(session.user?.email.toLowerCase().endsWith('@demo.heji.invalid')));
 let booksFetch: { version: number; promise: Promise<void> } | null = null;
 
 function onScroll() { scrolled.value = window.scrollY > 4; }
@@ -201,7 +202,14 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <header v-else class="public-header"><RouterLink class="brand" to="/"><BrandMark /><span>合记</span></RouterLink><span class="muted small public-tagline">共同开销，清楚记下</span><AppearanceSettings /></header>
-    <main id="content" class="journal-main" tabindex="-1"><p v-if="error" class="error" role="alert">{{ error }}</p><RouterView /></main>
+    <main id="content" class="journal-main" tabindex="-1">
+      <div v-if="session.user && isDemoUser" class="demo-mode-banner" role="status">
+        <AppIcon name="info" :size="16" />
+        <span>体验模式 · 当前为隔离演示账本，数据将在 2 小时后自动清理</span>
+      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <RouterView />
+    </main>
   </div>
   <div class="toast-stack" aria-label="操作反馈" @mouseenter="setToastHoverPaused(true)" @mouseleave="setToastHoverPaused(false)" @focusin="setToastFocusPaused(true)" @focusout="onToastFocusOut">
     <div v-for="toast in toasts" :key="toast.id" class="toast-item" role="status" aria-live="polite"><span>{{ toast.message }}</span><button class="toast-close" type="button" aria-label="关闭提示" @click="closeToast($event, toast.id)">×</button></div>

@@ -458,7 +458,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T31 | 生产运维 | 待审查 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
 | T32 | 生产运维 | 待审查 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
 | T33 | 生产运维 | 待审查 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
-| T34 | 体验升级 | 待执行 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
+| T34 | 体验升级 | 待审查 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
 | T35 | 体验升级 | 待执行 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
 | T36 | 体验升级 | 待执行 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
 | T37 | 体验升级 | 待执行 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`）。 |
@@ -527,6 +527,20 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：本机未安装 Docker 守护进程，**未实机执行 `docker build` 或 `docker compose up`**；尚未运行 Codex 独立只读审查。
+
+### T34 验证记录（2026-12-14，待审查）
+
+- 基线：`2eaaab1`
+- 改动文件：`apps/api/src/modules/m1/{demo.ts,contracts.ts,mysql-store.ts,routes.ts}`、`apps/api/src/shared/runtime-config.ts`、`apps/api/src/server.ts`、`database/scripts/cleanup-expired.ts`、`apps/web/src/{api.ts,App.vue,appearance.css,views/AuthView.vue}`、`docs/api/{generate.mjs,openapi.json}`、`tests/integration/demo-sandbox.test.ts`、`tests/web/demo-sandbox-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/demo-sandbox.test.ts` 复现红灯（缺 `demo.ts`）；实施期间将 `demo.ts` 确认转账日期参数化，修正测试 SQL 参数索引与 Playwright `mutations=1` 断言后全绿。
+- 验证命令与结果：
+  - `node docs/api/generate.mjs`：42 个 HTTP 操作、517 处本地引用核对通过；
+  - `node --test tests/integration/demo-sandbox.test.ts`：4/4 通过（覆盖 `DEMO_MODE_ENABLED` 开关、`10次/小时` 限流、3 名 `@demo.heji.invalid` 成员、6 笔全分类支出守恒与 `003` 汇总写入、1 笔待自己核对与 1 笔已确认转账、超期沙盒外键逆序清理）；
+  - `npm.cmd test`：230/230 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
+  - 隔离 Vite（`127.0.0.1:58165`，测后已关闭）下运行 `tests/web/demo-sandbox-ui.py`（`demoEnabled=false/true` × 四主题 × `1440/390/360px`、429 提示、一键跳转与体验模式横幅）及 `tests/web/mobile-book-navigation-ui.py` 全部退出 0；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：高危鉴权任务，待 `14:37` Codex 额度恢复后执行 `-Action review -Effort medium`；`seedDemoSandbox` 与 `cleanupExpiredDemoSandboxes` 经模拟连接验证，尚未在真实 MySQL 实跑。
 
 ## 每项任务的执行记录
 

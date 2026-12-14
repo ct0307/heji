@@ -623,6 +623,113 @@
         }
       }
     },
+    "/auth/demo": {
+      "post": {
+        "summary": "创建隔离演示沙盒账本并登录",
+        "operationId": "post__auth_demo",
+        "tags": [
+          "身份会话"
+        ],
+        "description": "仅当 DEMO_MODE_ENABLED=true 时可用；受每小时IP严格限流，事务内创建全新 @demo.heji.invalid 临时账号与预置多成员账本。",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "必须精确匹配APP_ORIGIN。"
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf；登录/注册轮换后使用新值。"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "成功。",
+            "headers": {
+              "X-Request-Id": {
+                "description": "本次API请求标识；错误正文requestId与此一致。",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Location": {
+                "description": "创建结果资源或预览路径。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DemoResult"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Empty"
+              }
+            }
+          }
+        }
+      }
+    },
     "/books": {
       "get": {
         "summary": "列出当前有效成员账本",
@@ -4529,11 +4636,34 @@
         ],
         "additionalProperties": false
       },
+      "DemoResult": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "book": {
+            "$ref": "#/components/schemas/Book"
+          },
+          "csrfToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "book",
+          "csrfToken"
+        ],
+        "additionalProperties": false
+      },
       "CsrfResult": {
         "type": "object",
         "properties": {
           "csrfToken": {
             "type": "string"
+          },
+          "demoEnabled": {
+            "type": "boolean"
           }
         },
         "required": [

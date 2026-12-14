@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
-import type { UserDto } from '../../../packages/contracts/src/index.ts';
+import type { BookDto, UserDto } from '../../../packages/contracts/src/index.ts';
 
-export const session=reactive<{user:UserDto|null;ready:boolean;issue:string}>({user:null,ready:false,issue:''});
+export const session=reactive<{user:UserDto|null;ready:boolean;issue:string;demoEnabled:boolean}>({user:null,ready:false,issue:'',demoEnabled:false});
 let csrfToken='';
 let sessionGeneration=0;
 let initialization: Promise<void>|undefined;
@@ -26,7 +26,11 @@ export async function api<T>(path: string,method='GET',body?: unknown,headers: R
   }
   return result.data as T;
 }
-export async function csrf(){csrfToken=(await api<{csrfToken:string}>('/auth/csrf')).csrfToken}
+export async function csrf(){
+  const result=await api<{csrfToken:string;demoEnabled?:boolean}>('/auth/csrf');
+  csrfToken=result.csrfToken;
+  session.demoEnabled=Boolean(result.demoEnabled);
+}
 export function initializeSession(): Promise<void> {
   initialization??=(async()=>{
     try {await csrf();session.user=await api<UserDto>('/auth/me');session.issue=''}
@@ -39,5 +43,11 @@ export async function retrySession(){initialization=undefined;session.issue='';a
 export async function authenticate(input: {email:string;password:string;displayName?:string},registering: boolean){
   const result=await api<{user:UserDto;csrfToken:string}>(registering?'/auth/register':'/auth/login','POST',input);
   sessionGeneration++;session.user=result.user;csrfToken=result.csrfToken;session.issue='';
+}
+export async function enterDemoSandbox(): Promise<BookDto> {
+  const result=await api<{user:UserDto;book:BookDto;csrfToken:string}>('/auth/demo','POST',{});
+  sessionGeneration++;session.user=result.user;csrfToken=result.csrfToken;session.issue='';
+  sessionStorage.removeItem('heji.pendingInvitation');
+  return result.book;
 }
 export async function logout(){await api<void>('/auth/logout','POST',{});sessionGeneration++;session.user=null;csrfToken='';sessionStorage.removeItem('heji.pendingInvitation')}

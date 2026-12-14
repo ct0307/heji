@@ -20,4 +20,5 @@ export interface M1Store {
   previewInvitation(userId: string|null, tokenHash: string): Promise<InvitationPreview>;
   acceptInvitation(userId: string, tokenHash: string): Promise<Book>;
   revokeInvitation(userId: string, bookId: string, invitationId: string): Promise<void>;
+  createDemoSandbox?(oldHash: string, newHash: string): Promise<{user: User; book: Book}>;
 }

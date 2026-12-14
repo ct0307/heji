@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { databaseConfig } from '../../apps/api/src/shared/database.ts';
 
 export const BATCH_LIMIT = 1000;
+export const DEMO_EMAIL_DOMAIN = '@demo.heji.invalid';
 
 export const CLEANUP_TARGET_TABLES = [
   'sessions',
@@ -164,6 +165,132 @@ export async function runCleanup(
   return { mode, batchLimit: BATCH_LIMIT, tables };
 }
 
+export interface DemoCleanupOptions {
+  demoRetentionMinutes?: number | undefined;
+  batchSize?: number | undefined;
+}
+
+export interface DemoCleanupReport {
+  mode: CleanupMode;
+  retentionMinutes: number;
+  expiredUsers: number;
+  expiredBooks: number;
+  deletedUsers: number;
+  deletedBooks: number;
+}
+
+const OPTIONAL_DEMO_BOOK_TABLES = [
+  'settlement_windows',
+  'finance_member_totals',
+  'finance_daily_members',
+  'finance_daily_categories',
+] as const;
+
+export async function cleanupExpiredDemoSandboxes(
+  db: Pick<Connection, 'execute'>,
+  mode: CleanupMode,
+  options: DemoCleanupOptions = {},
+): Promise<DemoCleanupReport> {
+  const retentionMinutes = options.demoRetentionMinutes ?? 120;
+  const batchSize = options.batchSize ?? 100;
+  if (!Number.isInteger(retentionMinutes) || retentionMinutes < 1 || retentionMinutes > 10080) {
+    throw new Error('demoRetentionMinutes 须为 1 至 10080 的整数');
+  }
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 500) {
+    throw new Error('batchSize 须为 1 至 500 的整数');
+  }
+
+  const emailPattern = `%${DEMO_EMAIL_DOMAIN}`;
+  const [userRows] = await db.execute<RowDataPacket[]>(
+    `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize}`,
+    [emailPattern, retentionMinutes],
+  );
+  const userIds = userRows.map((row) => String(row.id));
+
+  if (userIds.length === 0) {
+    return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
+  }
+
+  const userPlaceholders = userIds.map(() => '?').join(',');
+  const [bookRows] = await db.execute<RowDataPacket[]>(
+    `SELECT id FROM books WHERE createdByUserId IN (${userPlaceholders})
+     AND NOT EXISTS (
+       SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
+       WHERE bm.bookId = books.id AND u.email NOT LIKE ?
+     )`,
+    [...userIds, emailPattern],
+  );
+  const bookIds = bookRows.map((row) => String(row.id));
+
+  if (mode === 'plan') {
+    return {
+      mode,
+      retentionMinutes,
+      expiredUsers: userIds.length,
+      expiredBooks: bookIds.length,
+      deletedUsers: 0,
+      deletedBooks: 0,
+    };
+  }
+
+  await db.execute(`DELETE FROM sessions WHERE userId IN (${userPlaceholders})`, userIds);
+
+  let deletedBooks = 0;
+  if (bookIds.length > 0) {
+    const bookPlaceholders = bookIds.map(() => '?').join(',');
+    const [optionalRows] = await db.execute<RowDataPacket[]>(
+      `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${OPTIONAL_DEMO_BOOK_TABLES.map(() => '?').join(',')})`,
+      [...OPTIONAL_DEMO_BOOK_TABLES],
+    );
+    const presentOptional = new Set(optionalRows.map((r) => String(r.TABLE_NAME)));
+    for (const table of OPTIONAL_DEMO_BOOK_TABLES) {
+      if (presentOptional.has(table)) {
+        await db.execute(`DELETE FROM ${table} WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      }
+    }
+
+    await db.execute(`DELETE FROM idempotency_records WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(
+      `DELETE fad FROM financial_audit_details fad JOIN audit_events ae ON ae.id = fad.eventId WHERE ae.bookId IN (${bookPlaceholders})`,
+      bookIds,
+    );
+    await db.execute(`DELETE FROM audit_events WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(`DELETE FROM invitations WHERE bookId IN (${bookPlaceholders})`, bookIds);
+
+    // 先删冲正记录再删普通记录，严格满足 transfer_requests 与 confirmed_transfers 间的外键与 CHECK 约束
+    await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
+    await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
+    await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders})`, bookIds);
+
+    await db.execute(`UPDATE expenses SET currentRevision=NULL WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(`DELETE FROM expense_shares WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(`DELETE FROM expense_versions WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    await db.execute(`DELETE FROM expenses WHERE bookId IN (${bookPlaceholders})`, bookIds);
+
+    await db.execute(`DELETE FROM book_members WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    const [delBooks] = await db.execute<ResultSetHeader>(`DELETE FROM books WHERE id IN (${bookPlaceholders})`, bookIds);
+    deletedBooks = Number(delBooks.affectedRows ?? 0);
+  }
+
+  await db.execute(`DELETE FROM idempotency_records WHERE actorId IN (${userPlaceholders})`, userIds);
+  const [delUsers] = await db.execute<ResultSetHeader>(
+    `DELETE FROM users WHERE id IN (${userPlaceholders}) AND email LIKE ?
+     AND NOT EXISTS (SELECT 1 FROM books WHERE createdByUserId = users.id)
+     AND NOT EXISTS (SELECT 1 FROM book_members WHERE userId = users.id)`,
+    [...userIds, emailPattern],
+  );
+
+  return {
+    mode,
+    retentionMinutes,
+    expiredUsers: userIds.length,
+    expiredBooks: bookIds.length,
+    deletedUsers: Number(delUsers.affectedRows ?? 0),
+    deletedBooks,
+  };
+}
+
 export async function mainCleanup(args = process.argv.slice(2)): Promise<void> {
   let db: Connection | undefined;
   try {
@@ -192,8 +319,10 @@ export async function mainCleanup(args = process.argv.slice(2)): Promise<void> {
       multipleStatements: false,
     });
     const report = await runCleanup(db, mode);
+    const demoReport = await cleanupExpiredDemoSandboxes(db, mode);
     console.log(JSON.stringify({
       ...report,
+      demoSandboxes: demoReport,
       databaseConnected: true,
     }, null, 2));
   } catch (error) {

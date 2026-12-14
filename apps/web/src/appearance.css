@@ -1163,3 +1163,30 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 @media (max-width: 700px) {
   .journal-timeline > li > time { flex: 0 0 100%; }
 }
+
+.auth-demo-box {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border-hairline);
+  display: grid;
+  gap: 8px;
+}
+.auth-demo-btn { min-height: 44px; }
+.auth-demo-hint { margin: 0; text-align: center; }
+
+.demo-mode-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--brand-primary);
+  border-radius: 12px;
+  background: var(--bg-accent-soft);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.demo-mode-banner svg { flex: none; color: var(--brand-primary); }

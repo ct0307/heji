@@ -30,6 +30,7 @@ const server = createServer(
       trustProxyHops: runtime.trustProxyHops,
       trustedProxyCidrs: runtime.trustedProxyCidrs,
       registrationMode: runtime.registrationMode,
+      demoModeEnabled: runtime.demoModeEnabled,
       isDraining: () => draining,
       logger,
     },

@@ -12,6 +12,7 @@ export interface M1Options {
   secureCookies: boolean;
   trustProxy?: boolean | undefined;
   registrationMode?: 'open' | 'closed' | undefined;
+  demoModeEnabled?: boolean | undefined;
 }
 export function createM1Router(store: M1Store|undefined,options: M1Options,finance?: FinanceStore) {
   const router=Router();
@@ -46,7 +47,7 @@ export function createM1Router(store: M1Store|undefined,options: M1Options,finan
     await limit(req,'csrf',120,60);
     let context=await load(req,res);
     if(!context){const sid=newToken();await getStore().createAnonymousSession(tokenHash(sid));setCookie(res,sid);context={sid,user:null}}
-    res.json({data:{csrfToken:csrfFor(context.sid)}});
+    res.json({data:{csrfToken:csrfFor(context.sid),demoEnabled:Boolean(options.demoModeEnabled)}});
   });
   router.get('/auth/me',async(req,res)=>{const {user}=await authenticated(req,res);res.json({data:user})});
   router.post('/auth/register',async(req,res)=>{
@@ -72,6 +73,19 @@ export function createM1Router(store: M1Store|undefined,options: M1Options,finan
   });
   router.post('/auth/logout',async(req,res)=>{
     const context=await write(req,res);await getStore().deleteSession(tokenHash(context.sid));res.clearCookie(cookieName,cookieOptions);res.status(204).end();
+  });
+  router.post('/auth/demo',async(req,res)=>{
+    const context=await write(req,res);
+    if(context.user)throw new ApiFault(409,'ALREADY_AUTHENTICATED','请先退出当前账号');
+    if(!options.demoModeEnabled)throw new ApiFault(403,'DEMO_DISABLED','当前未启用体验模式');
+    bodyObject(req.body??{},[]);
+    await limit(req,'demo-ip',10,3600);
+    const activeStore=getStore();
+    if(!activeStore.createDemoSandbox)throw new ApiFault(503,'SERVICE_UNAVAILABLE','体验服务暂时不可用，请稍后重试');
+    const sid=newToken();
+    const result=await activeStore.createDemoSandbox(tokenHash(context.sid),tokenHash(sid));
+    setCookie(res,sid);
+    res.location(`/api/v1/books/${result.book.id}`).status(201).json({data:{...result,csrfToken:csrfFor(sid)}});
   });
   router.get('/books',async(req,res)=>{const {user}=await authenticated(req,res);res.json({data:await getStore().listBooks(user.id)})});
   router.post('/books',async(req,res)=>{

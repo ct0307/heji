@@ -456,7 +456,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T29 | 生产运维 | 待审查 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
 | T30 | 生产运维 | 待审查 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
 | T31 | 生产运维 | 待审查 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
-| T32 | 生产运维 | 待执行 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
+| T32 | 生产运维 | 待审查 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
 | T33 | 生产运维 | 待执行 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
 | T34 | 体验升级 | 待执行 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
 | T35 | 体验升级 | 待执行 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
@@ -503,6 +503,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：尚未运行 Codex 独立只读审查；未对真实 MySQL 执行 `--apply`（仅模拟连接单测验证）。
+
+### T32 验证记录（2026-12-14，待审查）
+
+- 基线：`2448368`
+- 改动文件：`deploy/nginx/heji-prod.conf.template`、`deploy/nginx/security-headers.conf`、`deploy/README.md`、`tests/integration/nginx-prod.test.ts`、`docs/TASKS.md`（未改动 `heji-local-https.conf`、`heji-dev.conf`、`heji-prod.conf`）
+- 红灯与自测闭环：先编写 `tests/integration/nginx-prod.test.ts` 复现红灯（`ENOENT`）；补齐模板、安全响应头片段（在 `server` 及带 `Cache-Control` 的子 `location` 重复 `include /etc/nginx/snippets/security-headers.conf` 防继承覆盖）与部署文档后全绿。
+- 验证命令与结果：
+  - `node --test tests/integration/nginx-prod.test.ts`：2/2 通过；
+  - `npm.cmd test`：224/224 通过（含原 `m4-nginx.test.ts` 1/1）；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：本机未安装 `nginx` 与 `docker`，**未完成本机 `nginx -t` 实机语法校验**（已在 `deploy/README.md` 给出渲染与 `nginx -t` 命令）；尚未运行 Codex 独立只读审查。
 
 ## 每项任务的执行记录
 

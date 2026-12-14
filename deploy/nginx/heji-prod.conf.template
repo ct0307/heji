@@ -1,0 +1,153 @@
+# 生产 Nginx 配置模板（适配官方 nginx:alpine /etc/nginx/templates/heji-prod.conf.template）
+# 环境变量占位符：${APP_DOMAIN}（如 ledger.example.com）、${API_UPSTREAM}（如 api:3001）
+# 禁止在 log_format 中记录 $http_cookie、$http_referer 或带 query 的 $request_uri，避免泄露会话或邀请路径。
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+limit_req_zone $binary_remote_addr zone=heji_auth_login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=heji_auth_register:10m rate=5r/m;
+limit_req_zone $binary_remote_addr zone=heji_invite_preview:10m rate=20r/m;
+limit_req_zone $binary_remote_addr zone=heji_demo_sandbox:10m rate=10r/h;
+
+log_format heji_json escape=json '{"ts":"$time_iso8601","requestId":"$request_id","remote":"$remote_addr","method":"$request_method","path":"$uri","status":$status,"requestSeconds":$request_time,"upstreamSeconds":"$upstream_response_time"}';
+
+upstream heji_api {
+    server ${API_UPSTREAM};
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    server_name ${APP_DOMAIN};
+    server_tokens off;
+
+    access_log /var/log/nginx/heji_access.log heji_json;
+    error_log /var/log/nginx/heji_error.log warn;
+
+    # Let's Encrypt HTTP-01 续期校验
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 308 https://${APP_DOMAIN}$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${APP_DOMAIN};
+
+    ssl_certificate /etc/letsencrypt/live/${APP_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_DOMAIN}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    access_log /var/log/nginx/heji_access.log heji_json;
+    error_log /var/log/nginx/heji_error.log warn;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 32k;
+    limit_req_status 429;
+    error_page 429 = @json_429;
+    error_page 413 = @json_413;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    location = /healthz {
+        access_log off;
+        proxy_pass http://heji_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 5s;
+    }
+
+    location = /ws {
+        proxy_pass http://heji_api;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+    }
+
+    location = /api/v1/auth/login {
+        limit_req zone=heji_auth_login burst=5 nodelay;
+        proxy_pass http://heji_api;
+        include /etc/nginx/snippets/proxy-headers.conf;
+    }
+
+    location = /api/v1/auth/register {
+        limit_req zone=heji_auth_register burst=3 nodelay;
+        proxy_pass http://heji_api;
+        include /etc/nginx/snippets/proxy-headers.conf;
+    }
+
+    location = /api/v1/invitations/preview {
+        limit_req zone=heji_invite_preview burst=10 nodelay;
+        proxy_pass http://heji_api;
+        include /etc/nginx/snippets/proxy-headers.conf;
+    }
+
+    location = /api/v1/auth/demo {
+        limit_req zone=heji_demo_sandbox burst=3 nodelay;
+        proxy_pass http://heji_api;
+        include /etc/nginx/snippets/proxy-headers.conf;
+    }
+
+    location ^~ /api/ {
+        proxy_pass http://heji_api;
+        include /etc/nginx/snippets/proxy-headers.conf;
+    }
+
+    location @json_429 {
+        default_type application/json;
+        include /etc/nginx/snippets/security-headers.conf;
+        return 429 '{"error":{"code":"RATE_LIMITED","message":"请求较多，请稍后重试","requestId":"$request_id"}}';
+    }
+
+    location @json_413 {
+        default_type application/json;
+        include /etc/nginx/snippets/security-headers.conf;
+        return 413 '{"error":{"code":"INVALID_REQUEST","message":"请求正文超出限制","requestId":"$request_id"}}';
+    }
+
+    location ~* \.(?:js|css|woff2|png|svg|ico)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
+        try_files $uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, FinanceSnapshotDto, MemberDto, ShareDto, SplitMode } from '../../../../packages/contracts/src/index.ts';
-import { parseYuan, splitEqual } from '../../../../packages/domain/src/ledger.ts';
+import { parsePercentBp, parseWeightScaled, parseYuan, splitByPercentages, splitByWeights, splitEqual, splitEqualPercentages } from '../../../../packages/domain/src/ledger.ts';
 import { api } from '../api.ts';
 import { categoryNames, createIntent, money, shareYuan, today } from '../finance.ts';
 import { showToast } from '../toast.ts';
@@ -32,13 +32,17 @@ const CATEGORY_OPTIONS: readonly { code: ExpenseCategory; label: string; icon: A
 const amountInput = ref<HTMLInputElement | null>(null);
 const dateInput = ref<HTMLInputElement | null>(null);
 
+type InputSplitMode = 'EQUAL' | 'WEIGHT' | 'PERCENT' | 'EXACT';
+
 const amount = ref('');
 const note = ref('');
 const category = ref<ExpenseCategory>('FOOD');
 const paidBy = ref('');
-const splitMode = ref<SplitMode>('EQUAL');
+const splitMode = ref<InputSplitMode>('EQUAL');
 const participants = ref<string[]>([]);
 const exact = ref<Record<string, string>>({});
+const weights = ref<Record<string, string>>({});
+const percents = ref<Record<string, string>>({});
 const date = ref(today());
 const splitExpanded = ref(false);
 const busy = ref(false);
@@ -78,6 +82,8 @@ function resetForm() {
   splitMode.value = 'EQUAL';
   participants.value = [...defaultParticipants];
   exact.value = {};
+  weights.value = {};
+  percents.value = {};
   date.value = defaultDate;
   splitExpanded.value = false;
   error.value = '';
@@ -110,6 +116,8 @@ const isDirty = computed(() => {
   if (category.value !== 'FOOD' || paidBy.value !== props.snapshot.memberId) return true;
   if (splitMode.value !== 'EQUAL' || date.value !== defaultDate) return true;
   if (Object.values(exact.value).some(value => value.trim() !== '')) return true;
+  if (Object.values(weights.value).some(value => value.trim() !== '')) return true;
+  if (Object.values(percents.value).some(value => value.trim() !== '')) return true;
   const currentSet = [...participants.value].sort().join(',');
   const defaultSet = [...defaultParticipants].sort().join(',');
   return currentSet !== defaultSet;
@@ -129,33 +137,84 @@ function onExactInput(memberId: string, event: Event) {
   confirmDiscard.value = false;
 }
 
-const preview = computed<{ shares: ShareDto[]; difference: bigint; issue: string; totalFen: bigint | null }>(() => {
+function onWeightInput(memberId: string, event: Event) {
+  const target = event.target as HTMLInputElement;
+  weights.value = { ...weights.value, [memberId]: target.value };
+  error.value = '';
+  confirmDiscard.value = false;
+}
+
+function onPercentInput(memberId: string, event: Event) {
+  const target = event.target as HTMLInputElement;
+  percents.value = { ...percents.value, [memberId]: target.value };
+  error.value = '';
+  confirmDiscard.value = false;
+}
+
+function formatBpText(bp: bigint): string {
+  return `${bp / 100n}.${String(bp % 100n).padStart(2, '0')}`;
+}
+
+const preview = computed<{
+  shares: ShareDto[];
+  difference: bigint;
+  percentDifferenceBp: bigint;
+  issue: string;
+  totalFen: bigint | null;
+}>(() => {
   if (!amount.value.trim()) {
-    return { shares: [], difference: 0n, issue: '输入金额后自动计算分摊明细', totalFen: null };
+    return { shares: [], difference: 0n, percentDifferenceBp: 0n, issue: '输入金额后自动计算分摊明细', totalFen: null };
   }
   try {
     const total = parseYuan(amount.value);
     if (!participants.value.length) {
-      return { shares: [], difference: total, issue: '请至少选择一位分摊成员', totalFen: total };
+      return { shares: [], difference: total, percentDifferenceBp: 0n, issue: '请至少选择一位分摊成员', totalFen: total };
     }
-    let shares: ShareDto[];
     if (splitMode.value === 'EQUAL') {
-      shares = splitEqual(total, participants.value).map(share => ({
+      const shares = splitEqual(total, participants.value).map(share => ({
         memberId: share.memberId,
         amountFen: share.amountFen.toString(),
       }));
-    } else {
-      shares = participants.value.map(memberId => ({
-        memberId,
-        amountFen: shareYuan(exact.value[memberId]?.trim() || '0'),
-      }));
+      return { shares, difference: 0n, percentDifferenceBp: 0n, issue: '', totalFen: total };
     }
+    if (splitMode.value === 'WEIGHT') {
+      const entries = participants.value.map(memberId => ({
+        memberId,
+        weight: weights.value[memberId]?.trim() || '0',
+      }));
+      const shares = splitByWeights(total, entries).map(share => ({
+        memberId: share.memberId,
+        amountFen: share.amountFen.toString(),
+      }));
+      return { shares, difference: 0n, percentDifferenceBp: 0n, issue: '', totalFen: total };
+    }
+    if (splitMode.value === 'PERCENT') {
+      const entries = participants.value.map(memberId => ({
+        memberId,
+        percent: percents.value[memberId]?.trim() || '0',
+      }));
+      const sumBp = entries.reduce((sum, item) => sum + parsePercentBp(item.percent), 0n);
+      const percentDifferenceBp = 10000n - sumBp;
+      if (percentDifferenceBp !== 0n) {
+        return { shares: [], difference: 0n, percentDifferenceBp, issue: '', totalFen: total };
+      }
+      const shares = splitByPercentages(total, entries).map(share => ({
+        memberId: share.memberId,
+        amountFen: share.amountFen.toString(),
+      }));
+      return { shares, difference: 0n, percentDifferenceBp: 0n, issue: '', totalFen: total };
+    }
+    const shares = participants.value.map(memberId => ({
+      memberId,
+      amountFen: shareYuan(exact.value[memberId]?.trim() || '0'),
+    }));
     const assigned = shares.reduce((sum, item) => sum + BigInt(item.amountFen), 0n);
-    return { shares, difference: total - assigned, issue: '', totalFen: total };
+    return { shares, difference: total - assigned, percentDifferenceBp: 0n, issue: '', totalFen: total };
   } catch (cause) {
     return {
       shares: [],
       difference: 0n,
+      percentDifferenceBp: 0n,
       issue: cause instanceof Error ? cause.message : '金额无效',
       totalFen: null,
     };
@@ -166,7 +225,7 @@ const canSubmit = computed(() => {
   if (busy.value || props.book.isArchived) return false;
   if (staleSelectionError.value) return false;
   if (!preview.value.totalFen || preview.value.totalFen <= 0n) return false;
-  if (preview.value.issue || preview.value.difference !== 0n) return false;
+  if (preview.value.issue || preview.value.difference !== 0n || preview.value.percentDifferenceBp !== 0n) return false;
   return Boolean(date.value);
 });
 
@@ -181,6 +240,22 @@ const splitSummaryText = computed(() => {
     return preview.value.difference > 0n
       ? `指定分摊还差 ¥${money(abs.toString())}`
       : `指定分摊超出 ¥${money(abs.toString())}`;
+  }
+  if (splitMode.value === 'PERCENT') {
+    if (preview.value.percentDifferenceBp === 0n) return `${participants.value.length}人按百分比分摊 · 合计 100.00%`;
+    const abs = preview.value.percentDifferenceBp < 0n ? -preview.value.percentDifferenceBp : preview.value.percentDifferenceBp;
+    return preview.value.percentDifferenceBp > 0n
+      ? `百分比还差 ${formatBpText(abs)}%`
+      : `百分比超出 ${formatBpText(abs)}%`;
+  }
+  if (splitMode.value === 'WEIGHT') {
+    const totalWeight = participants.value.reduce(
+      (sum, id) => sum + parseWeightScaled(weights.value[id]?.trim() || '0'),
+      0n,
+    );
+    const whole = totalWeight / 1000n;
+    const frac = String(totalWeight % 1000n).replace(/0+$/, '');
+    return `${participants.value.length}人按份数分摊 · 共 ${frac ? `${whole}.${frac}` : whole} 份`;
   }
   if (participants.value.length === 1) {
     const onlyId = participants.value[0]!;
@@ -224,12 +299,26 @@ function toggleParticipant(memberId: string) {
     participants.value = participants.value.filter(id => id !== memberId);
   } else {
     participants.value = [...participants.value, memberId];
+    if (splitMode.value === 'WEIGHT' && weights.value[memberId] === undefined) {
+      weights.value = { ...weights.value, [memberId]: '1' };
+    } else if (splitMode.value === 'PERCENT' && percents.value[memberId] === undefined) {
+      percents.value = { ...percents.value, [memberId]: '0' };
+    }
   }
   error.value = '';
 }
 
 function selectAllParticipants() {
   participants.value = activeMembers.value.map(member => member.id);
+  if (splitMode.value === 'WEIGHT') {
+    const nextWeights = { ...weights.value };
+    for (const id of participants.value) if (nextWeights[id] === undefined) nextWeights[id] = '1';
+    weights.value = nextWeights;
+  } else if (splitMode.value === 'PERCENT') {
+    const nextPercents = { ...percents.value };
+    for (const id of participants.value) if (nextPercents[id] === undefined) nextPercents[id] = '0';
+    percents.value = nextPercents;
+  }
 }
 
 function selectOnlySelf() {
@@ -239,7 +328,7 @@ function selectOnlySelf() {
   if (selfId) participants.value = [selfId];
 }
 
-function switchSplitMode(mode: SplitMode) {
+function switchSplitMode(mode: InputSplitMode) {
   if (splitMode.value === mode) return;
   if (mode === 'EXACT' && preview.value.shares.length) {
     const nextExact: Record<string, string> = { ...exact.value };
@@ -247,15 +336,42 @@ function switchSplitMode(mode: SplitMode) {
       if (!nextExact[share.memberId]) nextExact[share.memberId] = money(share.amountFen);
     }
     exact.value = nextExact;
+  } else if (mode === 'WEIGHT') {
+    const nextWeights: Record<string, string> = { ...weights.value };
+    for (const memberId of participants.value) {
+      if (!nextWeights[memberId]?.trim()) nextWeights[memberId] = '1';
+    }
+    weights.value = nextWeights;
+  } else if (mode === 'PERCENT') {
+    const hasAny = participants.value.some(id => Boolean(percents.value[id]?.trim()));
+    if (!hasAny && participants.value.length) {
+      const defaults = splitEqualPercentages(participants.value);
+      const nextPercents: Record<string, string> = { ...percents.value };
+      for (const item of defaults) nextPercents[item.memberId] = item.percent;
+      percents.value = nextPercents;
+    } else {
+      const nextPercents: Record<string, string> = { ...percents.value };
+      for (const id of participants.value) if (nextPercents[id] === undefined) nextPercents[id] = '0';
+      percents.value = nextPercents;
+    }
   }
   splitMode.value = mode;
 }
 
 function fillRemainder() {
-  if (splitMode.value !== 'EXACT' || preview.value.difference <= 0n || !participants.value.length) return;
-  const targetId = participants.value[participants.value.length - 1]!;
-  const currentFen = BigInt(shareYuan(exact.value[targetId]?.trim() || '0'));
-  exact.value = { ...exact.value, [targetId]: money((currentFen + preview.value.difference).toString()) };
+  if (!participants.value.length) return;
+  if (splitMode.value === 'EXACT' && preview.value.difference > 0n) {
+    const targetId = participants.value[participants.value.length - 1]!;
+    const currentFen = BigInt(shareYuan(exact.value[targetId]?.trim() || '0'));
+    exact.value = { ...exact.value, [targetId]: money((currentFen + preview.value.difference).toString()) };
+  } else if (splitMode.value === 'PERCENT' && preview.value.percentDifferenceBp > 0n) {
+    const targetId = participants.value[participants.value.length - 1]!;
+    const currentBp = parsePercentBp(percents.value[targetId]?.trim() || '0');
+    const nextBp = currentBp + preview.value.percentDifferenceBp;
+    if (nextBp <= 10000n) {
+      percents.value = { ...percents.value, [targetId]: formatBpText(nextBp) };
+    }
+  }
 }
 
 function openDatePicker() {
@@ -321,9 +437,9 @@ async function submit() {
     triggerValidationFlash(preview.value.issue);
     return;
   }
-  if (preview.value.difference !== 0n) {
+  if (preview.value.difference !== 0n || preview.value.percentDifferenceBp !== 0n) {
     splitExpanded.value = true;
-    triggerValidationFlash('指定分摊合计须等于支出金额');
+    triggerValidationFlash(splitMode.value === 'PERCENT' ? '成员百分比合计须等于 100.00%' : '指定分摊合计须等于支出金额');
     return;
   }
   if (!date.value) {
@@ -336,11 +452,12 @@ async function submit() {
   confirmDiscard.value = false;
   try {
     const amountFen = parseYuan(amount.value).toString();
+    const payloadSplitMode: SplitMode = splitMode.value === 'EQUAL' ? 'EQUAL' : 'EXACT';
     const body: Record<string, unknown> = {
       paidByMemberId: paidBy.value,
       amountFen,
-      splitMode: splitMode.value,
-      ...(splitMode.value === 'EQUAL'
+      splitMode: payloadSplitMode,
+      ...(payloadSplitMode === 'EQUAL'
         ? { participantMemberIds: [...participants.value].sort() }
         : { shares: preview.value.shares }),
       category: category.value,
@@ -444,7 +561,7 @@ async function submit() {
           <div class="expense-block-head">
             <span class="expense-block-label">
               谁参与分摊？
-              <span class="mode-tag">{{ splitMode === 'EQUAL' ? '均分' : '指定金额' }}</span>
+              <span class="mode-tag">{{ splitMode === 'EQUAL' ? '均分' : splitMode === 'WEIGHT' ? '按份数' : splitMode === 'PERCENT' ? '按百分比' : '指定金额' }}</span>
             </span>
             <div class="expense-block-tools">
               <template v-if="activeMembers.length >= 2">
@@ -481,10 +598,10 @@ async function submit() {
 
           <p v-if="hint" class="expense-inline-hint" role="status">{{ hint }}</p>
 
-          <div class="expense-preview-strip" :class="{ 'is-error': Boolean(staleSelectionError) || (Boolean(amount.trim()) && Boolean(preview.issue)) || (preview.difference !== 0n && preview.totalFen !== null) }" role="status">
+          <div class="expense-preview-strip" :class="{ 'is-error': Boolean(staleSelectionError) || (Boolean(amount.trim()) && Boolean(preview.issue)) || ((preview.difference !== 0n || preview.percentDifferenceBp !== 0n) && preview.totalFen !== null) }" role="status">
             <span>{{ splitSummaryText }}</span>
             <button
-              v-if="splitMode === 'EXACT' && preview.difference > 0n && participants.length"
+              v-if="((splitMode === 'EXACT' && preview.difference > 0n) || (splitMode === 'PERCENT' && preview.percentDifferenceBp > 0n)) && participants.length"
               type="button"
               class="mini-fill-btn"
               @click="fillRemainder"
@@ -496,6 +613,8 @@ async function submit() {
           <div v-if="splitExpanded" class="expense-split-panel">
             <div class="split-mode-switch" role="group" aria-label="分摊方式">
               <button type="button" :class="{ active: splitMode === 'EQUAL' }" :aria-pressed="splitMode === 'EQUAL'" @click="switchSplitMode('EQUAL')">平均分摊</button>
+              <button type="button" :class="{ active: splitMode === 'WEIGHT' }" :aria-pressed="splitMode === 'WEIGHT'" @click="switchSplitMode('WEIGHT')">按份数</button>
+              <button type="button" :class="{ active: splitMode === 'PERCENT' }" :aria-pressed="splitMode === 'PERCENT'" @click="switchSplitMode('PERCENT')">按百分比</button>
               <button type="button" :class="{ active: splitMode === 'EXACT' }" :aria-pressed="splitMode === 'EXACT'" @click="switchSplitMode('EXACT')">指定金额</button>
             </div>
 
@@ -506,6 +625,62 @@ async function submit() {
                   <span>{{ memberName(share.memberId) }}</span>
                 </span>
                 <AmountText :fen="share.amountFen" size="sm" />
+              </li>
+            </ul>
+
+            <ul v-else-if="splitMode === 'WEIGHT'" class="split-exact-list">
+              <li v-for="memberId in participants" :key="memberId">
+                <span class="split-member-info">
+                  <MemberAvatar :name="memberName(memberId)" size="xs" />
+                  <span>{{ memberName(memberId) }}</span>
+                </span>
+                <div class="split-computed-row">
+                  <AmountText
+                    v-if="preview.shares.find(s => s.memberId === memberId)"
+                    :fen="preview.shares.find(s => s.memberId === memberId)!.amountFen"
+                    size="sm"
+                  />
+                  <label class="exact-input-wrap">
+                    <span class="sr-only">{{ memberName(memberId) }}份数</span>
+                    <input
+                      :value="weights[memberId] ?? ''"
+                      type="text"
+                      inputmode="decimal"
+                      placeholder="1"
+                      class="tabular-amount"
+                      @input="onWeightInput(memberId, $event)"
+                    >
+                    <span aria-hidden="true">份</span>
+                  </label>
+                </div>
+              </li>
+            </ul>
+
+            <ul v-else-if="splitMode === 'PERCENT'" class="split-exact-list">
+              <li v-for="memberId in participants" :key="memberId">
+                <span class="split-member-info">
+                  <MemberAvatar :name="memberName(memberId)" size="xs" />
+                  <span>{{ memberName(memberId) }}</span>
+                </span>
+                <div class="split-computed-row">
+                  <AmountText
+                    v-if="preview.shares.find(s => s.memberId === memberId)"
+                    :fen="preview.shares.find(s => s.memberId === memberId)!.amountFen"
+                    size="sm"
+                  />
+                  <label class="exact-input-wrap">
+                    <span class="sr-only">{{ memberName(memberId) }}百分比</span>
+                    <input
+                      :value="percents[memberId] ?? ''"
+                      type="text"
+                      inputmode="decimal"
+                      placeholder="0"
+                      class="tabular-amount"
+                      @input="onPercentInput(memberId, $event)"
+                    >
+                    <span aria-hidden="true">%</span>
+                  </label>
+                </div>
               </li>
             </ul>
 
@@ -727,21 +902,25 @@ async function submit() {
 }
 .split-mode-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 3px;
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   background: var(--bg-subtle);
 }
 .split-mode-switch > button {
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 11px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
+}
+.split-computed-row { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+@media (max-width: 480px) {
+  .split-mode-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .split-mode-switch > button.active {
   background: var(--bg-surface);

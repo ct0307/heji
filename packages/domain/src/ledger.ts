@@ -40,6 +40,85 @@ export function splitEqual(amount: bigint, ids: readonly string[]): Share[] {
   const sorted=memberIds(ids), count=BigInt(sorted.length);
   return sorted.map((memberId,index)=>({memberId,amountFen:amount/count+(BigInt(index)<amount%count?1n:0n)}));
 }
+function parseFixedNonNegative(value: string, decimals: number, label: string): bigint {
+  const pattern = new RegExp(`^(0|[1-9]\\d*)(?:\\.(\\d{1,${decimals}}))?$`);
+  if (typeof value !== 'string' || value.length > 16 || !pattern.test(value)) {
+    throw new Error(`${label}须为最多${decimals}位小数的非负规范数字`);
+  }
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole!) * (10n ** BigInt(decimals)) + BigInt(fraction.padEnd(decimals, '0'));
+}
+export function parseWeightScaled(value: bigint | string): bigint {
+  if (typeof value === 'bigint') {
+    if (value < 0n || value > 1000000n) throw new Error('份数须为0至1000000的整数');
+    return value * 1000n;
+  }
+  const scaled = parseFixedNonNegative(value, 3, '份数');
+  if (scaled > 1000000000n) throw new Error('份数不能超过1000000');
+  return scaled;
+}
+export function parsePercentBp(value: string): bigint {
+  const bp = parseFixedNonNegative(value, 2, '百分比');
+  if (bp > 10000n) throw new Error('单项百分比不能超过100.00%');
+  return bp;
+}
+function allocateLargestRemainder(
+  amount: bigint,
+  sorted: readonly { memberId: string; weight: bigint }[],
+): Share[] {
+  const totalWeight = sorted.reduce((sum, item) => sum + item.weight, 0n);
+  if (totalWeight <= 0n) throw new Error('分摊权重合计必须大于0');
+  const base = sorted.map((item) => {
+    const numerator = amount * item.weight;
+    return {
+      memberId: item.memberId,
+      floor: numerator / totalWeight,
+      remainder: numerator % totalWeight,
+    };
+  });
+  const leftover = Number(amount - base.reduce((sum, item) => sum + item.floor, 0n));
+  const winners = new Set(
+    [...base]
+      .sort((a, b) => (b.remainder > a.remainder ? 1 : b.remainder < a.remainder ? -1 : compareId(a.memberId, b.memberId)))
+      .slice(0, leftover)
+      .map((item) => item.memberId),
+  );
+  return base.map((item) => ({
+    memberId: item.memberId,
+    amountFen: item.floor + (winners.has(item.memberId) ? 1n : 0n),
+  }));
+}
+export function splitByWeights(
+  amount: bigint,
+  entries: readonly { memberId: string; weight: bigint | string }[],
+): Share[] {
+  validateAmount(amount);
+  const sortedIds = memberIds(entries.map((entry) => entry.memberId));
+  const byId = new Map(entries.map((entry) => [entry.memberId, parseWeightScaled(entry.weight)]));
+  return allocateLargestRemainder(
+    amount,
+    sortedIds.map((memberId) => ({ memberId, weight: byId.get(memberId)! })),
+  );
+}
+export function splitByPercentages(
+  amount: bigint,
+  entries: readonly { memberId: string; percent: string }[],
+): Share[] {
+  validateAmount(amount);
+  const sortedIds = memberIds(entries.map((entry) => entry.memberId));
+  const byId = new Map(entries.map((entry) => [entry.memberId, parsePercentBp(entry.percent)]));
+  const items = sortedIds.map((memberId) => ({ memberId, weight: byId.get(memberId)! }));
+  if (items.reduce((sum, item) => sum + item.weight, 0n) !== 10000n) {
+    throw new Error('成员百分比合计须等于100.00%');
+  }
+  return allocateLargestRemainder(amount, items);
+}
+export function splitEqualPercentages(ids: readonly string[]): { memberId: string; percent: string }[] {
+  return splitEqual(10000n, ids).map((share) => ({
+    memberId: share.memberId,
+    percent: `${share.amountFen / 100n}.${String(share.amountFen % 100n).padStart(2, '0')}`,
+  }));
+}
 export function splitCustom(amount: bigint, shares: readonly Share[]): Share[] {
   validateAmount(amount);
   memberIds(shares.map(x=>x.memberId));

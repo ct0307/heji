@@ -933,6 +933,109 @@ async def t5_responsive(browser, origin, report, shots_dir):
     print("[T5] 四套主题 × 1440/360/390px 弹窗 503 与抽屉 412 零溢出、无遮挡及隔离通过。", flush=True)
 
 
+async def t37_weights_and_percents(browser, origin, report):
+    report["stage"] = "T37 按份数与按百分比分摊"
+    target = "/api/v1" + BASE + "/expenses"
+    for interface in ("a", "b", "c", "d"):
+        for width in (1440, 360):
+            context, page, api = await new_page(browser, origin, T4MockApi)
+            try:
+                await page.set_viewport_size(dict(width=width, height=900))
+                await baseline.visit_book(page, origin)
+                await baseline.choose(page, interface)
+                modal = await open_expense_modal(page)
+                await wait_animations_settled(modal)
+
+                await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("101.00")
+                await modal.get_by_role("textbox", name="用途", exact=True).fill("T37 权重百分比")
+                await modal.get_by_role("button", name="调整分摊", exact=True).click()
+
+                mode_heights = await modal.locator(".split-mode-switch > button").evaluate_all(
+                    "nodes => nodes.map(n => n.getBoundingClientRect().height)"
+                )
+                assert min(mode_heights) >= 44, (interface, width, mode_heights)
+
+                # 1. 按份数：1.5 / 0.5 / 0
+                await modal.get_by_role("button", name="按份数", exact=True).click()
+                await modal.get_by_label("林清（模拟）份数").fill("1.5")
+                await modal.get_by_label("许宁（模拟长姓名用于核对换行）份数").fill("0.5")
+                await modal.get_by_label("周禾（模拟）份数").fill("0")
+                await expect(modal.locator(".expense-preview-strip")).to_contain_text("共 2 份")
+                await expect(modal.locator(".split-exact-list")).to_contain_text("¥75.75")
+                await expect(modal.locator(".split-exact-list")).to_contain_text("¥25.25")
+                await expect(modal.locator(".split-exact-list")).to_contain_text("¥0.00")
+                await baseline.no_overflow(page, f"T37/{interface}/{width}/weight")
+
+                # 折叠再展开不丢草稿
+                await modal.get_by_role("button", name="调整分摊", exact=True).click()
+                await modal.get_by_role("button", name="调整分摊", exact=True).click()
+                await expect(modal.get_by_label("林清（模拟）份数")).to_have_value("1.5")
+                await expect(modal.get_by_label("周禾（模拟）份数")).to_have_value("0")
+
+                if interface == "a" and width == 1440:
+                    weight_body = dict(
+                        paidByMemberId=baseline.OWN,
+                        amountFen="10100",
+                        splitMode="EXACT",
+                        shares=[
+                            dict(memberId=baseline.OWN, amountFen="7575"),
+                            dict(memberId=baseline.OTHER, amountFen="2525"),
+                            dict(memberId=THIRD, amountFen="0"),
+                        ],
+                        category="FOOD",
+                        occurredOn=api.today,
+                        note="T37 权重百分比",
+                    )
+                    # 503 失败保留权重草稿，再重试成功提交为 EXACT
+                    await t4_submit(page, api, modal, "保存这笔", "POST", target, weight_body, "mock-t37-weight", 503)
+                    await expect(modal.get_by_label("林清（模拟）份数")).to_have_value("1.5")
+                    await t4_submit(page, api, modal, "保存这笔", "POST", target, weight_body, "mock-t37-weight", 201)
+                    await expect(modal).to_be_hidden()
+
+                    # 2. 按百分比：50 / 50 / 0，先验证未满 100% 禁提交及补齐剩余
+                    modal = await open_expense_modal(page)
+                    await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("101.00")
+                    await modal.get_by_role("textbox", name="用途", exact=True).fill("T37 百分比")
+                    await modal.get_by_role("button", name="调整分摊", exact=True).click()
+                    await modal.get_by_role("button", name="按百分比", exact=True).click()
+                    await expect(modal.locator(".expense-preview-strip")).to_contain_text("合计 100.00%")
+                    await modal.get_by_label("周禾（模拟）百分比").fill("0")
+                    await expect(modal.locator(".expense-preview-strip")).to_contain_text("还差 33.33%")
+                    await expect(modal.get_by_role("button", name="保存这笔", exact=True)).to_be_disabled()
+                    await modal.get_by_role("button", name="补齐剩余", exact=True).click()
+                    await expect(modal.locator(".expense-preview-strip")).to_contain_text("合计 100.00%")
+                    await modal.get_by_label("林清（模拟）百分比").fill("50")
+                    await modal.get_by_label("许宁（模拟长姓名用于核对换行）百分比").fill("50")
+                    await modal.get_by_label("周禾（模拟）百分比").fill("0")
+                    percent_body = dict(
+                        paidByMemberId=baseline.OWN,
+                        amountFen="10100",
+                        splitMode="EXACT",
+                        shares=[
+                            dict(memberId=baseline.OWN, amountFen="5050"),
+                            dict(memberId=baseline.OTHER, amountFen="5050"),
+                            dict(memberId=THIRD, amountFen="0"),
+                        ],
+                        category="FOOD",
+                        occurredOn=api.today,
+                        note="T37 百分比",
+                    )
+                    await t4_submit(page, api, modal, "保存这笔", "POST", target, percent_body, "mock-t37-percent", 201)
+                    await expect(modal).to_be_hidden()
+                else:
+                    await modal.get_by_role("button", name="按百分比", exact=True).click()
+                    await baseline.no_overflow(page, f"T37/{interface}/{width}/percent")
+                    await modal.get_by_role("button", name="关闭记一笔弹窗", exact=True).click()
+                    await modal.locator(".discard-bar").get_by_role("button", name="放弃", exact=True).click()
+                    await expect(modal).to_be_hidden()
+
+                assert_isolated(api, page, mutations=api.attempts)
+            finally:
+                await context.close()
+    report["t37"] = "passed"
+    print("[T37] 四主题 × 1440/360px 按份数与按百分比分摊、折叠/503 保草稿及固化 EXACT 提交通过。", flush=True)
+
+
 async def run(origin, report, stage=None, shots_dir=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
@@ -945,6 +1048,7 @@ async def run(origin, report, stage=None, shots_dir=None):
                 if stage != "t2":
                     await t4_regression(browser, origin, report)
                     await t5_responsive(browser, origin, report, shots_dir)
+                    await t37_weights_and_percents(browser, origin, report)
             finally:
                 try:
                     report["isolation"] = "failed"

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseYuan, parseFen, formatYuan, splitEqual, splitCustom, calculateBalances, suggestSettlements } from '../src/ledger.ts';
+import { parseYuan, parseFen, formatYuan, splitEqual, splitCustom, splitByWeights, splitByPercentages, calculateBalances, suggestSettlements } from '../src/ledger.ts';
 
 test('累计欠款超过单笔上限时，结清建议拆分为可登记金额且守恒',()=>{
   const result=suggestSettlements([{memberId:'a',balanceFen:-100000001n},{memberId:'b',balanceFen:100000001n}]);
@@ -79,5 +79,136 @@ test('固定种子10000组性质检查：均分守恒，建议执行后余额全
     const rows=calculateBalances(ids,costs,[]);
     const settled=calculateBalances(ids,costs,suggestSettlements(rows));
     assert.ok(settled.every(x=>x.balanceFen===0n),`种子20261117，案例${i}`);
+  }
+});
+
+test('按份数/权重分摊支持小数权重、零权重且最大余数法按成员ID字典序破平局', () => {
+  // 100 分，份数 1 : 1 : 1 -> 33.333... 余数全相等，按 memberId 字典序给 'a'
+  assert.deepEqual(
+    splitByWeights(100n, [
+      { memberId: 'c', weight: '1' },
+      { memberId: 'a', weight: 1n },
+      { memberId: 'b', weight: '1.0' },
+    ]),
+    [
+      { memberId: 'a', amountFen: 34n },
+      { memberId: 'b', amountFen: 33n },
+      { memberId: 'c', amountFen: 33n },
+    ],
+  );
+
+  // 小数权重 1.5 : 0.5 : 0 -> 总权重 2，0 权重恒得 0 分
+  assert.deepEqual(
+    splitByWeights(101n, [
+      { memberId: 'b', weight: '0.5' },
+      { memberId: 'c', weight: '0' },
+      { memberId: 'a', weight: '1.5' },
+    ]),
+    [
+      { memberId: 'a', amountFen: 76n },
+      { memberId: 'b', amountFen: 25n },
+      { memberId: 'c', amountFen: 0n },
+    ],
+  );
+
+  // 拒绝全 0、负值、过多小数、科学计数法、重复成员
+  assert.throws(() => splitByWeights(100n, [{ memberId: 'a', weight: 0n }, { memberId: 'b', weight: '0' }]));
+  assert.throws(() => splitByWeights(100n, [{ memberId: 'a', weight: '-1' }, { memberId: 'b', weight: '2' }]));
+  assert.throws(() => splitByWeights(100n, [{ memberId: 'a', weight: '1.2345' }]));
+  assert.throws(() => splitByWeights(100n, [{ memberId: 'a', weight: '1e2' }]));
+  assert.throws(() => splitByWeights(100n, [{ memberId: 'a', weight: '1' }, { memberId: 'a', weight: '2' }]));
+});
+
+test('按百分比分摊严格校验合计 100.00%，最大余数法守恒且支持 0%', () => {
+  assert.deepEqual(
+    splitByPercentages(10001n, [
+      { memberId: 'b', percent: '33.33' },
+      { memberId: 'a', percent: '33.34' },
+      { memberId: 'c', percent: '33.33' },
+    ]),
+    [
+      { memberId: 'a', amountFen: 3335n },
+      { memberId: 'b', amountFen: 3333n },
+      { memberId: 'c', amountFen: 3333n },
+    ],
+  );
+
+  assert.deepEqual(
+    splitByPercentages(101n, [
+      { memberId: 'a', percent: '0' },
+      { memberId: 'b', percent: '50.00' },
+      { memberId: 'c', percent: '50' },
+    ]),
+    [
+      { memberId: 'a', amountFen: 0n },
+      { memberId: 'b', amountFen: 51n },
+      { memberId: 'c', amountFen: 50n },
+    ],
+  );
+
+  assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '99.99' }]));
+  assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '50' }, { memberId: 'b', percent: '50.01' }]));
+  assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '33.333' }, { memberId: 'b', percent: '66.667' }]));
+  assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '-10' }, { memberId: 'b', percent: '110' }]));
+});
+
+test('固定种子10000组随机性质检查：权重与百分比分摊守恒、非负、零权重得零且结算归零', () => {
+  let seed = 20261214;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed;
+  };
+  const formatBp = (bp: bigint) => `${bp / 100n}.${String(bp % 100n).padStart(2, '0')}`;
+
+  for (let i = 0; i < 10000; i++) {
+    const n = 1 + (random() % 15);
+    const ids = Array.from({ length: n }, (_, j) => `m${String(j).padStart(2, '0')}`);
+    const total = BigInt(1 + (random() % 100000000));
+
+    // 随机权重（含 0 权重与小数权重）
+    const weights = ids.map((memberId, idx) => {
+      const raw = idx === 0 && n > 1 && random() % 3 === 0 ? 0 : (random() % 5000);
+      const text = `${Math.floor(raw / 100)}.${String(raw % 100).padStart(2, '0')}`;
+      return { memberId, weight: raw === 0 ? '0' : text, isZero: raw === 0 };
+    });
+    if (weights.every((w) => w.isZero)) weights[0] = { memberId: ids[0]!, weight: '1', isZero: false };
+
+    const reversedWeights = [...weights].reverse().map(({ memberId, weight }) => ({ memberId, weight }));
+    const wShares = splitByWeights(total, weights.map(({ memberId, weight }) => ({ memberId, weight })));
+    assert.deepEqual(splitByWeights(total, reversedWeights), wShares);
+    assert.equal(wShares.reduce((s, x) => s + x.amountFen, 0n), total);
+    assert.ok(wShares.every((x) => x.amountFen >= 0n));
+    for (const w of weights) {
+      if (w.isZero) assert.equal(wShares.find((s) => s.memberId === w.memberId)?.amountFen, 0n);
+    }
+
+    // 随机百分比（合计严格 10000 bp）
+    let remainingBp = 10000n;
+    const percents = ids.map((memberId, idx) => {
+      if (idx === ids.length - 1) {
+        return { memberId, bp: remainingBp, percent: formatBp(remainingBp) };
+      }
+      const maxSlice = Number(remainingBp);
+      const bp = maxSlice === 0 ? 0n : BigInt(random() % (maxSlice + 1));
+      remainingBp -= bp;
+      return { memberId, bp, percent: formatBp(bp) };
+    });
+    const pShares = splitByPercentages(total, percents.map(({ memberId, percent }) => ({ memberId, percent })));
+    assert.deepEqual(
+      splitByPercentages(total, [...percents].reverse().map(({ memberId, percent }) => ({ memberId, percent }))),
+      pShares,
+    );
+    assert.equal(pShares.reduce((s, x) => s + x.amountFen, 0n), total);
+    assert.ok(pShares.every((x) => x.amountFen >= 0n));
+    for (const p of percents) {
+      if (p.bp === 0n) assert.equal(pShares.find((s) => s.memberId === p.memberId)?.amountFen, 0n);
+    }
+
+    const settled = calculateBalances(
+      ids,
+      [{ paidBy: ids[0]!, amountFen: total, shares: pShares }],
+      suggestSettlements(calculateBalances(ids, [{ paidBy: ids[0]!, amountFen: total, shares: pShares }], [])),
+    );
+    assert.ok(settled.every((x) => x.balanceFen === 0n));
   }
 });

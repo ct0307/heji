@@ -5,34 +5,40 @@ import { MysqlFinanceStore } from './modules/finance/mysql-store.ts';
 import { attachRealtime } from './modules/realtime/server.ts';
 import { createLogger } from './shared/logger.ts';
 import { createGracefulShutdown } from './shared/shutdown.ts';
+import { parseApiRuntimeConfig } from './shared/runtime-config.ts';
 
-const port = Number(process.env.PORT ?? '3001');
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT须为1至65535的整数');
-const origin = process.env.APP_ORIGIN ?? 'http://127.0.0.1:5174';
-const secure = process.env.NODE_ENV === 'production';
-if (new URL(origin).origin !== origin || (secure && !origin.startsWith('https://'))) {
-  throw new Error('APP_ORIGIN配置无效');
-}
-const drainDelayRaw = process.env.DRAIN_DELAY_MS ?? '0';
-const drainDelayMs = Number(drainDelayRaw);
-if (!Number.isInteger(drainDelayMs) || drainDelayMs < 0 || drainDelayMs > 30000) {
-  throw new Error('DRAIN_DELAY_MS须为0至30000的整数');
-}
-
+const runtime = parseApiRuntimeConfig(process.env);
 const logger = createLogger();
 let draining = false;
 
 const config = databaseConfig();
 const pool = config ? createDatabasePool(config) : undefined;
-const store = pool ? new MysqlFinanceStore(pool) : undefined;
+const store = pool
+  ? new MysqlFinanceStore(pool, {
+      maxActiveBooksPerUser: runtime.maxActiveBooksPerUser,
+      maxActiveInvitationsPerBook: runtime.maxActiveInvitationsPerBook,
+    })
+  : undefined;
+
 const server = createServer(
   createApp(
     store,
-    { origin, secureCookies: secure, trustProxy: secure, isDraining: () => draining, logger },
+    {
+      origin: runtime.origin,
+      secureCookies: runtime.secureCookies,
+      trustProxy: runtime.trustProxy,
+      trustProxyHops: runtime.trustProxyHops,
+      trustedProxyCidrs: runtime.trustedProxyCidrs,
+      registrationMode: runtime.registrationMode,
+      isDraining: () => draining,
+      logger,
+    },
     store,
   ),
 );
-const closeRealtime = store ? attachRealtime(server, store, { origin, secureCookies: secure }) : undefined;
+const closeRealtime = store
+  ? attachRealtime(server, store, { origin: runtime.origin, secureCookies: runtime.secureCookies })
+  : undefined;
 
 const shutdown = createGracefulShutdown({
   server,
@@ -42,7 +48,7 @@ const shutdown = createGracefulShutdown({
   closeRealtime,
   closePool: pool ? () => pool.end() : undefined,
   logger,
-  drainDelayMs,
+  drainDelayMs: runtime.drainDelayMs,
   timeoutMs: 10000,
 });
 
@@ -54,8 +60,8 @@ server.once('error', (error: NodeJS.ErrnoException) => {
   process.exitCode = 1;
 });
 
-server.listen(port, '127.0.0.1', () => {
-  logger.info('server.listening', { host: '127.0.0.1', port });
+server.listen(runtime.port, runtime.host, () => {
+  logger.info('server.listening', { host: runtime.host, port: runtime.port });
 });
 
 process.once('SIGINT', () => {

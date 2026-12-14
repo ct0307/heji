@@ -346,7 +346,7 @@
         "tags": [
           "身份会话"
         ],
-        "description": "先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409。",
+        "description": "先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409；REGISTRATION_MODE=closed时403 REGISTRATION_CLOSED。",
         "parameters": [
           {
             "name": "Origin",
@@ -702,7 +702,7 @@
         "tags": [
           "账本与成员"
         ],
-        "description": "读取和写入均由服务端验证当前账本成员身份。",
+        "description": "创建并加入账本；单用户活跃账本超过配额上限（默认20）返回429 QUOTA_EXCEEDED。",
         "parameters": [
           {
             "name": "Origin",
@@ -1082,7 +1082,7 @@
         "tags": [
           "账本与成员"
         ],
-        "description": "读取和写入均由服务端验证当前账本成员身份。",
+        "description": "仅创建者可在未归档账本生成24小时一次性邀请；单账本同时有效邀请超过配额上限（默认5）返回429 QUOTA_EXCEEDED。",
         "parameters": [
           {
             "name": "bookId",
@@ -5776,7 +5776,7 @@
         }
       },
       "Error403": {
-        "description": "来源/CSRF无效或操作权限不足",
+        "description": "来源/CSRF无效、注册关闭或操作权限不足",
         "headers": {
           "X-Request-Id": {
             "description": "本次API请求标识；错误正文requestId与此一致。",
@@ -5928,7 +5928,7 @@
         }
       },
       "Error429": {
-        "description": "限流，参见Retry-After",
+        "description": "限流或配额超限，限流参见Retry-After",
         "headers": {
           "X-Request-Id": {
             "description": "本次API请求标识；错误正文requestId与此一致。",

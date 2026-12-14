@@ -5,8 +5,11 @@ import { createM1Router, type M1Options } from './modules/m1/routes.ts';
 import { ApiFault } from './shared/errors.ts';
 import type { FinanceStore } from './modules/finance/contracts.ts';
 import { createLogger, type Logger } from './shared/logger.ts';
+import { createTrustProxyPredicate } from './shared/runtime-config.ts';
 
 export interface AppOptions extends M1Options {
+  trustProxyHops?: number | undefined;
+  trustedProxyCidrs?: readonly string[] | undefined;
   isDraining?: (() => boolean) | undefined;
   logger?: Logger | false | undefined;
 }
@@ -25,7 +28,7 @@ export function createApp(
   app.set(
     'trust proxy',
     options.trustProxy
-      ? ((ip: string, index: number) => index === 0 && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip))
+      ? createTrustProxyPredicate(options.trustProxyHops ?? 1, options.trustedProxyCidrs)
       : false,
   );
 
@@ -135,7 +138,7 @@ export function createApp(
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     if (error instanceof ApiFault) {
       res.locals.errorCode = error.code;
-      if (error.status === 429) res.setHeader('Retry-After', '900');
+      if (error.status === 429 && error.code === 'RATE_LIMITED') res.setHeader('Retry-After', '900');
       if (error.code === 'TRANSACTION_RETRY_REQUIRED') res.setHeader('Retry-After', '1');
       res.status(error.status).json({
         error: {

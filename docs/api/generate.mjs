@@ -56,7 +56,7 @@ const headers={
   etag:{description:'当前支出强ETag；条件修改必须原样使用。',schema:text},
   location:{description:'创建结果资源或预览路径。',schema:text}
 };
-const errorDescriptions={400:'请求格式/条件头/幂等键无效',401:'未登录、会话失效或登录失败',403:'来源/CSRF无效或操作权限不足',404:'资源不存在或当前用户不是有效成员',409:'业务状态冲突、预览过期、幂等键参数变化或邀请失效',412:'强ETag不匹配，须重新读取支出',413:'正文超过32KiB',415:'修改支出须使用application/merge-patch+json',422:'字段/日期/金额/分摊/筛选无效',428:'缺失If-Match',429:'限流，参见Retry-After',500:'内部错误，客户端只显示安全提示',503:'依赖未就绪或事务重试要求'};
+const errorDescriptions={400:'请求格式/条件头/幂等键无效',401:'未登录、会话失效或登录失败',403:'来源/CSRF无效、注册关闭或操作权限不足',404:'资源不存在或当前用户不是有效成员',409:'业务状态冲突、预览过期、幂等键参数变化或邀请失效',412:'强ETag不匹配，须重新读取支出',413:'正文超过32KiB',415:'修改支出须使用application/merge-patch+json',422:'字段/日期/金额/分摊/筛选无效',428:'缺失If-Match',429:'限流或配额超限，限流参见Retry-After',500:'内部错误，客户端只显示安全提示',503:'依赖未就绪或事务重试要求'};
 const components={schemas,securitySchemes:{localSession:{type:'apiKey',in:'cookie',name:'heji_sid',description:'开发HTTP会话；生产HTTPS改用__Host-heji_sid。HttpOnly，SameSite=Lax，生产Secure；不在URL或正文传SID。'},secureSession:{type:'apiKey',in:'cookie',name:'__Host-heji_sid',description:'生产HTTPS会话；与开发Cookie二选一。'}},responses:Object.fromEntries(Object.entries(errorDescriptions).map(([status,description])=>['Error'+status,{description,headers:{'X-Request-Id':headers.requestId,...(['429','503'].includes(status)?{'Retry-After':{schema:{type:'string'},description:status==='429'?'应用限流通常900秒；代理层以实际响应为准。':'TRANSACTION_RETRY_REQUIRED时为1秒。'}}:{})},content:{'application/json':{schema:ref('Error')}}}]))};
 const paths={};
 const parameter=(name,where,schema,required=true,description)=>({name,in:where,required,schema,...(description?{description}:{})});
@@ -75,15 +75,15 @@ add('/health/live','get','进程存活',object({status:{const:'ok'}}),null,{publ
 add('/health/ready','get','数据库与迁移就绪',object({status:{const:'ready'}}),null,{public:true,tag:'健康检查',description:'检查真实数据库和001/002迁移；不可用503。'});
 add('/auth/csrf','get','取得或建立匿名会话及CSRF','CsrfResult',null,{...auth,public:true,description:'可匿名访问；设置HttpOnly Cookie，正文只给CSRF。保留Set-Cookie，不手动读取SID。'});
 add('/auth/me','get','读取当前用户','User',null,auth);
-add('/auth/register','post','注册并轮换会话','AuthResult','RegisterInput',{...auth,status:201,description:'先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409。'});
+add('/auth/register','post','注册并轮换会话','AuthResult','RegisterInput',{...auth,status:201,description:'先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409；REGISTRATION_MODE=closed时403 REGISTRATION_CLOSED。'});
 add('/auth/login','post','登录并轮换会话','AuthResult','LoginInput',{...auth,status:200,description:'先取得匿名Cookie/CSRF；错误邮箱和密码统一401 LOGIN_FAILED；已有登录409。'});
 add('/auth/logout','post','注销并撤销会话',null,'Empty',{...auth,status:204});
 add('/books','get','列出当前有效成员账本',array(ref('Book')));
-add('/books','post','创建账本','Book','NameInput');
+add('/books','post','创建账本','Book','NameInput',{description:'创建并加入账本；单用户活跃账本超过配额上限（默认20）返回429 QUOTA_EXCEEDED。'});
 add('/books/{bookId}','get','读取账本','Book');
 add('/books/{bookId}','patch','创建者修改账本名称','Book','NameInput',{description:'只有创建者可改名。使用application/json，不要求财务幂等键或If-Match。'});
 add('/books/{bookId}/members','get','读取含退出历史的成员',array(ref('Member')));
-add('/books/{bookId}/invitations','post','创建者生成24小时一次性邀请','Invitation','Empty');
+add('/books/{bookId}/invitations','post','创建者生成24小时一次性邀请','Invitation','Empty',{description:'仅创建者可在未归档账本生成24小时一次性邀请；单账本同时有效邀请超过配额上限（默认5）返回429 QUOTA_EXCEEDED。'});
 add('/books/{bookId}/invitations/{id}/revoke','post','创建者撤销未使用邀请',null,'Empty',{status:204});
 add('/invitations/preview','post','匿名或登录会话预览邀请','InvitationPreview','InvitationInput',{status:200,description:'需要Cookie/Origin/CSRF，可为匿名会话；不消费邀请。'});
 add('/invitations/accept','post','登录成员确认接受邀请','Book','InvitationInput',{status:200,description:'单次消费、有效成员最多30；原使用者可重试，已有成员不消费新邀请；退出成员重加复用身份。'});

@@ -7,7 +7,12 @@ import { hashPassword, verifyPassword, dummyPasswordHash } from '../identity/pas
 import type { FinanceStore } from '../finance/contracts.ts';
 import { registerFinanceRoutes } from '../finance/routes.ts';
 
-export interface M1Options { origin: string; secureCookies: boolean; trustProxy?: boolean }
+export interface M1Options {
+  origin: string;
+  secureCookies: boolean;
+  trustProxy?: boolean | undefined;
+  registrationMode?: 'open' | 'closed' | undefined;
+}
 export function createM1Router(store: M1Store|undefined,options: M1Options,finance?: FinanceStore) {
   const router=Router();
   const cookieName=options.secureCookies?'__Host-heji_sid':'heji_sid';
@@ -47,6 +52,7 @@ export function createM1Router(store: M1Store|undefined,options: M1Options,finan
   router.post('/auth/register',async(req,res)=>{
     const context=await write(req,res);
     if(context.user)throw new ApiFault(409,'ALREADY_AUTHENTICATED','请先退出当前账号');
+    if(options.registrationMode==='closed')throw new ApiFault(403,'REGISTRATION_CLOSED','当前暂未开放新用户注册');
     await limit(req,'register',20);
     const input=identityInput(req.body,true), sid=newToken();
     const user: User={id:randomUUID(),email:input.email,displayName:input.displayName};

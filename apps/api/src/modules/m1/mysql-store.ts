@@ -10,10 +10,21 @@ type Sql=Pool|PoolConnection;
 interface BookRow extends RowDataPacket { id: string; name: string; createdByUserId: string; isArchived: number; financialVersion: string }
 const bookDto=(row: BookRow): Book=>({id:row.id,name:row.name,createdByUserId:row.createdByUserId,isArchived:!!row.isArchived,financialVersion:String(row.financialVersion)});
 
+export interface MysqlM1StoreOptions {
+  maxActiveBooksPerUser?: number | undefined;
+  maxActiveInvitationsPerBook?: number | undefined;
+}
+
 export class MysqlM1Store implements M1Store {
   pool: Pool;
   changes=new CommittedChanges();
-  constructor(pool: Pool){this.pool=pool}
+  private maxActiveBooksPerUser: number;
+  private maxActiveInvitationsPerBook: number;
+  constructor(pool: Pool, options: MysqlM1StoreOptions = {}){
+    this.pool=pool;
+    this.maxActiveBooksPerUser=options.maxActiveBooksPerUser??20;
+    this.maxActiveInvitationsPerBook=options.maxActiveInvitationsPerBook??5;
+  }
   async transaction<T>(work:(db: PoolConnection)=>Promise<T>): Promise<T> {
     const db=await this.pool.getConnection();
     let result:T,events:BookChangedEvent[]=[];this.changes.begin(db);
@@ -90,6 +101,9 @@ export class MysqlM1Store implements M1Store {
   }
   async getBook(userId: string,bookId: string){return bookDto(await this.requireMember(this.pool,userId,bookId))}
   async createBook(userId: string,name: string): Promise<Book>{return this.transaction(async db=>{
+    await db.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[userId]);
+    const [counts]=await db.execute<RowDataPacket[]>("SELECT COUNT(*) AS total FROM book_members m JOIN books b ON b.id=m.bookId WHERE m.userId=? AND m.status='ACTIVE' AND b.isArchived=FALSE",[userId]);
+    if(Number(counts[0]!.total)>=this.maxActiveBooksPerUser)throw new ApiFault(429,'QUOTA_EXCEEDED',`每位用户最多同时拥有${this.maxActiveBooksPerUser}个活跃账本`);
     const id=randomUUID();
     await db.execute('INSERT INTO books(id,name,createdByUserId,createdAt) VALUES(?,?,?,UTC_TIMESTAMP(3))',[id,name,userId]);
     await db.execute("INSERT INTO book_members(id,bookId,userId,status,joinedAt) VALUES(?,?,?,'ACTIVE',UTC_TIMESTAMP(3))",[randomUUID(),id,userId]);
@@ -109,6 +123,8 @@ export class MysqlM1Store implements M1Store {
   }
   async createInvitation(userId: string,bookId: string,hash: string){return this.transaction(async db=>{
     const book=await this.requireMember(db,userId,bookId,true);this.requireOwner(book,userId);this.requireWritable(book);
+    const [counts]=await db.execute<RowDataPacket[]>('SELECT COUNT(*) AS total FROM invitations WHERE bookId=? AND revokedAt IS NULL AND consumedAt IS NULL AND expiresAt>UTC_TIMESTAMP(3)',[bookId]);
+    if(Number(counts[0]!.total)>=this.maxActiveInvitationsPerBook)throw new ApiFault(429,'QUOTA_EXCEEDED',`每个账本最多同时保留${this.maxActiveInvitationsPerBook}个有效邀请，请先撤销旧邀请`);
     const id=randomUUID();
     await db.execute(`INSERT INTO invitations(id,bookId,tokenHash,createdByUserId,expiresAt,createdAt)
       VALUES(?,?,UNHEX(?),?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 24 HOUR),UTC_TIMESTAMP(3))`,[id,bookId,hash,userId]);

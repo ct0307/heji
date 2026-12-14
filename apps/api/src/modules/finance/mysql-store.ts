@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool,PoolConnection } from 'mysql2/promise';
 import type { ExpenseDto, ExpenseValues, TransferRequestDto, ConfirmedTransferDto, ConfirmationDto,TransferPreviewDto,SettlementWindowPreviewDto } from '../../../../../packages/contracts/src/index.ts';
-import { MysqlM1Store } from '../m1/mysql-store.ts';
+import { MysqlM1Store, type MysqlM1StoreOptions } from '../m1/mysql-store.ts';
 import { ApiFault } from '../../shared/errors.ts';
 import { bodyObject } from '../identity/security.ts';
 import type { FinanceStore, FinanceView, FinanceOperation, FinanceResult, WriteContext } from './contracts.ts';
@@ -20,7 +20,7 @@ const requireWritable=(book: Row)=>{if(book.isArchived)fault(409,'BOOK_ARCHIVED'
 /** 财务状态只在账本锁内改变；任何幂等重放都重新验证当前成员和对象权限。 */
 export class MysqlFinanceStore extends MysqlM1Store implements FinanceStore {
   private summaryOverride:boolean|undefined;
-  constructor(pool:Pool,options:{summaries?:boolean}={}){super(pool);this.summaryOverride=options.summaries}
+  constructor(pool:Pool,options:MysqlM1StoreOptions&{summaries?:boolean}={}){super(pool,options);this.summaryOverride=options.summaries}
   override async ready(){await super.ready();if(!(await this.pool.execute<Row[]>('SELECT name FROM schema_migrations WHERE name=?',['002_m2.sql']))[0].length)throw new Error('财务迁移尚未完成')}
   async financeTransaction<T>(work: (db: PoolConnection)=>Promise<T>,readonly=false): Promise<T>{
     for(let attempt=0;attempt<2;attempt++){

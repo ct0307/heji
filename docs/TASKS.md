@@ -454,7 +454,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | 任务 | 模块 | 状态 | 范围与验收摘要 |
 | :---: | :---: | :---: | --- |
 | T29 | 生产运维 | 待审查 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
-| T30 | 生产运维 | 待执行 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
+| T30 | 生产运维 | 待审查 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
 | T31 | 生产运维 | 待执行 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
 | T32 | 生产运维 | 待执行 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
 | T33 | 生产运维 | 待执行 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
@@ -477,6 +477,19 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：尚未运行 Codex 独立只读审查（待 `14:37` 额度恢复后对 `T29` 执行 `-Action review -Effort low` 复核）；未连接真实 MySQL 或 Linux 容器 `SIGTERM` 进程实测。
+
+### T30 验证记录（2026-12-14，待审查）
+
+- 基线：`1b2e88b`
+- 改动文件：`apps/api/src/shared/runtime-config.ts`、`apps/api/src/app.ts`、`apps/api/src/server.ts`、`apps/api/src/modules/m1/routes.ts`、`apps/api/src/modules/m1/mysql-store.ts`、`apps/api/src/modules/finance/mysql-store.ts`、`docs/api/generate.mjs`、`docs/api/openapi.json`、`tests/integration/quota-proxy.test.ts`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/quota-proxy.test.ts` 复现红灯（缺 `runtime-config.ts`）；实施后 `npm.cmd test` 219/219 通过，并同步修复 `quota-proxy.test.ts` 模拟 Pool 类型签名以通过 `tsc --noEmit`。
+- 验证命令与结果：
+  - `node docs/api/generate.mjs`：41 个 HTTP 操作、503 处本地引用核对通过；
+  - `node --test tests/integration/quota-proxy.test.ts`：4/4 通过（覆盖 `HOST`/`TRUST_PROXY_HOPS`/`TRUSTED_PROXY_CIDRS`/配额/`REGISTRATION_MODE` 解析与校验、防伪造 `X-Forwarded-For` 限流、单用户活跃账本 20 与单账本有效邀请 5 的 `429 QUOTA_EXCEEDED`、注册熔断 `403 REGISTRATION_CLOSED`）；
+  - `npm.cmd test`：219/219 通过（含原 `m4-proxy.test.ts` 2/2）；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 101 模块）：退出 0；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：高危鉴权/配额任务，待 `14:37` Codex 额度恢复后补跑 `-Action review -Effort medium`；`MysqlM1Store` 配额 SQL 经模拟事务 Pool 校验，尚未连接真实 MySQL 验证。
 
 ## 每项任务的执行记录
 

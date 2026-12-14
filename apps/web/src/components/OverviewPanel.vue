@@ -60,7 +60,7 @@ async function load() {
 }
 
 onMounted(() => void load());
-watch(() => [props.book.id, props.refreshNumber], () => void load());
+watch([() => props.book.id, () => props.refreshNumber], () => void load());
 </script>
 
 <template>

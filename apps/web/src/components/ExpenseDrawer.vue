@@ -107,7 +107,7 @@ async function loadDetail(id: string) {
   }
 }
 
-watch(() => [props.open, props.book.id, props.expenseId] as const, ([isOpen, , id]) => {
+watch([() => props.open, () => props.book.id, () => props.expenseId], ([isOpen, , id]) => {
   if (!isOpen || !id) {
     drawerSession++;
     loading.value = false;

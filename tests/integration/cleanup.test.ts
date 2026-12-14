@@ -6,6 +6,7 @@ import {
   CLEANUP_TARGET_TABLES,
   IMMUTABLE_PROTECTED_TABLES,
   buildCleanupSpecs,
+  cleanupExpiredDemoSandboxes,
   mainCleanup,
   parseCleanupArgs,
   runCleanup,
@@ -134,9 +135,81 @@ test('runCleanup 拒绝非法模式与越界批次并支持限流间隔与 possi
   });
   assert.equal(capped.tables.every((t) => t.possiblyRemaining === true && t.batches === 2), true);
   assert.deepEqual(pauses, [50, 50, 50, 50]);
+});
 
+test('未授权 --apply 在调用连接工厂前退出', async () => {
   const prevExitCode = process.exitCode;
-  await mainCleanup(['--apply'], { DB_NAME: 'heji_dev', DB_USER: 'root' });
-  assert.equal(process.exitCode, 1);
-  process.exitCode = prevExitCode;
+  let calls = 0;
+  try {
+    process.exitCode = 0;
+    await mainCleanup(['--apply'], {}, {
+      config: () => ({ database: 'offline', user: 'test', host: 'offline.invalid', port: 3306, password: '' }),
+      createConnection: async () => {
+        calls++;
+        throw new Error('禁止连接数据库');
+      },
+    });
+    assert.equal(process.exitCode, 1);
+    assert.equal(calls, 0);
+  } finally {
+    process.exitCode = prevExitCode;
+  }
+});
+
+test('体验清理 apply 缺任一事务方法均在 SQL 前失败，plan 支持只读执行器', async () => {
+  let calls = 0;
+  const readOnly = {
+    async execute() {
+      calls++;
+      return [[], []];
+    },
+  } as unknown as Pick<Connection, 'execute'>;
+  for (const method of ['beginTransaction', 'commit', 'rollback'] as const) {
+    const db: Parameters<typeof cleanupExpiredDemoSandboxes>[0] = {
+      ...readOnly, async beginTransaction() {}, async commit() {}, async rollback() {},
+    };
+    delete db[method];
+    await assert.rejects(cleanupExpiredDemoSandboxes(db, 'apply'), /事务/);
+    assert.equal(calls, 0);
+  }
+  await cleanupExpiredDemoSandboxes(readOnly, 'plan');
+  assert.equal(calls, 1);
+});
+
+test('体验清理跳过整批保留用户，按相同时间的末条 ID 推进并受扫描上限约束', async () => {
+  const created_at = new Date('2025-01-01T00:00:00.123Z');
+  let scans = 0;
+  const removed: unknown[][] = [];
+  const db = {
+    async beginTransaction() {}, async commit() {}, async rollback() {},
+    async execute(sql: string, params: unknown[]) {
+      if (sql.includes('FROM users WHERE email LIKE')) {
+        scans++;
+        assert.match(sql, /ORDER BY created_at ASC, id ASC LIMIT 2 FOR UPDATE/);
+        if (scans === 1) return [[{ id: 'a', created_at }, { id: 'b', created_at }], []];
+        assert.equal(scans, 2);
+        assert.match(sql, /\(createdAt, id\) > \(\?, \?\)/);
+        assert.deepEqual(params.slice(2), [created_at, 'b']);
+        return [[{ id: 'c', created_at }, { id: 'd', created_at }], []];
+      }
+      if (sql.startsWith('SELECT id FROM books')) {
+        assert.deepEqual(params.slice(0, 2), scans === 1 ? ['a', 'b'] : ['c', 'd']);
+        return [scans === 1 ? [] : [{ id: 'book-c' }], []];
+      }
+      if (sql.startsWith('SELECT id FROM users')) {
+        assert.match(sql, /NOT EXISTS \(SELECT 1 FROM books/);
+        assert.match(sql, /NOT EXISTS \(SELECT 1 FROM book_members/);
+        return [scans === 1 ? [] : [{ id: 'c' }], []];
+      }
+      if (sql.startsWith('SELECT TABLE_NAME')) return [[], []];
+      if (/^DELETE FROM (books|users) /.test(sql)) removed.push(params);
+      return [{ affectedRows: 1 }, []];
+    },
+  } as unknown as Connection;
+  const report = await cleanupExpiredDemoSandboxes(db, 'apply', { batchSize: 2, maxBatches: 2 });
+  assert.equal(scans, 2);
+  assert.equal(report.expiredUsers, 4);
+  assert.equal(report.deletedBooks, 1);
+  assert.equal(report.deletedUsers, 1);
+  assert.deepEqual(removed, [['book-c'], ['c', '%@demo.heji.invalid']]);
 });

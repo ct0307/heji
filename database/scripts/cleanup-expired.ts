@@ -192,6 +192,7 @@ export async function runCleanup(
 export interface DemoCleanupOptions {
   demoRetentionMinutes?: number | undefined;
   batchSize?: number | undefined;
+  maxBatches?: number | undefined;
 }
 
 export interface DemoCleanupReport {
@@ -220,6 +221,10 @@ export async function cleanupExpiredDemoSandboxes(
   }
   const retentionMinutes = options.demoRetentionMinutes ?? 120;
   const batchSize = options.batchSize ?? 100;
+  const maxBatches = options.maxBatches ?? 100;
+  if (!Number.isInteger(maxBatches) || maxBatches < 1 || maxBatches > 10000) {
+    throw new Error('maxBatches 须为 1 至 10000 的整数');
+  }
   if (!Number.isInteger(retentionMinutes) || retentionMinutes < 1 || retentionMinutes > 10080) {
     throw new Error('demoRetentionMinutes 须为 1 至 10080 的整数');
   }
@@ -229,46 +234,25 @@ export async function cleanupExpiredDemoSandboxes(
 
   const emailPattern = `%${DEMO_EMAIL_DOMAIN}`;
 
-  if (mode === 'plan') {
-    const [userRows] = await db.execute<RowDataPacket[]>(
-      `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize}`,
-      [emailPattern, retentionMinutes],
-    );
-    const userIds = userRows.map((row) => String(row.id));
-    if (userIds.length === 0) {
-      return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
-    }
-    const userPlaceholders = userIds.map(() => '?').join(',');
-    const [bookRows] = await db.execute<RowDataPacket[]>(
-      `SELECT id FROM books WHERE createdByUserId IN (${userPlaceholders})
-       AND NOT EXISTS (
-         SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
-         WHERE bm.bookId = books.id AND u.email NOT LIKE ?
-       )`,
-      [...userIds, emailPattern],
-    );
-    return {
-      mode,
-      retentionMinutes,
-      expiredUsers: userIds.length,
-      expiredBooks: bookRows.length,
-      deletedUsers: 0,
-      deletedBooks: 0,
-    };
-  }
+  const report: DemoCleanupReport = {
+    mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0,
+  };
+  let cursor: { created_at: Date; id: string } | undefined;
+  const lock = mode === 'apply' ? ' FOR UPDATE' : '';
 
-  const hasTx = typeof db.beginTransaction === 'function' && typeof db.commit === 'function' && typeof db.rollback === 'function';
-  if (hasTx) await db.beginTransaction!();
-  try {
+  async function scanBatch(): Promise<number> {
+    // 以扫描到的末行推进，即便整批用户仍有关联也不会反复扫描这一页。
     const [userRows] = await db.execute<RowDataPacket[]>(
-      `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize} FOR UPDATE`,
-      [emailPattern, retentionMinutes],
+      `SELECT id, createdAt AS created_at FROM users WHERE email LIKE ?
+       AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE)
+       ${cursor ? 'AND (createdAt, id) > (?, ?)' : ''}
+       ORDER BY created_at ASC, id ASC LIMIT ${batchSize}${lock}`,
+      [emailPattern, retentionMinutes, ...(cursor ? [cursor.created_at, cursor.id] : [])],
     );
+    const last = userRows.at(-1);
+    if (!last) return 0;
+    cursor = { created_at: last.created_at, id: String(last.id) };
     const userIds = userRows.map((row) => String(row.id));
-    if (userIds.length === 0) {
-      if (hasTx) await db.commit!();
-      return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
-    }
 
     const userPlaceholders = userIds.map(() => '?').join(',');
     const [bookRows] = await db.execute<RowDataPacket[]>(
@@ -276,12 +260,14 @@ export async function cleanupExpiredDemoSandboxes(
        AND NOT EXISTS (
          SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
          WHERE bm.bookId = books.id AND u.email NOT LIKE ?
-       ) FOR UPDATE`,
+       )${lock}`,
       [...userIds, emailPattern],
     );
     const bookIds = bookRows.map((row) => String(row.id));
+    report.expiredUsers += userIds.length;
+    report.expiredBooks += bookIds.length;
+    if (mode === 'plan') return userIds.length;
 
-    let deletedBooks = 0;
     if (bookIds.length > 0) {
       const bookPlaceholders = bookIds.map(() => '?').join(',');
       const [optionalRows] = await db.execute<RowDataPacket[]>(
@@ -316,7 +302,7 @@ export async function cleanupExpiredDemoSandboxes(
 
       await db.execute(`DELETE FROM book_members WHERE bookId IN (${bookPlaceholders})`, bookIds);
       const [delBooks] = await db.execute<ResultSetHeader>(`DELETE FROM books WHERE id IN (${bookPlaceholders})`, bookIds);
-      deletedBooks = Number(delBooks.affectedRows ?? 0);
+      report.deletedBooks += Number(delBooks.affectedRows ?? 0);
     }
 
     // 仅清理已经没有任何保留账本或成员关系的可释放体验用户及其会话/幂等缓存
@@ -328,7 +314,6 @@ export async function cleanupExpiredDemoSandboxes(
     );
     const deletableUserIds = deletableRows.map((row) => String(row.id));
 
-    let deletedUsers = 0;
     if (deletableUserIds.length > 0) {
       const delPlaceholders = deletableUserIds.map(() => '?').join(',');
       await db.execute(`DELETE FROM sessions WHERE userId IN (${delPlaceholders})`, deletableUserIds);
@@ -337,27 +322,36 @@ export async function cleanupExpiredDemoSandboxes(
         `DELETE FROM users WHERE id IN (${delPlaceholders}) AND email LIKE ?`,
         [...deletableUserIds, emailPattern],
       );
-      deletedUsers = Number(delUsers.affectedRows ?? 0);
+      report.deletedUsers += Number(delUsers.affectedRows ?? 0);
     }
-
-    if (hasTx) await db.commit!();
-    return {
-      mode,
-      retentionMinutes,
-      expiredUsers: userIds.length,
-      expiredBooks: bookIds.length,
-      deletedUsers,
-      deletedBooks,
-    };
-  } catch (error) {
-    if (hasTx) await db.rollback!();
-    throw error;
+    return userIds.length;
   }
+
+  for (let batch = 0; batch < maxBatches; batch++) {
+    if (mode === 'plan') {
+      if (await scanBatch() < batchSize) break;
+      continue;
+    }
+    if (typeof db.beginTransaction !== 'function' || typeof db.commit !== 'function' || typeof db.rollback !== 'function') {
+      throw new Error('体验沙盒 apply 需要完整事务方法 beginTransaction、commit、rollback');
+    }
+    await db.beginTransaction();
+    try {
+      const scanned = await scanBatch();
+      await db.commit();
+      if (scanned < batchSize) break;
+    } catch (error) {
+      await db.rollback();
+      throw error;
+    }
+  }
+  return report;
 }
 
 export async function mainCleanup(
   args = process.argv.slice(2),
   env: Record<string, string | undefined> = process.env,
+  dependencies: { config?: typeof databaseConfig; createConnection?: typeof mysql.createConnection } = {},
 ): Promise<void> {
   let db: Connection | undefined;
   try {
@@ -367,7 +361,7 @@ export async function mainCleanup(
       process.exitCode = 1;
       return;
     }
-    const config = databaseConfig();
+    const config = (dependencies.config ?? databaseConfig)();
     if (!config) {
       if (mode === 'apply') {
         console.error('执行清理需要有效的数据库配置（DB_NAME/DB_USER）。');
@@ -385,7 +379,7 @@ export async function mainCleanup(
       return;
     }
 
-    db = await mysql.createConnection({
+    db = await (dependencies.createConnection ?? mysql.createConnection)({
       ...config,
       timezone: 'Z',
       multipleStatements: false,

@@ -25,7 +25,7 @@ export interface ConservationSummary {
   isConserved: boolean;
 }
 
-const FORMULA_PREFIX_RE = /^(?:[\t\r\n]|[ ]*[=+\-@])/;
+const FORMULA_PREFIX_RE = /^(?:[\t\r\n]|[ \t\r\n]*[=+\-@])/;
 const NEEDS_QUOTES_RE = /[",\r\n]/;
 
 /** 防公式注入（前置单引号）并按 RFC 4180 规范转义 CSV 单元格。 */

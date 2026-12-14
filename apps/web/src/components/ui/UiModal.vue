@@ -328,11 +328,16 @@ function handleBackdropClick(event: MouseEvent) {
     border-radius: 24px 24px 0 0;
   }
 }
-:global(html[data-keyboard-open='true']) .ui-modal {
-  max-height: calc(var(--vvh, 100dvh) - 16px);
-  margin: auto auto var(--kb-inset, 0px);
-}
 @media (prefers-reduced-motion: reduce) {
   .ui-modal__panel { animation: none; }
+}
+</style>
+
+<style>
+@media (max-width: 700px) {
+  html[data-keyboard-open='true'] .ui-modal {
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: auto auto var(--kb-inset, 0px);
+  }
 }
 </style>

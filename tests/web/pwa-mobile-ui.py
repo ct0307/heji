@@ -73,10 +73,24 @@ async def run_suite(origin):
                 assert exact_fs >= 16.0, f"指定金额输入框字号 {exact_fs} < 16"
 
                 # 4. 真实 visualViewport 事件链：键盘弹出隐藏底栏且提交钮在视口内；双指缩放不隐藏底栏
+                root = page.locator("html")
+                root_max_height = await root.evaluate("el => getComputedStyle(el).maxHeight")
                 await page.evaluate("window.__mockVv({ height: 520, offsetTop: 0, scale: 1 })")
                 await expect(page.locator("html")).to_have_attribute("data-keyboard-open", "true")
                 assert await page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--kb-inset').trim()") == "324px"
                 await expect(page.get_by_role("navigation", name="手机快捷导航", exact=True)).to_be_hidden()
+                await expect(root).to_have_css("max-height", root_max_height)
+                submit = modal.locator(".expense-submit-btn")
+                await expect(submit).to_be_visible()
+                bounds = await submit.evaluate("""async el => {
+                  await Promise.all(el.closest('.ui-modal').getAnimations({ subtree: true })
+                    .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished));
+                  const { top, bottom } = el.getBoundingClientRect();
+                  const { offsetTop, height } = window.visualViewport;
+                  return [offsetTop, top, bottom, offsetTop + height];
+                }""")
+                start, top, bottom, end = bounds
+                assert start <= top < bottom <= end, f"提交按钮超出键盘上方可视区域 {bounds}"
 
                 # 恢复键盘并测试双指放大 scale=2 不误判为软键盘
                 await page.keyboard.press("Escape")

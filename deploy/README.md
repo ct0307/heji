@@ -53,15 +53,14 @@ chmod 600 .env.prod
 # 先拉起 MySQL 并等待 healthy
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d mysql
 
-# 在首次初始化空库时使用受控迁移入口（内置 schema_migrations 校验和登记与防混库保护）：
-# 说明：database/scripts/migrate.ts 默认严格锁定 DB_NAME=heji_dev；建议生产亦将库名配置为 heji_dev，
-# 如确需其他库名，请在首次空库建表后同步计算 SHA-256 并写入 schema_migrations，再核对校验和。
+# 离线列出迁移文件与校验和，不连接数据库
 docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
-  -e HEJI_ALLOW_MIGRATION=yes api \
-  node database/scripts/migrate.ts --apply
+  api node database/scripts/migrate.ts --plan
 ```
 
-> 说明：如生产环境需启用 003 增量汇总与 004 结算窗口迁移，请先执行 `--plan` 核对校验和，再按各迁移脚本门禁显式指定目标库与维护参数。
+`database/scripts/migrate.ts` 的执行模式仅支持开发库 `DB_NAME=heji_dev`。迁移须单独取得明确授权，同时传入 `--apply` 并临时设置 `HEJI_ALLOW_MIGRATION=yes`。上述计划只显示本地文件信息，无法证明目标库已迁移。
+
+自定义生产库名须使用经审核的受控迁移入口，核验目标实例、库名和既有表归属，持有迁移锁，检查迁移顺序及已执行文件的校验和，并由入口登记成功记录。禁止手工修改 `schema_migrations` 或改用开发库名绕过校验。生产入口未就绪或迁移完整性未验证时，请停在此步，暂缓启动应用。
 
 ### 4.2 构建并启动全部服务
 
@@ -72,7 +71,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml ps
 
 ### 4.3 定时清理过期非财务记录（Cron）
 
-先以只读 `--plan` 核对预计清理行数，再加入宿主机 `crontab -e`（每日凌晨 03:20 分批清理，不触碰财务事实表）：
+先以只读 `--plan` 核对预计清理行数。常规清理只删过期非财务记录，体验沙盒清理还会删除合格体验账本及其关联数据。每轮默认最多扫描 100 批体验用户，每批 100 人，按批提交。取得清理授权后再加入宿主机 `crontab -e`，每日凌晨 03:20 执行。
 
 ```bash
 # 只读核对
@@ -85,7 +84,9 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T api \
 
 ### 4.4 MySQL 一致性逻辑备份
 
-使用 `pipefail` + `umask 077` + 临时文件原子重命名 + `--no-tablespaces` 一致性快照导出，避免凭据经 `-p` 参数暴露或失败产生空文件（建议定期做独立恢复演练）：
+当前迁移只包含 InnoDB 基表，无存储过程、函数、视图或触发器。备份可使用仅有目标库 `SELECT` 权限的普通只读账号。示例沿用容器中的账号变量，执行前核对其授权范围。使用 `--single-transaction --no-tablespaces` 导出一致性快照，备份期间避免并发 DDL。若以后增加触发器等对象，须同步调整导出选项和权限。
+
+使用 `pipefail`、`umask 077` 和临时文件原子重命名，避免凭据经 `-p` 参数暴露或失败产生空文件。建议定期做独立恢复演练。
 
 ```bash
 bash -c '
@@ -96,7 +97,7 @@ bash -c '
   tmp="${out}.tmp"
   trap "rm -f \"$tmp\"" EXIT
   docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T mysql \
-    sh -c '\''MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -u"$MYSQL_USER" --single-transaction --no-tablespaces --routines --triggers --set-gtid-purged=OFF "$MYSQL_DATABASE"'\'' \
+    sh -c '\''MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -u"$MYSQL_USER" --single-transaction --no-tablespaces --skip-triggers --set-gtid-purged=OFF "$MYSQL_DATABASE"'\'' \
     | gzip > "$tmp"
   test -s "$tmp"
   mv "$tmp" "$out"

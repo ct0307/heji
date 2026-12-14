@@ -15,6 +15,11 @@ test('escapeCsvCell 严防公式注入并遵循 RFC 4180 转义', () => {
   assert.equal(escapeCsvCell('-100'), "'-100");
   assert.equal(escapeCsvCell('@cmd'), "'@cmd");
   assert.equal(escapeCsvCell('\t=1+1'), "'\t=1+1");
+  assert.equal(escapeCsvCell(' \t=1+1'), "' \t=1+1");
+  assert.equal(escapeCsvCell('  \r=1+1'), '"\'  \r=1+1"');
+  assert.equal(escapeCsvCell(' \n+SUM(1,2)'), '"\' \n+SUM(1,2)"');
+  assert.equal(escapeCsvCell(' \t -1'), "' \t -1");
+  assert.equal(escapeCsvCell(' \r\n\t @A1'), '"\' \r\n\t @A1"');
   assert.equal(escapeCsvCell('\r=1+1'), '"\'\r=1+1"');
   assert.equal(escapeCsvCell('\n=1+1'), '"\'\n=1+1"');
   assert.equal(escapeCsvCell(' =1+1'), "' =1+1");

@@ -33,6 +33,7 @@ test('POST /api/v1/auth/demo 仅在开启时生效、受 10次/小时 限流、�
       return { user: loggedIn ? { id: demoUserId, email: `demo-1${DEMO_EMAIL_DOMAIN}`, displayName: '体验者' } : null };
     },
     async createAnonymousSession() {},
+    async register() {},
     async consumeLimit(_key: string, max: number, seconds: number) {
       limitCalls.push({ max, seconds });
       return limitAllow;
@@ -142,7 +143,7 @@ test('POST /api/v1/auth/demo 仅在开启时生效、受 10次/小时 限流、�
     // 普通注册严格禁止使用保留的 @demo.heji.invalid 域名
     loggedIn = false;
     limitAllow = true;
-    const reservedReg = await fetch(`http://127.0.0.1:${enabledAddr.port}/api/v1/auth/register`, {
+    const register = (email: string) => fetch(`http://127.0.0.1:${enabledAddr.port}/api/v1/auth/register`, {
       method: 'POST',
       headers: {
         Origin: 'http://127.0.0.1:5174',
@@ -151,13 +152,17 @@ test('POST /api/v1/auth/demo 仅在开启时生效、受 10次/小时 限流、�
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        email: `intruder${DEMO_EMAIL_DOMAIN}`,
+        email,
         password: 'ValidLongPassword123',
         displayName: '冒充体验者',
       }),
     });
+    const reservedReg = await register(`intruder${DEMO_EMAIL_DOMAIN}`);
     assert.equal(reservedReg.status, 422);
     assert.equal((await reservedReg.json()).error.code, 'INVALID_INPUT');
+    const ordinary = await register('intruder@example.com');
+    assert.equal(ordinary.status, 201);
+    assert.equal((await ordinary.json()).data.user.email, 'intruder@example.com');
   } finally {
     enabledServer.closeAllConnections();
     await new Promise<void>((resolve) => enabledServer.close(() => resolve()));
@@ -224,26 +229,26 @@ test('seedDemoSandbox 生成 3 名 @demo.heji.invalid 成员、6 笔全分类支
   assert.equal(statements.some((s) => s.sql.includes('INSERT INTO confirmed_transfers')), true);
 });
 
-test('cleanupExpiredDemoSandboxes 仅清理超期 @demo.heji.invalid 沙盒并按外键逆序释放，绝不触碰真实用户', async () => {
-  const executed: Array<{ sql: string; params: unknown[] | undefined }> = [];
+function cleanupFixture(failure?: Error) {
+  const events: Array<{ sql: string; params?: unknown[] | undefined }> = [];
   const demoUserId = randomUUID();
   const demoBookId = randomUUID();
 
-  let txEvents: string[] = [];
   const db = {
     async beginTransaction() {
-      txEvents.push('begin');
+      events.push({ sql: 'begin' });
     },
     async commit() {
-      txEvents.push('commit');
+      events.push({ sql: 'commit' });
     },
     async rollback() {
-      txEvents.push('rollback');
+      events.push({ sql: 'rollback' });
     },
     async execute(sql: string, params?: unknown[]) {
-      executed.push({ sql, params });
+      events.push({ sql, params });
+      if (failure && sql.startsWith('DELETE FROM expense_versions')) throw failure;
       if (sql.includes('FROM users WHERE email LIKE ?')) {
-        return [[{ id: demoUserId }] as RowDataPacket[], []];
+        return [[{ id: demoUserId, created_at: new Date(0) }] as RowDataPacket[], []];
       }
       if (sql.includes('SELECT id FROM books WHERE createdByUserId')) {
         return [[{ id: demoBookId }] as RowDataPacket[], []];
@@ -257,21 +262,31 @@ test('cleanupExpiredDemoSandboxes 仅清理超期 @demo.heji.invalid 沙盒并�
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     },
   } as unknown as Connection;
+  return { db, events };
+}
 
+test('cleanupExpiredDemoSandboxes 仅清理超期 @demo.heji.invalid 沙盒并按外键逆序释放，绝不触碰真实用户', async () => {
+  const { db, events } = cleanupFixture();
   const plan = await cleanupExpiredDemoSandboxes(db, 'plan');
   assert.equal(plan.expiredUsers, 1);
   assert.equal(plan.expiredBooks, 1);
-  assert.equal(txEvents.length, 0);
-  assert.equal(executed.some((e) => e.sql.startsWith('DELETE') || e.sql.startsWith('UPDATE')), false);
+  assert.ok(events.every(({ sql }) => sql.startsWith('SELECT') && !sql.includes('FOR UPDATE')));
 
-  executed.length = 0;
-  txEvents = [];
+  events.length = 0;
   const applied = await cleanupExpiredDemoSandboxes(db, 'apply');
   assert.equal(applied.deletedBooks, 1);
   assert.equal(applied.deletedUsers, 1);
-  assert.deepEqual(txEvents, ['begin', 'commit']);
-
+  assert.equal(events[0]?.sql, 'begin');
+  assert.equal(events.at(-1)?.sql, 'commit');
+  const executed = events.slice(1, -1);
   const sqlList = executed.map((e) => e.sql);
+  assert.ok(sqlList.every(sql => /^(SELECT|UPDATE|DELETE) /.test(sql)));
+  assert.match(sqlList[0]!, /FROM users WHERE email LIKE .*?[^]*FOR UPDATE$/);
+  assert.match(sqlList[1]!, /FROM books WHERE createdByUserId[^]*FOR UPDATE$/);
+  const recheck = sqlList.findIndex(sql => /^SELECT id FROM users WHERE id IN[^]*FOR UPDATE$/.test(sql));
+  const deleteBook = sqlList.findIndex(sql => sql.startsWith('DELETE FROM books '));
+  const deleteUser = sqlList.findIndex(sql => sql.startsWith('DELETE FROM users '));
+  assert.ok(deleteBook > 1 && deleteBook < recheck && recheck < deleteUser);
   // 校验所有用户筛选均带 @demo.heji.invalid 条件
   assert.match(sqlList[0]!, /email LIKE \?/);
   assert.deepEqual(executed[0]!.params?.slice(0, 2), [`%${DEMO_EMAIL_DOMAIN}`, 120]);
@@ -282,9 +297,21 @@ test('cleanupExpiredDemoSandboxes 仅清理超期 @demo.heji.invalid 沙盒并�
   assert.ok(idxUpdateExpense > -1 && idxUpdateExpense < idxDeleteVersions && idxDeleteVersions < idxDeleteExpenses);
 });
 
+test('沙盒删除中途失败时回滚并原样抛出异常', async () => {
+  const failure = new Error('模拟删除版本失败');
+  const { db, events } = cleanupFixture(failure);
+  await assert.rejects(cleanupExpiredDemoSandboxes(db, 'apply'), error => error === failure);
+  assert.deepEqual(events.map(e => e.sql).filter(sql => ['begin', 'commit', 'rollback'].includes(sql)), ['begin', 'rollback']);
+  assert.match(events.at(-3)!.sql, /^DELETE FROM expense_shares/);
+  assert.match(events.at(-2)!.sql, /^DELETE FROM expense_versions/);
+  assert.equal(events.at(-1)?.sql, 'rollback');
+});
+
 test('演示账号与正式账本互相隔离：预览与加入均拦截跨区邀请（403 DEMO_ISOLATION）', async () => {
   const demoUserId = randomUUID();
   const realUserId = randomUUID();
+  const demoOwner = randomUUID();
+  const realOwner = randomUUID();
   const demoBookId = randomUUID();
   const realBookId = randomUUID();
 
@@ -299,13 +326,16 @@ test('演示账号与正式账本互相隔离：预览与加入均拦截跨区�
         return [[{ id: 'inv1', bookId: isDemoInvite ? demoBookId : realBookId, expired: 0, consumedAt: null, revokedAt: null }], []];
       }
       if (sql.startsWith('SELECT * FROM book_members')) return [[], []];
+      if (sql.startsWith('SELECT COUNT(*) AS total FROM book_members')) return [[{ total: 1 }], []];
+      if (sql === 'SELECT financialVersion FROM books WHERE id=?') return [[{ financialVersion: '1' }], []];
       if (sql.startsWith('SELECT * FROM books')) {
         const bid = String(params?.[0]);
-        return [[{ id: bid, name: 'TestBook', createdByUserId: bid === demoBookId ? demoUserId : realUserId, financialVersion: '0', isArchived: 0 }], []];
+        return [[{ id: bid, name: 'TestBook', createdByUserId: bid === demoBookId ? demoOwner : realOwner, financialVersion: '0', isArchived: 0 }], []];
       }
       if (sql.startsWith('SELECT email FROM users')) {
         const uid = String(params?.[0]);
-        return [[{ email: uid === demoUserId ? `demo-1${DEMO_EMAIL_DOMAIN}` : 'real@example.com' }], []];
+        const domain = uid === demoUserId || uid === demoOwner ? DEMO_EMAIL_DOMAIN : '@example.com';
+        return [[{ email: uid + domain }], []];
       }
       return [[], []];
     },
@@ -322,4 +352,11 @@ test('演示账号与正式账本互相隔离：预览与加入均拦截跨区�
   await assert.rejects(() => store.previewInvitation(demoUserId, 'real-hash'), { code: 'DEMO_ISOLATION', status: 403 });
   await assert.rejects(() => store.acceptInvitation(realUserId, 'demo-hash'), { code: 'DEMO_ISOLATION', status: 403 });
   await assert.rejects(() => store.acceptInvitation(demoUserId, 'real-hash'), { code: 'DEMO_ISOLATION', status: 403 });
+  for (const [actor, hash, bookId] of [
+    [realUserId, 'real-hash', realBookId],
+    [demoUserId, 'demo-hash', demoBookId],
+  ] as const) {
+    assert.equal((await store.previewInvitation(actor, hash)).bookId, bookId);
+    assert.equal((await store.acceptInvitation(actor, hash)).id, bookId);
+  }
 });

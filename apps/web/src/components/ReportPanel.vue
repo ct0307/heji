@@ -169,10 +169,11 @@ watch(() => props.refreshNumber, () => load());
 </script>
 
 <template>
-  <header class="panel print-statement-header">
+  <header v-if="canPrintStatement" class="panel print-statement-header">
     <h2>{{ book.name }} · 账本对账单</h2>
     <p class="muted small">统计区间：{{ periodLabel }} · 锚定账本财务版本：v{{ snapshot.financialVersion }} · 打印时间：{{ printedAt }}</p>
   </header>
+  <p v-else class="panel print-statement-header">请刷新当前统计报表后再打印对账单</p>
 
   <section class="panel report-period no-print">
     <div class="section-title">
@@ -206,14 +207,14 @@ watch(() => props.refreshNumber, () => load());
   <p v-if="loading" class="muted no-print" role="status">正在核对消费统计…</p>
 
   <template v-if="report">
-    <section class="panel report-total">
+    <section class="panel report-total" :class="{ 'no-print': !canPrintStatement }">
       <h2>期间消费报表 · 共同消费合计</h2>
       <p class="report-range">{{ periodLabel }}</p>
       <strong class="hero-number">¥{{ money(report.expenseTotalFen) }}</strong>
       <p class="muted small">只统计每笔支出的当前有效版本。转账和冲正不属于消费。</p>
     </section>
 
-    <div class="finance-columns report-columns">
+    <div class="finance-columns report-columns" :class="{ 'no-print': !canPrintStatement }">
       <section class="panel report-categories">
         <h2>消费花在哪里</h2>
         <p v-if="report.expenseTotalFen === '0'" class="empty-inline muted">这段时间没有共同消费，可调整日期或录入开销。</p>
@@ -277,7 +278,7 @@ watch(() => props.refreshNumber, () => load());
       </section>
     </div>
 
-    <section class="panel report-ranking">
+    <section class="panel report-ranking" :class="{ 'no-print': !canPrintStatement }">
       <div class="section-title">
         <div>
           <h2>成员期间消费排行</h2>
@@ -296,7 +297,7 @@ watch(() => props.refreshNumber, () => load());
       <p class="muted small">相同承担金额保留并列名次，零消费和历史成员一并显示。</p>
     </section>
 
-    <section class="panel print-balance-statement" aria-label="全账本净余额守恒表">
+    <section v-if="canPrintStatement" class="panel print-balance-statement" aria-label="全账本净余额守恒表">
       <div class="section-title">
         <div>
           <h2>全账本净余额守恒表</h2>

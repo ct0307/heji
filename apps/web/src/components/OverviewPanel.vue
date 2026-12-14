@@ -83,8 +83,8 @@ watch(() => [props.book.id, props.refreshNumber], () => void load());
               <strong>{{ row.note || categoryNames[row.category] }}</strong>
               <span class="overview-expense-byline">
                 <time :datetime="row.occurredOn">{{ row.occurredOn }}</time>
-                <template v-if="row.note"> · {{ categoryNames[row.category] }}</template>
-                · {{ memberName(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId !== row.paidByMemberId"> · {{ memberName(row.createdByMemberId) }}录入</span>
+                <span v-if="row.note" class="overview-byline-part">{{ categoryNames[row.category] }}</span>
+                <span class="overview-byline-part">{{ memberName(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId !== row.paidByMemberId"> · {{ memberName(row.createdByMemberId) }}录入</span></span>
               </span>
             </div>
             <AmountText :fen="row.amountFen" size="sm" class="overview-expense-amount" />

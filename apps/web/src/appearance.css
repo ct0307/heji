@@ -609,8 +609,17 @@ fieldset { min-width: 0; }
 .overview-row-btn:hover { background: var(--bg-subtle); }
 .overview-expense-copy { display: grid; gap: 3px; min-width: 0; }
 .overview-expense-copy strong { font-size: 16px; font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
-.overview-expense-copy .overview-expense-byline { font-size: 13px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
-.overview-expense-byline time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.overview-expense-copy .overview-expense-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.overview-expense-byline time { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.overview-expense-byline .overview-byline-part { min-width: 0; overflow-wrap: anywhere; }
 .overview-row-btn .amount.overview-expense-amount {
   white-space: nowrap; text-align: right; font: 600 17px/1.4 var(--number-font);
 }

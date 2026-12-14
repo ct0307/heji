@@ -844,6 +844,11 @@ async def t5_shot(page, directory, name):
         output.write(png)
 
 
+async def wait_animations_settled(locator):
+    """等待容器及子节点 CSS 入场动画结束，避免动画帧亚像素 translateY 引起 getBoundingClientRect 浮点误差。"""
+    await locator.evaluate("el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))")
+
+
 async def t5_uncovered(page, locator):
     await expect(locator).to_be_visible()
     await locator.evaluate("e => e.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})")
@@ -875,6 +880,7 @@ async def t5_responsive(browser, origin, report, shots_dir):
                 await page.locator(".overview-row-btn").first.click()
                 drawer = page.get_by_role("dialog", name="开销详情", exact=True)
                 await expect(drawer).to_be_visible()
+                await wait_animations_settled(drawer)
                 await expect(drawer.locator(".drawer-summary-copy strong")).to_have_css("font-size", "17px")
                 for selector in (".drawer-pill", ".drawer-disclosure > summary", ".drawer-actions .primary"):
                     nodes = drawer.locator(selector)
@@ -896,6 +902,7 @@ async def t5_responsive(browser, origin, report, shots_dir):
 
                 # 打开极速记账弹窗、展开调整分摊、触发 503 检查提示与主按钮无遮挡
                 modal = await open_expense_modal(page)
+                await wait_animations_settled(modal)
                 for selector in (".category-pill", ".member-chip", ".date-pill-btn", ".expense-submit-btn"):
                     controls = modal.locator(selector)
                     assert await controls.count() > 0, selector

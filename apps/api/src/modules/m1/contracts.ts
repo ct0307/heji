@@ -21,4 +21,7 @@ export interface M1Store {
   acceptInvitation(userId: string, tokenHash: string): Promise<Book>;
   revokeInvitation(userId: string, bookId: string, invitationId: string): Promise<void>;
   createDemoSandbox?(oldHash: string, newHash: string): Promise<{user: User; book: Book}>;
+  findUserById?(userId: string): Promise<UserWithPassword | undefined>;
+  updateDisplayName?(userId: string, displayName: string): Promise<User>;
+  changePassword?(userId: string, oldSessionHash: string, newSessionHash: string, newPasswordHash: string): Promise<void>;
 }

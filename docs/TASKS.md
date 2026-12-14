@@ -459,7 +459,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T32 | 生产运维 | 待审查 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
 | T33 | 生产运维 | 待审查 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
 | T34 | 体验升级 | 待审查 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
-| T35 | 体验升级 | 待执行 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
+| T35 | 体验升级 | 待审查 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
 | T36 | 体验升级 | 待执行 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
 | T37 | 体验升级 | 待执行 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`）。 |
 | T38 | 体验升级 | 待执行 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单。 |
@@ -541,6 +541,20 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - 隔离 Vite（`127.0.0.1:58165`，测后已关闭）下运行 `tests/web/demo-sandbox-ui.py`（`demoEnabled=false/true` × 四主题 × `1440/390/360px`、429 提示、一键跳转与体验模式横幅）及 `tests/web/mobile-book-navigation-ui.py` 全部退出 0；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：高危鉴权任务，待 `14:37` Codex 额度恢复后执行 `-Action review -Effort medium`；`seedDemoSandbox` 与 `cleanupExpiredDemoSandboxes` 经模拟连接验证，尚未在真实 MySQL 实跑。
+
+### T35 验证记录（2026-12-14，待审查）
+
+- 基线：`a42fc97`
+- 改动文件：`apps/api/src/modules/m1/{contracts,mysql-store,routes}.ts`、`apps/web/src/{api.ts,App.vue,components/AccountSettingsModal.vue}`、`docs/api/{generate.mjs,openapi.json}`、`tests/integration/account-management.test.ts`、`tests/web/account-settings-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/account-management.test.ts` 复现红灯（未实现路线返回 404）；实施后覆盖密码错误豁免登出（`403 INVALID_CURRENT_PASSWORD` + `api.ts` 守卫）、同事务吊销全端会话并踢断 `/ws`、轮换 `sid` 与 CSRF；Playwright 测试初跑发现 `get_by_label` 不匹配无 role 容器，改用 `.account-menu` 定位后全绿。
+- 验证命令与结果：
+  - `node docs/api/generate.mjs`：44 个 HTTP 操作、541 处本地引用核对通过；
+  - `node --test tests/integration/account-management.test.ts`：2/2 通过；
+  - `npm.cmd test`：232/232 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 104 模块）：退出 0；
+  - 隔离 Vite（`127.0.0.1:58166`，测后已关闭）下运行 `tests/web/account-settings-ui.py`（四主题 × `1440/390/360px` 键盘开关/焦点恢复、改昵称、改密校验与 CSRF 轮换、演示账号限制）及 `tests/web/mobile-book-navigation-ui.py` 全部退出 0；
+  - `python -X utf8 -m py_compile tests/web/account-settings-ui.py` 与 `git diff --check`：退出 0。
+- 审查与未覆盖项：高危鉴权任务，待 `14:37` Codex 额度恢复后执行 `-Action review -Effort medium`；未连接真实 MySQL 验证。
 
 ## 每项任务的执行记录
 

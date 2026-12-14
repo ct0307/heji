@@ -60,6 +60,35 @@ export class MysqlM1Store implements M1Store {
     const [rows]=await this.pool.execute<RowDataPacket[]>('SELECT id,email,displayName,passwordHash FROM users WHERE email=?',[email]);
     const row=rows[0];return row?{id:String(row.id),email:String(row.email),displayName:String(row.displayName),passwordHash:String(row.passwordHash)}:undefined;
   }
+  async findUserById(userId: string): Promise<UserWithPassword|undefined> {
+    const [rows]=await this.pool.execute<RowDataPacket[]>('SELECT id,email,displayName,passwordHash FROM users WHERE id=?',[userId]);
+    const row=rows[0];return row?{id:String(row.id),email:String(row.email),displayName:String(row.displayName),passwordHash:String(row.passwordHash)}:undefined;
+  }
+  async updateDisplayName(userId: string, displayName: string): Promise<User> {
+    return this.transaction(async db=>{
+      await db.execute('UPDATE users SET displayName=? WHERE id=?',[displayName,userId]);
+      const [userRows]=await db.execute<RowDataPacket[]>('SELECT id,email,displayName FROM users WHERE id=?',[userId]);
+      const row=userRows[0];
+      if(!row)throw new ApiFault(404,'RESOURCE_NOT_FOUND','用户不存在');
+      const [bookRows]=await db.execute<RowDataPacket[]>("SELECT b.id,b.financialVersion FROM books b JOIN book_members m ON m.bookId=b.id WHERE m.userId=? AND m.status='ACTIVE'",[userId]);
+      for(const book of bookRows){
+        this.changes.record(db,{type:'BOOK_CHANGED',eventId:randomUUID(),bookId:String(book.id),entityType:'MEMBER',entityId:userId,financialVersion:String(book.financialVersion)});
+      }
+      return {id:String(row.id),email:String(row.email),displayName:String(row.displayName)};
+    });
+  }
+  async changePassword(userId: string, oldSessionHash: string, newSessionHash: string, newPasswordHash: string): Promise<void> {
+    const revokedHashes=await this.transaction(async db=>{
+      const [current]=await db.execute<RowDataPacket[]>('SELECT idHash FROM sessions WHERE idHash=UNHEX(?) AND userId=? AND expiresAt>UTC_TIMESTAMP(3) AND absoluteExpiresAt>UTC_TIMESTAMP(3) FOR UPDATE',[oldSessionHash,userId]);
+      if(!current.length)throw new ApiFault(401,'SESSION_EXPIRED','会话已过期，请重新登录');
+      const [existing]=await db.execute<RowDataPacket[]>('SELECT LOWER(HEX(idHash)) AS idHash FROM sessions WHERE userId=? FOR UPDATE',[userId]);
+      await db.execute('UPDATE users SET passwordHash=? WHERE id=?',[newPasswordHash,userId]);
+      await db.execute('DELETE FROM sessions WHERE userId=?',[userId]);
+      await this.insertSession(db,newSessionHash,userId);
+      return existing.map(row=>String(row.idHash));
+    });
+    for(const hash of revokedHashes)this.changes.sessionClosed(hash);
+  }
   async register(user: UserWithPassword,oldHash: string,newHash: string){
     try {await this.transaction(async db=>{
       await db.execute('INSERT INTO users(id,email,displayName,passwordHash,createdAt) VALUES(?,?,?,?,UTC_TIMESTAMP(3))',[user.id,user.email,user.displayName,user.passwordHash]);

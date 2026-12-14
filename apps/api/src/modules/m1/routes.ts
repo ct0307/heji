@@ -6,6 +6,7 @@ import { newToken, tokenHash, csrfFor, validCsrf, readSid, identityInput, bodyOb
 import { hashPassword, verifyPassword, dummyPasswordHash } from '../identity/password.ts';
 import type { FinanceStore } from '../finance/contracts.ts';
 import { registerFinanceRoutes } from '../finance/routes.ts';
+import { isDemoEmail } from './demo.ts';
 
 export interface M1Options {
   origin: string;
@@ -50,6 +51,30 @@ export function createM1Router(store: M1Store|undefined,options: M1Options,finan
     res.json({data:{csrfToken:csrfFor(context.sid),demoEnabled:Boolean(options.demoModeEnabled)}});
   });
   router.get('/auth/me',async(req,res)=>{const {user}=await authenticated(req,res);res.json({data:user})});
+  router.patch('/auth/me',async(req,res)=>{
+    const {user}=await authenticated(req,res,true),body=bodyObject(req.body,['displayName']);
+    const displayName=textField(body.displayName,'昵称',40);
+    const activeStore=getStore();
+    if(!activeStore.updateDisplayName)throw new ApiFault(503,'SERVICE_UNAVAILABLE','服务暂时不可用，请稍后重试');
+    res.json({data:await activeStore.updateDisplayName(user.id,displayName)});
+  });
+  router.post('/auth/password',async(req,res)=>{
+    const {sid,user}=await authenticated(req,res,true);
+    if(isDemoEmail(user.email))throw new ApiFault(403,'DEMO_ACCOUNT_RESTRICTED','体验账号不支持修改密码');
+    await limit(req,`password:${user.id}`,10,900);
+    const body=bodyObject(req.body,['currentPassword','newPassword']);
+    if(typeof body.currentPassword!=='string'||body.currentPassword.length<1||body.currentPassword.length>128)throw new ApiFault(422,'INVALID_INPUT','请输入原密码');
+    if(typeof body.newPassword!=='string'||body.newPassword.length<10||body.newPassword.length>128)throw new ApiFault(422,'INVALID_PASSWORD','密码须为10至128个字符');
+    const activeStore=getStore();
+    if(!activeStore.findUserById||!activeStore.changePassword)throw new ApiFault(503,'SERVICE_UNAVAILABLE','服务暂时不可用，请稍后重试');
+    const stored=await activeStore.findUserById(user.id);
+    const valid=await verifyPassword(stored?.passwordHash??await dummyPasswordHash(),body.currentPassword);
+    if(!stored||!valid)throw new ApiFault(403,'INVALID_CURRENT_PASSWORD','原密码不正确');
+    const nextPasswordHash=await hashPassword(body.newPassword),nextSid=newToken();
+    await activeStore.changePassword(user.id,tokenHash(sid),tokenHash(nextSid),nextPasswordHash);
+    setCookie(res,nextSid);
+    res.json({data:{csrfToken:csrfFor(nextSid)}});
+  });
   router.post('/auth/register',async(req,res)=>{
     const context=await write(req,res);
     if(context.user)throw new ApiFault(409,'ALREADY_AUTHENTICATED','请先退出当前账号');

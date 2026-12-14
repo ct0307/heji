@@ -5,6 +5,7 @@ import { api, session, logout } from './api.ts';
 import type { BookDto } from '../../../packages/contracts/src/index.ts';
 import { bookTopbar, captureTopbarBooksToken, clearTopbarBooks, isTopbarBooksTokenCurrent, setTopbarBooks } from './book-topbar.ts';
 import AppearanceSettings from './components/AppearanceSettings.vue';
+import AccountSettingsModal from './components/AccountSettingsModal.vue';
 import BrandMark from './components/BrandMark.vue';
 import AppIcon from './components/ui/AppIcon.vue';
 import LedgerCoverIcon from './components/ui/LedgerCoverIcon.vue';
@@ -20,6 +21,7 @@ const switcherOpen = ref(false);
 const switcherError = ref('');
 const failedNavBook = ref<BookDto | null>(null);
 const accountMenuOpen = ref(false);
+const accountSettingsOpen = ref(false);
 const switcherRoot = ref<HTMLElement | null>(null);
 const switcherTrigger = ref<HTMLButtonElement | null>(null);
 const accountRoot = ref<HTMLElement | null>(null);
@@ -43,6 +45,11 @@ function onDocumentKey(event: KeyboardEvent) {
   if (accountMenuOpen.value) { accountMenuOpen.value = false; accountTrigger.value?.focus({ preventScroll: true }); }
 }
 function closeMenus() { switcherOpen.value = false; accountMenuOpen.value = false; failedNavBook.value = null; }
+function openAccountSettings() {
+  accountMenuOpen.value = false;
+  accountTrigger.value?.focus({ preventScroll: true });
+  accountSettingsOpen.value = true;
+}
 
 async function loadSwitcherBooks() {
   const token = captureTopbarBooksToken();
@@ -195,6 +202,7 @@ onBeforeUnmount(() => {
             <div v-if="accountMenuOpen" :id="accountPanelId" class="topbar-menu account-menu" aria-label="账号选项">
               <strong class="account-menu-name">{{ session.user.displayName }}</strong>
               <span v-if="session.user.email" class="account-menu-email">{{ session.user.email }}</span>
+              <button type="button" class="account-menu-item" @click="openAccountSettings">账号设置</button>
               <button type="button" class="account-menu-signout" :disabled="busy" @click="signOut">退出登录</button>
             </div>
           </div>
@@ -211,6 +219,7 @@ onBeforeUnmount(() => {
       <RouterView />
     </main>
   </div>
+  <AccountSettingsModal :open="accountSettingsOpen" @close="accountSettingsOpen = false" />
   <div class="toast-stack" aria-label="操作反馈" @mouseenter="setToastHoverPaused(true)" @mouseleave="setToastHoverPaused(false)" @focusin="setToastFocusPaused(true)" @focusout="onToastFocusOut">
     <div v-for="toast in toasts" :key="toast.id" class="toast-item" role="status" aria-live="polite"><span>{{ toast.message }}</span><button class="toast-close" type="button" aria-label="关闭提示" @click="closeToast($event, toast.id)">×</button></div>
   </div>
@@ -248,11 +257,12 @@ onBeforeUnmount(() => {
 .topbar-menu-note, .topbar-menu-error { margin: 0; padding: 6px 10px; font-size: 12px; line-height: 1.6; }
 .topbar-menu-note { color: var(--text-secondary); }
 .topbar-menu-error { color: var(--danger); }
-.book-switcher-item, .topbar-menu-link, .account-menu-signout { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; }
+.book-switcher-item, .topbar-menu-link, .account-menu-item, .account-menu-signout { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-primary); text-align: left; text-decoration: none; cursor: pointer; }
 .book-switcher-item span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-switcher-item:hover, .topbar-menu-link:hover, .account-menu-signout:hover { background: var(--bg-subtle); }
+.book-switcher-item:hover, .topbar-menu-link:hover, .account-menu-item:hover, .account-menu-signout:hover { background: var(--bg-subtle); }
 .account-menu { display: grid; gap: 4px; }
 .account-menu-name, .account-menu-email { padding: 4px 10px; overflow-wrap: anywhere; }
 .account-menu-email { color: var(--text-secondary); font-size: 13px; }
-.account-menu-signout { margin-top: 4px; border-top: 1px solid var(--border-hairline); border-radius: 0 0 10px 10px; }
+.account-menu-item { margin-top: 4px; border-top: 1px solid var(--border-hairline); border-radius: 10px; }
+.account-menu-signout { border-radius: 0 0 10px 10px; }
 </style>

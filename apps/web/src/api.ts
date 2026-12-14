@@ -20,7 +20,7 @@ export async function api<T>(path: string,method='GET',body?: unknown,headers: R
   let result: {data?:T;error?:{code:string;message:string}};
   try {result=await response.json()}catch{throw new ClientFault(response.status,'INVALID_RESPONSE','服务响应异常，请稍后重试')}
   if(!response.ok){
-    if(response.status===401 && result.error?.code!=='LOGIN_FAILED' && requestGeneration===sessionGeneration)expireSession();
+    if(response.status===401 && result.error?.code!=='LOGIN_FAILED' && result.error?.code!=='INVALID_CURRENT_PASSWORD' && requestGeneration===sessionGeneration)expireSession();
     if(result.error?.code==='CSRF_INVALID' && requestGeneration===sessionGeneration)csrfToken='';
     throw new ClientFault(response.status,result.error?.code??'SERVICE_ERROR',result.error?.message??'服务暂时不可用');
   }
@@ -51,3 +51,14 @@ export async function enterDemoSandbox(): Promise<BookDto> {
   return result.book;
 }
 export async function logout(){await api<void>('/auth/logout','POST',{});sessionGeneration++;session.user=null;csrfToken='';sessionStorage.removeItem('heji.pendingInvitation')}
+export async function updateDisplayName(displayName: string): Promise<UserDto> {
+  const requestGeneration=sessionGeneration;
+  const user=await api<UserDto>('/auth/me','PATCH',{displayName},{'Content-Type':'application/json'});
+  if(requestGeneration===sessionGeneration)session.user=user;
+  return user;
+}
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const requestGeneration=sessionGeneration;
+  const result=await api<{csrfToken:string}>('/auth/password','POST',{currentPassword,newPassword});
+  if(requestGeneration===sessionGeneration)csrfToken=result.csrfToken;
+}

@@ -174,6 +174,8 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
         ctx_b = await browser.new_context(viewport={"width": 1440, "height": 960})
         page_a = await ctx_a.new_page()
         page_b = await ctx_b.new_page()
+        ws_frames_b: list[str] = []
+        page_b.on("websocket", lambda ws: ws.on("framereceived", lambda data: ws_frames_b.append(str(data))))
         page_a_errors: list[str] = []
         page_b_errors: list[str] = []
         page_a.on("pageerror", lambda err: page_a_errors.append(type(err).__name__))
@@ -232,11 +234,8 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             print("PASS 3. Book create, local QR notice & invitation join", flush=True)
 
             # 4) UI 3.0 记账 (100.01 元尾差) + 真实 /ws BOOK_CHANGED 刷新且保留草稿
-            ws_frames_b: list[str] = []
-            page_b.on("websocket", lambda ws: ws.on("framereceived", lambda data: ws_frames_b.append(str(data))))
             await switch_tab(page_b, "开销明细")
             await expect(page_b.locator(".topbar-sync")).to_contain_text("已同步")
-            await page.wait_for_timeout(150) if False else None
             await page_b.locator(".date-filter-toggle").click()
             draft_date_b = page_b.get_by_label("开始日期", exact=True)
             await draft_date_b.fill("2026-12-01")
@@ -446,6 +445,106 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
                 "darkColorSchemeAfterReload": True,
             }
             print("PASS 8. Four themes switch without losing draft & reload restore", flush=True)
+
+            # 9) 阶段二财务与对账功能：按份数分摊固化 EXACT 提交 + 防公式注入 CSV 导出
+            await page_a.locator(".book-heading .record-expense").click()
+            modal_w = page_a.get_by_role("dialog", name="记一笔", exact=True)
+            await expect(modal_w).to_be_visible()
+            await wait_animations(modal_w)
+            await modal_w.get_by_role("textbox", name="开销金额（元）", exact=True).fill("10.00")
+            await modal_w.get_by_role("textbox", name="用途", exact=True).fill("=HYPERLINK(\"http://evil.invalid\",\"权重分摊\")")
+            await modal_w.get_by_role("button", name="调整分摊", exact=True).click()
+            await modal_w.get_by_role("button", name="按份数", exact=True).click()
+            weight_inputs = modal_w.locator(".split-exact-list input")
+            await weight_inputs.nth(0).fill("1")
+            await weight_inputs.nth(1).fill("3")
+            async with page_a.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path.endswith("/expenses")) as w_resp_info:
+                await modal_w.get_by_role("button", name="保存这笔", exact=True).click()
+            w_resp = await w_resp_info.value
+            assert w_resp.status == 201
+            w_req_payload = w_resp.request.post_data_json
+            assert w_req_payload["splitMode"] == "EXACT", f"份数模式须固化为 EXACT 提交: {w_req_payload}"
+            await expect(modal_w).to_be_hidden()
+
+            async with page_a.expect_download() as csv_dl_info:
+                await page_a.get_by_role("button", name="导出 CSV", exact=True).click()
+            csv_dl = await csv_dl_info.value
+            from pathlib import Path as _Path
+            csv_bytes = _Path(await csv_dl.path()).read_bytes()
+            assert csv_bytes.startswith(b"\xef\xbb\xbf")
+            assert "'=HYPERLINK" in csv_bytes.decode("utf-8-sig")
+            summary["checks"]["9_weight_split_and_csv_export"] = {
+                "weightSavedAsExact": True,
+                "csvBomAndFormulaGuard": True,
+            }
+            print("PASS 9. Weight split saved as EXACT & formula-guarded CSV export", flush=True)
+
+            # 10) 账号自助管理：改昵称实时同步 B + 修改密码并验证另一登录端被吊销 (401)
+            ctx_a_stale = await browser.new_context(viewport={"width": 1280, "height": 800})
+            page_a_stale = await ctx_a_stale.new_page()
+            try:
+                await page_a_stale.goto(web_origin + "/login", wait_until="networkidle")
+                await page_a_stale.get_by_label("邮箱", exact=True).fill(email_a)
+                await page_a_stale.get_by_label("密码", exact=True).fill(pwd_a)
+                async with page_a_stale.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/api/v1/auth/login") as stale_login:
+                    await page_a_stale.get_by_role("button", name="登录", exact=True).click()
+                assert (await stale_login.value).status == 200
+                assert (await page_a_stale.request.get(web_origin + "/api/v1/auth/me")).status == 200
+
+                renamed_a = f"林清改名-{run_tag[-4:]}"
+                await page_a.locator(".account-trigger").click()
+                await page_a.get_by_role("button", name="账号设置", exact=True).click()
+                acct_dlg = page_a.get_by_role("dialog", name="账号设置", exact=True)
+                await expect(acct_dlg).to_be_visible()
+                await acct_dlg.get_by_label("显示昵称（1–40 字）", exact=True).fill(renamed_a)
+                async with page_a.expect_response(lambda r: r.request.method == "PATCH" and urlsplit(r.url).path == "/api/v1/auth/me") as rn_resp:
+                    await acct_dlg.get_by_role("button", name="保存昵称", exact=True).click()
+                assert (await rn_resp.value).status == 200
+                await expect(page_a.locator(".toast-item", has_text="昵称已更新")).to_be_visible()
+
+                new_pwd_a = "HejiNewPwd-" + secrets.token_hex(8)
+                await acct_dlg.get_by_label("原密码", exact=True).fill(pwd_a)
+                await acct_dlg.get_by_label("新密码（至少 10 个字符）", exact=True).fill(new_pwd_a)
+                await acct_dlg.get_by_label("确认新密码", exact=True).fill(new_pwd_a)
+                async with page_a.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/api/v1/auth/password") as pw_resp:
+                    await acct_dlg.get_by_role("button", name="更新密码", exact=True).click()
+                assert (await pw_resp.value).status == 200
+                await expect(acct_dlg).to_have_count(0)
+
+                # 当前端会话仍保持有效，旧登录端会话已被同事务吊销 (401)
+                assert (await page_a.request.get(web_origin + "/api/v1/auth/me")).status == 200
+                assert (await page_a_stale.request.get(web_origin + "/api/v1/auth/me")).status == 401
+                summary["checks"]["10_account_name_and_password_revocation"] = {
+                    "displayNameUpdated": True,
+                    "currentSessionKept": 200,
+                    "otherSessionRevoked": 401,
+                }
+                print("PASS 10. DisplayName update, password change & stale session revocation", flush=True)
+            finally:
+                await ctx_a_stale.close()
+
+            # 11) 若服务端开启 DEMO_MODE_ENABLED，实测一键进入隔离演示沙盒与权限限制
+            with urllib.request.urlopen(api_origin + "/api/v1/auth/csrf", timeout=5) as csrf_resp:
+                demo_enabled = bool(json.loads(csrf_resp.read().decode("utf-8"))["data"].get("demoEnabled"))
+            if demo_enabled:
+                ctx_demo = await browser.new_context(viewport={"width": 1440, "height": 900})
+                page_demo = await ctx_demo.new_page()
+                try:
+                    await page_demo.goto(web_origin + "/login", wait_until="networkidle")
+                    async with page_demo.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/api/v1/auth/demo") as demo_resp:
+                        await page_demo.get_by_role("button", name="一键体验演示账本", exact=True).click()
+                    assert (await demo_resp.value).status == 201
+                    await expect(page_demo).to_have_url(re.compile(r"/books/[0-9a-f-]{36}$"))
+                    await expect(page_demo.locator(".demo-mode-banner")).to_be_visible()
+                    await page_demo.locator(".account-trigger").click()
+                    await page_demo.get_by_role("button", name="账号设置", exact=True).click()
+                    await expect(page_demo.get_by_role("dialog", name="账号设置", exact=True)).to_contain_text("体验账号不支持修改密码")
+                    summary["checks"]["11_demo_sandbox_real_db"] = {"demoEnabled": True, "sandboxEntered": True}
+                    print("PASS 11. Demo sandbox real DB flow", flush=True)
+                finally:
+                    await ctx_demo.close()
+            else:
+                summary["checks"]["11_demo_sandbox_real_db"] = {"demoEnabled": False, "skipped": True}
 
             assert not page_a_errors and not page_b_errors, (page_a_errors, page_b_errors)
             summary["status"] = "passed"

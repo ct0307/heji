@@ -464,7 +464,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T37 | 体验升级 | 待复审 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`，P2/P3 已修）。 |
 | T38 | 体验升级 | 待复审 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r \n` 含前导空白转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单（P1/P2 已修）。 |
 | T39 | 工程门面 | 待审查 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 7 套 Playwright 隔离回归）。 |
-| T40 | 工程门面 | 待执行 | 面向工程师/面试官的新版 `README.md` 与全链路真库+隔离回归终验封板。 |
+| T40 | 工程门面 | 待审查 | 面向工程师/面试官的新版 `README.md` 与全链路真库（11/11）+ 隔离回归闭环。 |
 
 ### T29 验证记录（2026-12-14，待审查）
 
@@ -623,6 +623,22 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd test`：245/245 通过；
   - `npm.cmd run build` + `git diff --check`：退出 0。
 - 审查与未覆盖项：尚未在 GitHub Hosted Runner 上实际触发 `push`/`pull_request` 云端运行；待 Codex 额度恢复后补跑只读审查。
+
+### T40 验证记录（2026-12-14，待审查）
+
+- 基线：`7c7d123`
+- 改动文件：`README.md`、`tests/web/real-e2e-ui3.py`、`docs/TASKS.md`
+- 实施与实测闭环：
+  - 重构工程师/面试官向 [README.md](../README.md)：精炼项目定位、7 条财务红线、Mermaid 架构图、4 大硬核工程案例（引用已核实基准与 20 表 / 6,609,958 行恢复 8 分 23.96 秒证据）、生产编排与客观未覆盖项；
+  - 扩展 [real-e2e-ui3.py](../tests/web/real-e2e-ui3.py) 至 11 步真库全链路验收（新增步骤 9 按份数固化 `EXACT` 与防公式注入 CSV 导出、步骤 10 改昵称与改密全端吊销 `401` 验证、步骤 11 `DEMO_MODE_ENABLED=true` 真实体验沙盒）；
+  - 启动本地真实 API（`127.0.0.1:3001`，临时注入 `DEMO_MODE_ENABLED=true`）与前端（`127.0.0.1:5174`）连真实 MySQL `heji_dev` 跑通 `real-e2e-ui3.py`：**11/11 全通过**（`runTag: 1797237730-eab930`，测后已关闭临时服务）。
+- 验证命令与结果：
+  - `python -u -X utf8 tests/web/real-e2e-ui3.py --web-origin http://127.0.0.1:5174 --api-origin http://127.0.0.1:3001`：11/11 通过；
+  - `npm.cmd test`：245/245 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 106 模块）：退出 0；
+  - `node docs/api/generate.mjs` + `git diff --exit-code docs/api/openapi.json`：无漂移；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：因 Codex 额度尚在限流冷却，T27–T38 修复复审与 T39–T40 初审待额度恢复后统一补签；`nginx -t`、Docker 实机容器构建、GitHub 云端 CI 与物理真机未在本机执行。
 
 ## 每项任务的执行记录
 

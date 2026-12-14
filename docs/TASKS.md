@@ -463,7 +463,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T36 | 体验升级 | 待复审 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配（P2/P3 已修）。 |
 | T37 | 体验升级 | 待复审 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`，P2/P3 已修）。 |
 | T38 | 体验升级 | 待复审 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r \n` 含前导空白转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单（P1/P2 已修）。 |
-| T39 | 工程门面 | 待执行 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 4 套 Playwright 隔离回归，需实施前确认）。 |
+| T39 | 工程门面 | 待审查 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 7 套 Playwright 隔离回归）。 |
 | T40 | 工程门面 | 待执行 | 面向工程师/面试官的新版 `README.md` 与全链路真库+隔离回归终验封板。 |
 
 ### T29 验证记录（2026-12-14，待审查）
@@ -611,6 +611,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - **T38**：`ReportPanel.vue` 绑定 `loadedRefreshNumber` 与 `error` 守卫禁止错配版本打印、即时更新 `printedAt` 并显式展示 `conservation.isConserved` 状态、`export-statement.ts` 补齐 `\n` 与前导空白公式前缀防注入与成员 `Map` 索引。
 - **修复后全量验证**：`npm.cmd test` **244/244** 通过；`npm.cmd run build` 退出 0；隔离 Vite（`127.0.0.1:58169`）下全部 **7 套 Playwright 回归**（`pwa-mobile-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`）退出 0；`git diff --check` 退出 0。
 - **复审状态**：随后触发 `recheck-a-backend-infra` Codex 复审时命中 `ERROR_KIND=RATE_LIMIT`（ChatGPT Plus 额度触限暂停），故 T27–T38 保持 `待复审` 状态等待额度恢复后复审签字。
+
+### T39 验证记录（2026-12-14，待审查）
+
+- 基线：`5c42073`
+- 改动文件：`.github/workflows/ci.yml`、`tests/integration/ci-workflow.test.ts`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/ci-workflow.test.ts` 复现红灯（缺 `.github/workflows/ci.yml`）；实现最小权限（`permissions: contents: read`）、`--ignore-scripts`、`npm test`、`npm run build`、`docs/api/openapi.json` 无漂移校验与 7 套 Playwright 隔离回归工作流并验证本地全量单测与构建全绿。
+- 验证命令与结果：
+  - `node --test tests/integration/ci-workflow.test.ts`：1/1 通过；
+  - `node docs/api/generate.mjs` + `git diff --exit-code docs/api/openapi.json`：无漂移；
+  - `npm.cmd test`：245/245 通过；
+  - `npm.cmd run build` + `git diff --check`：退出 0。
+- 审查与未覆盖项：尚未在 GitHub Hosted Runner 上实际触发 `push`/`pull_request` 云端运行；待 Codex 额度恢复后补跑只读审查。
 
 ## 每项任务的执行记录
 

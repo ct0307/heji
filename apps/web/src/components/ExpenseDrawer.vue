@@ -169,11 +169,12 @@ function switchSplitMode(mode: SplitMode) {
 function openDatePicker() {
   const input = dateInput.value;
   if (!input) return;
-  try {
-    if (typeof input.showPicker === 'function') input.showPicker();
-    else input.focus();
-  } catch {
-    input.focus();
+  if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches && typeof input.showPicker === 'function') {
+    try {
+      input.showPicker();
+    } catch {
+      input.focus();
+    }
   }
 }
 
@@ -499,8 +500,21 @@ async function voidExpense() {
   background: var(--bg-subtle);
   color: var(--text-primary);
   font-size: 14px;
+  pointer-events: none;
 }
-.drawer-date-native { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.drawer-date-native {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
 .drawer-date-wrap:focus-within .drawer-date-pill {
   border-color: var(--brand-primary);
   box-shadow: var(--focus-ring);
@@ -546,5 +560,8 @@ async function voidExpense() {
 .drawer-disclosure > summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: 15px; font-weight: 600; color: var(--text-primary); }
 .drawer-history-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
 .drawer-danger-disclosure { background: var(--danger-bg); border-color: var(--danger-border); }
+@media (max-width: 700px) {
+  .drawer-exact-input { font-size: 16px; }
+}
 .voided { text-decoration: line-through; opacity: 0.6; }
 </style>

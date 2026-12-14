@@ -11,6 +11,7 @@ import AppIcon from './components/ui/AppIcon.vue';
 import LedgerCoverIcon from './components/ui/LedgerCoverIcon.vue';
 import MemberAvatar from './components/ui/MemberAvatar.vue';
 import { toasts, dismissToast, setToastHoverPaused, setToastFocusPaused } from './toast.ts';
+import { bindVisualViewport } from './viewport.ts';
 
 const router = useRouter();
 const route = useRoute();
@@ -137,13 +138,16 @@ function closeToast(event: MouseEvent, id: number) {
 }
 
 watch(() => route.fullPath, closeMenus);
+let unbindViewport: (() => void) | undefined;
 onMounted(() => {
+  unbindViewport = bindVisualViewport();
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('pointerdown', onDocumentPointer);
   document.addEventListener('keydown', onDocumentKey);
   onScroll();
 });
 onBeforeUnmount(() => {
+  unbindViewport?.();
   window.removeEventListener('scroll', onScroll);
   document.removeEventListener('pointerdown', onDocumentPointer);
   document.removeEventListener('keydown', onDocumentKey);

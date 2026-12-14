@@ -72,4 +72,5 @@
   .mobile-book-nav .mobile-add-shortcut{color:var(--brand-primary);font-weight:600}
   .mobile-add-shortcut>span:first-child{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--radius-pill);background:var(--brand-primary);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--brand-primary) 30%,transparent)}
   .heading-actions .record-expense{display:none}
+  :root[data-keyboard-open='true'] .mobile-book-nav{display:none}
 }

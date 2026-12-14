@@ -1162,6 +1162,11 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 .audit-list.journal-timeline time { font-size: 13px; color: var(--muted); }
 @media (max-width: 700px) {
   .journal-timeline > li > time { flex: 0 0 100%; }
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .auth-demo-box {

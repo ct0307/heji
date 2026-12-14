@@ -6,9 +6,34 @@ export const appearances = [
 ] as const;
 export type Appearance = typeof appearances[number]['id'];
 
+export const THEME_COLORS: Record<Appearance, string> = {
+  a: '#0e3b32',
+  b: '#f4f4f6',
+  c: '#fff6e9',
+  d: '#09090a',
+};
+
+export interface ThemeDocumentLike {
+  documentElement: { dataset: Record<string, string | undefined> };
+  querySelector(selector: string): { setAttribute(name: string, value: string): void } | null;
+}
+
 export function resolveAppearance(value: string | null | undefined): Appearance {
   return appearances.find(theme => theme.id === value)?.id ?? 'a';
 }
+
+export function applyAppearance(
+  value: string | null | undefined,
+  doc: ThemeDocumentLike | undefined = typeof document !== 'undefined' ? document : undefined,
+): Appearance {
+  const resolved = resolveAppearance(value);
+  if (doc) {
+    doc.documentElement.dataset.interface = resolved;
+    doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[resolved]);
+  }
+  return resolved;
+}
+
 export interface AppearanceStorage {
   getItem(key:string):string|null;
   setItem(key:string,value:string):void;

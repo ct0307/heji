@@ -460,7 +460,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T33 | 生产运维 | 待审查 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
 | T34 | 体验升级 | 待审查 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
 | T35 | 体验升级 | 待审查 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
-| T36 | 体验升级 | 待执行 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
+| T36 | 体验升级 | 待审查 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
 | T37 | 体验升级 | 待执行 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`）。 |
 | T38 | 体验升级 | 待执行 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单。 |
 | T39 | 工程门面 | 待执行 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 4 套 Playwright 隔离回归，需实施前确认）。 |
@@ -555,6 +555,19 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - 隔离 Vite（`127.0.0.1:58166`，测后已关闭）下运行 `tests/web/account-settings-ui.py`（四主题 × `1440/390/360px` 键盘开关/焦点恢复、改昵称、改密校验与 CSRF 轮换、演示账号限制）及 `tests/web/mobile-book-navigation-ui.py` 全部退出 0；
   - `python -X utf8 -m py_compile tests/web/account-settings-ui.py` 与 `git diff --check`：退出 0。
 - 审查与未覆盖项：高危鉴权任务，待 `14:37` Codex 额度恢复后执行 `-Action review -Effort medium`；未连接真实 MySQL 验证。
+
+### T36 验证记录（2026-12-14，待审查）
+
+- 基线：`c66e351`
+- 改动文件：`apps/web/index.html`、`apps/web/public/manifest.webmanifest`、`apps/web/public/icons/{icon.svg,icon-192.png,icon-512.png,apple-touch-icon.png}`、`apps/web/src/{appearance.ts,main.ts,viewport.ts,App.vue,appearance.css,m3.css}`、`apps/web/src/components/{AppearanceSettings,ExpenseModal,ExpenseDrawer}.vue`、`apps/web/src/components/ui/UiModal.vue`、`tests/integration/ui-appearance.test.ts`、`tests/web/pwa-mobile-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先在 `tests/integration/ui-appearance.test.ts` 追加 `THEME_COLORS`、`applyAppearance`、`manifest.webmanifest`/图标与 `computeViewportMetrics` 断言复现红灯（缺 `viewport.ts`）；使用零依赖 Python 标准库生成 PNG 图标并完成移动端 `16px` 输入防缩放、日期原生遮罩与 `visualViewport` 底栏/Bottom Sheet 适配后全绿。
+- 验证命令与结果：
+  - `node --test tests/integration/ui-appearance.test.ts`：8/8 通过；
+  - `npm.cmd test`：234/234 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 105 模块）：退出 0；
+  - 隔离 Vite（`127.0.0.1:58167`，测后已关闭）下连续跑通 5 套 Playwright 回归（`pwa-mobile-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`、`ui-polish-ux-ui.py`）全部退出 0；
+  - `python -X utf8 -m py_compile tests/web/pwa-mobile-ui.py` 与 `git diff --check`：退出 0。
+- 审查与未覆盖项：暂未在物理 iPhone/iOS Safari 真机验证（仅无头 Chromium 模拟视口与状态检测）；尚未运行 Codex 独立只读审查。
 
 ## 每项任务的执行记录
 

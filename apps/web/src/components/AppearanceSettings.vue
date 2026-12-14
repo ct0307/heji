@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { appearances, resolveAppearance, saveAppearance, type Appearance } from '../appearance.ts';
+import { appearances, applyAppearance, resolveAppearance, saveAppearance, type Appearance } from '../appearance.ts';
 import AppIcon from './ui/AppIcon.vue';
 
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -19,8 +19,7 @@ function open() {
 function close() { dialog.value?.close(); }
 function restoreFocus() { trigger.value?.focus({ preventScroll: true }); }
 function choose(value: Appearance) {
-  selected.value = value;
-  document.documentElement.dataset.interface = value;
+  selected.value = applyAppearance(value);
   let saved = false;
   try { saved = saveAppearance(value, window.localStorage); } catch { /* 本次仍可切换，只提示无法持久化。 */ }
   notice.value = saved ? '已保存界面选择。' : '本次已切换，当前浏览器无法保存界面选择，刷新后可能恢复默认。';

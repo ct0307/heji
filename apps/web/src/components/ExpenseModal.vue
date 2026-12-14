@@ -261,11 +261,12 @@ function fillRemainder() {
 function openDatePicker() {
   const input = dateInput.value;
   if (!input) return;
-  try {
-    if (typeof input.showPicker === 'function') input.showPicker();
-    else input.focus();
-  } catch {
-    input.focus();
+  if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches && typeof input.showPicker === 'function') {
+    try {
+      input.showPicker();
+    } catch {
+      input.focus();
+    }
   }
 }
 
@@ -795,15 +796,20 @@ async function submit() {
   color: var(--text-secondary);
   font-size: 14px;
   font-weight: 500;
+  pointer-events: none;
 }
 .date-native-overlay {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   min-height: 44px;
+  font-size: 16px;
   opacity: 0;
   cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
 }
 .date-pill-wrap:focus-within .date-pill-btn {
   border-color: var(--brand-primary);
@@ -840,6 +846,9 @@ async function submit() {
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 700px) {
+  .exact-input-wrap input { font-size: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .category-pill:active { transform: none; }
   .mini-spinner { animation: none; }

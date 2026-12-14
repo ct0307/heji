@@ -300,14 +300,14 @@ function handleBackdropClick(event: MouseEvent) {
   box-sizing: border-box;
   width: min(var(--modal-width, 460px), calc(100% - 32px));
   max-width: calc(100% - 32px);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(var(--vvh, 100dvh) - 16px));
   margin: auto;
   border-radius: var(--radius-modal);
   overflow: hidden;
 }
 .ui-modal__panel {
   width: 100%;
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(var(--vvh, 100dvh) - 16px));
   border-radius: var(--radius-modal);
   animation: ui-modal-enter 160ms ease-out;
 }
@@ -318,10 +318,12 @@ function handleBackdropClick(event: MouseEvent) {
   .ui-modal--sheet {
     width: 100%;
     max-width: 100%;
-    margin: auto 0 0;
+    max-height: min(92dvh, calc(var(--vvh, 100dvh) - 12px));
+    margin: auto 0 var(--kb-inset, 0px);
     border-radius: 24px 24px 0 0;
   }
   .ui-modal--sheet .ui-modal__panel {
+    max-height: min(92dvh, calc(var(--vvh, 100dvh) - 12px));
     padding-bottom: env(safe-area-inset-bottom);
     border-radius: 24px 24px 0 0;
   }

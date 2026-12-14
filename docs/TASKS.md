@@ -368,14 +368,14 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T27 — 录入与详情
 
-- 状态：`待审查`。前置 T26。细化记一笔、明细抽屉与编辑的响应式交互，保留草稿、冻结、历史、冲突与权限回归。
+- 状态：`完成`。前置 T26。细化记一笔、明细抽屉与编辑的响应式交互，保留草稿、冻结、历史、冲突与权限回归。
 - [交接入口与验证命令](superpowers/plans/2026-12-13-ui-handoff.md) · [T27 详细计划](superpowers/plans/2026-12-13-t27-expenses.md)。T27、T28 作为阶段汇总，以下每个子编号为独立任务，每轮只执行一个。按序执行，上一项完成才开始下一项。
 
 | 任务 | 状态 | 交付与验收 |
 | --- | --- | --- |
-| [T27.1](superpowers/plans/2026-12-13-t27-expenses.md#t271) | 待审查 | 手机按日流水。分页同日不重复，保留已加载月小计、作废状态与可访问日期。 |
-| [T27.2](superpowers/plans/2026-12-13-t27-expenses.md#t272) | 待审查 | 记一笔。金额、用途与选择控件层级明确，分摊和失败草稿完整。 |
-| [T27.3](superpowers/plans/2026-12-13-t27-expenses.md#t273) | 待审查 | 详情与编辑。核对冻结、归档、作废、历史、412 与焦点，完成 T27 阶段验收。 |
+| [T27.1](superpowers/plans/2026-12-13-t27-expenses.md#t271) | 完成 | 手机按日流水。分页同日不重复，保留已加载月小计、作废状态与可访问日期。 |
+| [T27.2](superpowers/plans/2026-12-13-t27-expenses.md#t272) | 完成 | 记一笔。金额、用途与选择控件层级明确，分摊和失败草稿完整。 |
+| [T27.3](superpowers/plans/2026-12-13-t27-expenses.md#t273) | 完成 | 详情与编辑。核对冻结、归档、作废、历史、412 与焦点，完成 T27 阶段验收。 |
 
 #### T27.1 验证记录（2026-12-13，待审查）
 
@@ -400,15 +400,15 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 ### T28 — 结算、统计与成员
 
-- 状态：`待审查`。前置 T27。细化结算核对、报表与成员记录，并完成四主题全站视觉复核。沿用四套隔离回归和项目验收合同。
+- 状态：`完成`。前置 T27。细化结算核对、报表与成员记录，并完成四主题全站视觉复核。沿用四套隔离回归和项目验收合同。
 - [交接入口与验证命令](superpowers/plans/2026-12-13-ui-handoff.md) · [T28 详细计划](superpowers/plans/2026-12-13-t28-panels.md)。沿用 T27 单子项执行与审查方式。
 
 | 任务 | 状态 | 交付与验收 |
 | --- | --- | --- |
-| [T28.1](superpowers/plans/2026-12-13-t28-panels.md#t281) | 待审查 | 结算核对。区分行动人，保留预填、确认窗口、防重复与过期保护。 |
-| [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 待审查 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
-| [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 待审查 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
-| [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 待审查 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
+| [T28.1](superpowers/plans/2026-12-13-t28-panels.md#t281) | 完成 | 结算核对。区分行动人，保留预填、确认窗口、防重复与过期保护。 |
+| [T28.2](superpowers/plans/2026-12-13-t28-panels.md#t282) | 完成 | 期间统计。四主题下核对精确金额、零值、长姓名、排行和失败恢复。 |
+| [T28.3](superpowers/plans/2026-12-13-t28-panels.md#t283) | 完成 | 成员与操作历史。保留角色权限、邀请边界及历史加载、空、错、重试状态。 |
+| [T28.4](superpowers/plans/2026-12-13-t28-panels.md#t284) | 完成 | 全站复核。检查四主题、桌面和手机证据，运行完整阶段验收，只更新验收记录。 |
 
 #### T28.1 验证记录（2026-12-13，待审查）
 
@@ -453,18 +453,18 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 | 任务 | 模块 | 状态 | 范围与验收摘要 |
 | :---: | :---: | :---: | --- |
-| T29 | 生产运维 | 待复审 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测（P1/P2 已修）。 |
-| T30 | 生产运维 | 待复审 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关（P2 已修）。 |
-| T31 | 生产运维 | 待复审 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表（P1/P2 已修）。 |
-| T32 | 生产运维 | 待复审 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验（P1/P2 已修）。 |
-| T33 | 生产运维 | 待复审 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册（P1/P2 已修）。 |
-| T34 | 体验升级 | 待复审 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理，P1/P2 已修）。 |
-| T35 | 体验升级 | 待复审 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗（P2/P3 已修）。 |
-| T36 | 体验升级 | 待复审 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配（P2/P3 已修）。 |
-| T37 | 体验升级 | 待复审 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`，P2/P3 已修）。 |
-| T38 | 体验升级 | 待复审 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r \n` 含前导空白转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单（P1/P2 已修）。 |
-| T39 | 工程门面 | 待审查 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 7 套 Playwright 隔离回归）。 |
-| T40 | 工程门面 | 待审查 | 面向工程师/面试官的新版 `README.md` 与全链路真库（11/11）+ 隔离回归闭环。 |
+| T29 | 生产运维 | 完成 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测（独立只读复审零 P0/P1）。 |
+| T30 | 生产运维 | 完成 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关（独立只读复审零 P0/P1）。 |
+| T31 | 生产运维 | 完成 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表（含跨轮游标与失败回滚，独立只读复审零 P0/P1）。 |
+| T32 | 生产运维 | 完成 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与块作用域校验（独立只读复审零 P0/P1）。 |
+| T33 | 生产运维 | 完成 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与受控迁移/备份运维手册（独立只读复审零 P0/P1）。 |
+| T34 | 体验升级 | 完成 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号、双向隔离、强事务跨轮清理，独立只读复审零 P0/P1）。 |
+| T35 | 体验升级 | 完成 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗（独立只读复审零 P0/P1）。 |
+| T36 | 体验升级 | 完成 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘弹窗避让适配（独立只读复审零 P0/P1）。 |
+| T37 | 体验升级 | 完成 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`，独立只读复审零 P0/P1）。 |
+| T38 | 体验升级 | 完成 | 防公式注入 CSV 导出（UTF-8 BOM + 混合前导空白 `= + - @ \t \r \n` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单（独立只读复审零 P0/P1）。 |
+| T39 | 工程门面 | 完成 | GitHub Actions CI 工作流（最小权限、`persist-credentials: false`、固定 Playwright `1.58.0`、单测/构建/OpenAPI 无漂移 + 7 套 Playwright 隔离回归，独立只读复审零 P0/P1）。 |
+| T40 | 工程门面 | 完成 | 面向工程师/面试官的新版 `README.md` 与强化后全链路真库（11/11）+ 7 套隔离回归闭环（独立只读复审零 P0/P1）。 |
 
 ### T29 验证记录（2026-12-14，待审查）
 
@@ -639,6 +639,26 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `node docs/api/generate.mjs` + `git diff --exit-code docs/api/openapi.json`：无漂移；
   - `git diff --check`：退出 0。
 - 审查与未覆盖项：因 Codex 额度尚在限流冷却，T27–T38 修复复审与 T39–T40 初审待额度恢复后统一补签；`nginx -t`、Docker 实机容器构建、GitHub 云端 CI 与物理真机未在本机执行。
+
+### T27–T40 独立只读终审与收口记录（2026-12-14，全部完成）
+
+- **审查覆盖**：经 `invoke-codex.ps1 -Action review` 对 `86b0b8b`、`5c42073`（全 40 文件）、`7c7d123`（T39）与 `31d48ab`（T40）完成 9 批独立只读审查，捕获并经独立 Codex Writer 会话修复全部 13 项有效 P1 与高价值 P2：
+  - **提交 `944cbb0`（基线 `31d48ab`，15 个文件）**：
+    - `database/scripts/cleanup-expired.ts`、`tests/integration/cleanup.test.ts`、`tests/integration/demo-sandbox.test.ts`：体验清理 `apply` 强事务 fail-closed、单轮 `(createdAt, id)` 游标推进、统一事务事件序断言、`FOR UPDATE` 锁定与失败回滚用例、普通邮箱与同区合法邀请对照、未授权 `mainCleanup` 连接工厂隔离；
+    - `deploy/README.md`、`tests/integration/nginx-prod.test.ts`、`tests/integration/docker-prod.test.ts`：删除绕过受控迁移的手工写入 `schema_migrations` 指引、确认迁移无存储例程后移除 `mysqldump --routines`、补齐 Nginx 块作用域与 Docker 三服务网络归属断言；
+    - `apps/web/src/components/ui/UiModal.vue`、`apps/web/src/export-statement.ts`、`apps/web/src/components/ReportPanel.vue`、`tests/integration/export-statement.test.ts`、`tests/web/pwa-mobile-ui.py`：修复 Vue 3 scoped CSS `:global(...)` 编译丢失 `.ui-modal` 缺陷（实证编译产物准确命中 `@media(max-width:700px){html[data-keyboard-open=true] .ui-modal{...}}`）、加固 CSV 混合空白前导公式转义、原生打印受 `canPrintStatement` 守卫、补齐移动端软键盘下根元素高度与提交按钮可视边界断言；
+    - `.github/workflows/ci.yml`、`tests/integration/ci-workflow.test.ts`：固定 Python Playwright `1.58.0` 并纳入缓存键、缓存命中仍运行 `playwright install chromium`、加 `persist-credentials: false` 与结构化权限/步骤断言；
+    - `README.md`、`tests/web/real-e2e-ui3.py`：`.env` 复制加 `Test-Path` 保护、PowerShell 迁移加 `$LASTEXITCODE` 检查与 `try/finally` 自动关闭开关、补充不同并发负载模型客观说明与 `typecheck`/`test:db` 清单；强化真库 E2E 的提前 `/ws` 精确监听、认证状态迁移命名、Origin 正反对照、权重 250/750 分核验、`csv.reader` 精确转义校验、B 端无刷新昵称同步、改密前后旧会话 `200→401` 因果校验、双演示沙盒隔离 `[404, 404]` 及演示改密 `403` 验证。
+  - **提交 `f71829c`（基线 `944cbb0`，2 个文件）**：针对终审批 1 提出的跨轮次游标饥饿边界，在 `cleanup-expired.ts` 新增 `startCursor`/`nextCursor` 跨轮游标与回绕机制，在 `cleanup.test.ts` 补齐非法游标拒绝、跨两轮续扫回绕与第二批失败回滚回归测试。
+- **终审结论（零 P0 / 零 P1）**：
+  - 全部 5 批独立只读 Codex 终审（覆盖 `944cbb0` 全 15 文件与 `f71829c` 2 文件）均确认 **0 P0 / 0 P1**（仅留不阻断交付的若干可选 P2 测试边界建议，均已记录）。
+- **最终验证证据**：
+  - `npm.cmd test`：**252/252** 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 107 模块，1.52s）：退出 0；
+  - `node docs/api/generate.mjs` + `git diff --exit-code docs/api/openapi.json`：44 操作 / 541 引用无漂移；
+  - 临时隔离 Vite（`127.0.0.1:58170`，测后 `PORT_58170_LISTEN=0`）连续跑通全部 **7 套隔离 Playwright 回归**（`pwa-mobile-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`、`ui-polish-ux-ui.py`）：全部退出 0；
+  - 本地真实 API（`127.0.0.1:3001`，临时注入 `DEMO_MODE_ENABLED=true`）+ 前端（`127.0.0.1:5174`）连真库 `heji_dev`（保留虚构数据、不清库，测后 `PORT_3001_LISTEN=0`、`PORT_5174_LISTEN=0`）跑通 `tests/web/real-e2e-ui3.py`：**11/11 全通过**（`runTag: 1797254348-615b91`）。
+- **客观未在本机覆盖项**：Windows 开发机未安装 `nginx` 与 `docker`，生产 `nginx -t`、Docker Compose 实机构建、GitHub Actions 云端 Runner 首次运行及物理手机/实体打印机需在对应外部环境完成。
 
 ## 每项任务的执行记录
 

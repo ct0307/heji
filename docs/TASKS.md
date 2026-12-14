@@ -442,6 +442,30 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 - 40 张四主题对照截图：生成至仓库外系统临时目录 `C:\Users\chentao\AppData\Local\Temp\heji-t284-vvaa6qwu`（`40 PNG OK`，零告警、零邀请链接、零横向溢出），覆盖 `a/b/c/d` × `390/1440px` × `overview/expenses/settlement/reports/members`。实际目检 13 张跨四主题/双宽度/五页代表图（`expenses-390-{a,b,c,d}`、`overview-390-a`、`settlement-390-d`、`reports-390-c`、`members-390-d`、`overview-1440-b`、`expenses-1440-c`、`settlement-1440-a`、`reports-1440-d`、`members-1440-a`），确认五检查面（入口与邀请、总览/明细/700-701 导航、新建/编辑/空/错草稿、结算/统计/成员排版、四主题深浅对比与焦点/同步）证据齐全且无遮挡或乱序。
 - 审查与未覆盖项：因 Codex 五小时额度限制，经用户授权由 Antigravity 代为完成 T27–T28 实施、阶段验收与截图复核，尚未经独立只读 Codex Reviewer 对 `5f8b793..6e63010` 全部改动文件（`apps/web/src/appearance.css`、`apps/web/src/components/{ExpensePanel,ExpenseModal,ExpenseDrawer}.vue`、`tests/web/{ui-polish-ux-ui,expense-quick-entry-ui}.py`）审查签字，故 T27、T28 及全部子项均保持 `待审查`；全部浏览器回归均基于无头 Chromium 与模拟 API/WS，不构成生产上线、实体手机或真实 MySQL 数据库验收。
 
+#### 阶段一基线加固与真库闭环补充记录（2026-12-14，待审查）
+
+- 提交 `820144a`：定位并根治 `T5 b/390` 偶发 `AssertionError`（`UiModal`/`UiDrawer` CSS 入场 `translateY` 动画帧亚像素浮点舍入致 `43.99997px < 44`），改以 `getAnimations({ subtree: true })` 条件等待，15 轮 `b/390` 压测由 6/15 失败降至 **0/15**；同步修复 390px 总览「最近开销」垫付人孤字换行。
+- 提交 `cccc40c`：新增并跑通 [real-e2e-ui3.py](../tests/web/real-e2e-ui3.py)（UI 3.0 + 真实本地 API `3001` + 真实 MySQL `heji_dev`，`runTag: 1797227920-017c6d`，**8/8 全通过**）；实测期间捕获并根治 [ExpenseDrawer.vue](../apps/web/src/components/ExpenseDrawer.vue) `watch(() => [...])` 在真实 `/ws` 刷新 `book.value` 时静默覆盖用户草稿并绕过 `If-Match 412` 的 P1 缺陷（同步修正 [OverviewPanel.vue](../apps/web/src/components/OverviewPanel.vue)）。待 `14:37` Codex 额度恢复后一并对 `5f8b793..cccc40c` 补跑独立只读审查。
+
+## 生产上线与简历级体验（阶段二，T29–T40）
+
+已获用户确认（决策 `1A + 2A + 3A + 4A`）：`@demo.heji.invalid` 零迁移演示沙盒、单机 Linux Docker Compose + Nginx + Let's Encrypt 形态、全量 `T29 → T40` 串行交付。涉及外部依赖、数据库迁移、CI/CD 或生产部署时仍按 `AGENTS.md` 逐项确认。
+
+| 任务 | 模块 | 状态 | 范围与验收摘要 |
+| :---: | :---: | :---: | --- |
+| T29 | 生产运维 | 待执行 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
+| T30 | 生产运维 | 待执行 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
+| T31 | 生产运维 | 待执行 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
+| T32 | 生产运维 | 待执行 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
+| T33 | 生产运维 | 待执行 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
+| T34 | 体验升级 | 待执行 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
+| T35 | 体验升级 | 待执行 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
+| T36 | 体验升级 | 待执行 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
+| T37 | 体验升级 | 待执行 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`）。 |
+| T38 | 体验升级 | 待执行 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单。 |
+| T39 | 工程门面 | 待执行 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 4 套 Playwright 隔离回归，需实施前确认）。 |
+| T40 | 工程门面 | 待执行 | 面向工程师/面试官的新版 `README.md` 与全链路真库+隔离回归终验封板。 |
+
 ## 每项任务的执行记录
 
 完成任务后由 Writer 更新对应状态和记录：基线提交、改动文件、验证命令及结果、Reviewer 结论、遗留问题。Reviewer 报告 P0/P1 时保持 `待执行` 或 `进行中`，修复后重新审查；只有零 P0/P1 且验收证据齐全时才能标记 `完成`。

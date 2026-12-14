@@ -20,6 +20,7 @@ test('GitHub Actions CI 工作流遵循最小权限、--ignore-scripts、全量�
   assert.doesNotMatch(yml, /['"]?continue-on-error['"]?\s*:\s*['"]?true\b/i);
   assert.match(yml, /\bpush:/);
   assert.match(yml, /\bpull_request:/);
+  assert.match(yml, /runs-on:\s*ubuntu-24\.04/);
   assert.match(yml, /node-version:\s*['"]?24['"]?/);
   assert.match(yml, /cache:\s*['"]?npm['"]?/);
 

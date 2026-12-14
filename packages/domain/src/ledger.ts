@@ -76,11 +76,11 @@ function allocateLargestRemainder(
       remainder: numerator % totalWeight,
     };
   });
-  const leftover = Number(amount - base.reduce((sum, item) => sum + item.floor, 0n));
+  const leftover = amount - base.reduce((sum, item) => sum + item.floor, 0n);
   const winners = new Set(
     [...base]
       .sort((a, b) => (b.remainder > a.remainder ? 1 : b.remainder < a.remainder ? -1 : compareId(a.memberId, b.memberId)))
-      .slice(0, leftover)
+      .filter((_, index) => BigInt(index) < leftover)
       .map((item) => item.memberId),
   );
   return base.map((item) => ({

@@ -17,6 +17,7 @@ const newPassword = ref('');
 const confirmPassword = ref('');
 const passBusy = ref(false);
 const passError = ref('');
+const anyBusy = computed(() => nameBusy.value || passBusy.value);
 
 watch(
   () => props.open,
@@ -32,12 +33,16 @@ watch(
 );
 
 function handleClose() {
-  if (nameBusy.value || passBusy.value) return;
+  if (anyBusy.value) return;
+  currentPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  passError.value = '';
   emit('close');
 }
 
 async function saveDisplayName() {
-  if (nameBusy.value) return;
+  if (anyBusy.value) return;
   const trimmed = displayName.value.trim();
   if (!trimmed || trimmed.length > 40) {
     nameError.value = '昵称不能为空且不能超过 40 个字符';
@@ -57,7 +62,7 @@ async function saveDisplayName() {
 }
 
 async function savePassword() {
-  if (passBusy.value || isDemoUser.value) return;
+  if (anyBusy.value || isDemoUser.value) return;
   if (!currentPassword.value) {
     passError.value = '请输入原密码';
     return;
@@ -93,7 +98,7 @@ async function savePassword() {
     title="账号设置"
     max-width="460px"
     :mobile-sheet="true"
-    :locked="nameBusy || passBusy"
+    :locked="anyBusy"
     @request-close="handleClose"
   >
     <div class="account-settings-sections">
@@ -106,12 +111,12 @@ async function savePassword() {
             type="text"
             maxlength="40"
             autocomplete="nickname"
-            :disabled="nameBusy"
+            :disabled="anyBusy"
             required
           >
         </label>
         <p v-if="nameError" class="error" role="alert">{{ nameError }}</p>
-        <button type="submit" class="primary account-settings-btn" :disabled="nameBusy">
+        <button type="submit" class="primary account-settings-btn" :disabled="anyBusy">
           {{ nameBusy ? '正在保存…' : '保存昵称' }}
         </button>
       </form>
@@ -133,7 +138,7 @@ async function savePassword() {
             type="password"
             autocomplete="current-password"
             maxlength="128"
-            :disabled="passBusy"
+            :disabled="anyBusy"
             required
           >
         </label>
@@ -145,7 +150,7 @@ async function savePassword() {
             autocomplete="new-password"
             minlength="10"
             maxlength="128"
-            :disabled="passBusy"
+            :disabled="anyBusy"
             required
           >
         </label>
@@ -157,12 +162,12 @@ async function savePassword() {
             autocomplete="new-password"
             minlength="10"
             maxlength="128"
-            :disabled="passBusy"
+            :disabled="anyBusy"
             required
           >
         </label>
         <p v-if="passError" class="error" role="alert">{{ passError }}</p>
-        <button type="submit" class="secondary account-settings-btn" :disabled="passBusy">
+        <button type="submit" class="secondary account-settings-btn" :disabled="anyBusy">
           {{ passBusy ? '正在更新…' : '更新密码' }}
         </button>
       </form>

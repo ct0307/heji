@@ -134,14 +134,16 @@ async def run_suite(origin):
                             # 正确更新密码并验证 CSRF 轮换：关闭后再次保存昵称应携带新 CSRF
                             await dialog.get_by_label("原密码").fill("OldStrongPass!2026")
                             await dialog.get_by_role("button", name="更新密码").click()
-                            await expect(dialog.get_by_role("dialog")).to_have_count(0)
+                            await expect(dialog).to_have_count(0)
                             await expect(page.locator(".toast-item", has_text="密码已更新")).to_be_visible()
                             await expect(trigger).to_be_focused()
 
                             await trigger.click()
                             await page.get_by_role("button", name="账号设置").click()
                             await dialog.get_by_label("显示昵称（1–40 字）").fill("轮换后昵称")
-                            await dialog.get_by_role("button", name="保存昵称").click()
+                            async with page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith("/api/v1/auth/me")) as patch_resp:
+                                await dialog.get_by_role("button", name="保存昵称").click()
+                            assert (await patch_resp.value).status == 200
                             assert api.name_calls[-1]["csrf"] == "mock-csrf-rotated"
                         else:
                             await page.keyboard.press("Escape")

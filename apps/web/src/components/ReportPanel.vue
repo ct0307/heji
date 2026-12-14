@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MemberAvatar from './ui/MemberAvatar.vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api } from '../api.ts';
 import { categoryNames, money } from '../finance.ts';
 import { summarizeBalanceConservation } from '../export-statement.ts';
@@ -37,7 +37,12 @@ const periodLabel = computed(() =>
 );
 const name = (id: string) => props.members.find((x) => x.id === id)?.displayName ?? '历史成员';
 const conservation = computed(() => summarizeBalanceConservation(props.snapshot.balances));
-const printedAt = computed(() => new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC');
+const formatPrintTime = () => new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+const printedAt = ref(formatPrintTime());
+const loadedRefreshNumber = ref<number | null>(null);
+const canPrintStatement = computed(() =>
+  !loading.value && Boolean(report.value) && !error.value && loadedRefreshNumber.value === props.refreshNumber,
+);
 
 const highestShare = computed(() =>
   report.value?.ranking.reduce((highest, item) => {
@@ -106,6 +111,7 @@ function selectPreset(preset: NonNullable<typeof activePreset.value>) {
 
 async function load() {
   const current = ++sequence;
+  const targetRefresh = props.refreshNumber;
   loading.value = true;
   error.value = '';
   try {
@@ -113,7 +119,10 @@ async function load() {
     if (applied.from) query.set('from', applied.from);
     if (applied.to) query.set('to', applied.to);
     const result = await api<ReportDto>('/books/' + props.bookId + '/reports?' + query);
-    if (current === sequence) report.value = result;
+    if (current === sequence) {
+      report.value = result;
+      loadedRefreshNumber.value = targetRefresh;
+    }
   } catch (cause) {
     if (current === sequence) error.value = cause instanceof Error ? cause.message : '无法加载统计';
   } finally {
@@ -138,11 +147,24 @@ function reset() {
   void load();
 }
 
-function printStatement() {
+function onBeforePrint() {
+  printedAt.value = formatPrintTime();
+}
+
+async function printStatement() {
+  if (!canPrintStatement.value) return;
+  printedAt.value = formatPrintTime();
+  await nextTick();
   if (typeof window !== 'undefined') window.print();
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  if (typeof window !== 'undefined') window.addEventListener('beforeprint', onBeforePrint);
+});
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('beforeprint', onBeforePrint);
+});
 watch(() => props.refreshNumber, () => load());
 </script>
 
@@ -158,7 +180,7 @@ watch(() => props.refreshNumber, () => load());
       <button
         type="button"
         class="secondary report-print-btn no-print"
-        :disabled="loading || !report"
+        :disabled="!canPrintStatement"
         @click="printStatement"
       >
         打印 / 存为 PDF 对账单
@@ -280,7 +302,9 @@ watch(() => props.refreshNumber, () => load());
           <h2>全账本净余额守恒表</h2>
           <p class="muted small">锚定账本财务版本：v{{ snapshot.financialVersion }} · 独立于上方消费期间筛选</p>
         </div>
-        <span class="status-pill">合计校验：¥{{ money(conservation.balanceFen) }}</span>
+        <span class="status-pill">
+          {{ conservation.isConserved ? `守恒校验通过 · 合计：¥${money(conservation.balanceFen)}` : '守恒校验异常：借贷/收付不平衡，请刷新核对' }}
+        </span>
       </div>
       <table class="print-balance-table">
         <thead>

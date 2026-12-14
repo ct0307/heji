@@ -81,6 +81,7 @@ export function createM1Router(store: M1Store|undefined,options: M1Options,finan
     if(options.registrationMode==='closed')throw new ApiFault(403,'REGISTRATION_CLOSED','当前暂未开放新用户注册');
     await limit(req,'register',20);
     const input=identityInput(req.body,true), sid=newToken();
+    if(isDemoEmail(input.email))throw new ApiFault(422,'INVALID_INPUT','该保留域名仅供系统体验沙盒使用');
     const user: User={id:randomUUID(),email:input.email,displayName:input.displayName};
     await getStore().register({...user,passwordHash:await hashPassword(input.password)},tokenHash(context.sid),tokenHash(sid));
     setCookie(res,sid);res.location('/api/v1/auth/me').status(201).json({data:{user,csrfToken:csrfFor(sid)}});

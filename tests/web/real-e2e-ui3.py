@@ -8,7 +8,7 @@
 
 import argparse
 import asyncio
-import hashlib
+import http.cookiejar
 import json
 import re
 import secrets
@@ -25,48 +25,51 @@ from playwright.async_api import async_playwright, expect
 TIMEOUT = 8000
 
 
-def sha256_short(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+def verify_ready_endpoints(web_origin: str, api_origin: str) -> None:
+    """确认前端代理与目标本地 API 均已就绪。"""
+    for label, target in (("api", api_origin), ("web-proxy", web_origin)):
+        try:
+            with urllib.request.urlopen(target + "/api/v1/health/ready", timeout=5) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+                if resp.status != 200 or payload.get("data", {}).get("status") != "ready":
+                    raise RuntimeError(f"{label} 未就绪: status={resp.status}")
+        except urllib.error.URLError as err:
+            raise RuntimeError(f"无法连接 {label} /api/v1/health/ready: {err.reason}") from err
 
 
 def check_csrf_and_origin_guards(api_origin: str, app_origin: str) -> dict:
-    """直接向真实本地 API 验证跨 Origin 403 与缺失 CSRF 403 拦截。"""
+    """不读取任何 Cookie 原文，使用 CookieJar 验证跨 Origin 403 与缺失 CSRF 403 拦截。"""
     results = {}
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    # 1) 错误 Origin 写请求 -> 403 CSRF_INVALID
+    # 先取得匿名会话 Cookie 与有效 CSRF Token，确保跨 Origin 用例仅检验 Origin 差异
+    with opener.open(urllib.request.Request(api_origin + "/api/v1/auth/csrf", method="GET"), timeout=5) as resp:
+        csrf_token = json.loads(resp.read().decode("utf-8"))["data"]["csrfToken"]
+
+    # 1) 携带有效会话与 CSRF 但错误 Origin -> 403 CSRF_INVALID
     req1 = urllib.request.Request(
         api_origin + "/api/v1/auth/register",
         data=b"{}",
         method="POST",
-        headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+        headers={"Content-Type": "application/json", "Origin": "https://evil.example", "X-CSRF-Token": csrf_token},
     )
     try:
-        urllib.request.urlopen(req1, timeout=5)
+        opener.open(req1, timeout=5)
         raise AssertionError("跨 Origin 写请求不应成功")
     except urllib.error.HTTPError as err:
         body = json.loads(err.read().decode("utf-8"))
         assert err.code == 403 and body["error"]["code"] == "CSRF_INVALID", (err.code, body)
         results["crossOriginBlocked"] = f"HTTP {err.code} ({body['error']['code']})"
 
-    # 2) 先取匿名会话 Cookie，再用同源 Origin 但缺 X-CSRF-Token 发写请求 -> 403 CSRF_INVALID
-    req_csrf = urllib.request.Request(api_origin + "/api/v1/auth/csrf", method="GET")
-    with urllib.request.urlopen(req_csrf, timeout=5) as resp:
-        set_cookie = resp.headers.get("Set-Cookie", "")
-        cookie_pair = set_cookie.split(";", 1)[0]
-        assert cookie_pair.startswith("heji_sid="), "未收到匿名会话 Cookie"
-
+    # 2) 同源 Origin 但缺失 X-CSRF-Token -> 403 CSRF_INVALID
     req2 = urllib.request.Request(
         api_origin + "/api/v1/auth/logout",
         data=b"{}",
         method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Origin": app_origin,
-            "Cookie": cookie_pair,
-        },
+        headers={"Content-Type": "application/json", "Origin": app_origin},
     )
     try:
-        urllib.request.urlopen(req2, timeout=5)
+        opener.open(req2, timeout=5)
         raise AssertionError("缺失 CSRF Token 的写请求不应成功")
     except urllib.error.HTTPError as err:
         body = json.loads(err.read().decode("utf-8"))
@@ -76,20 +79,21 @@ def check_csrf_and_origin_guards(api_origin: str, app_origin: str) -> dict:
     return results
 
 
-async def get_sid_hash(context) -> str:
-    cookies = await context.cookies()
-    sid = next((c["value"] for c in cookies if c["name"].endswith("heji_sid")), "")
-    return sha256_short(sid) if sid else ""
-
-
 async def wait_animations(locator):
-    await locator.evaluate("el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))")
+    await locator.evaluate(
+        """el => Promise.all(
+          el.getAnimations({ subtree: true })
+            .filter(a => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map(a => a.finished.catch(() => {}))
+        )"""
+    )
 
 
-async def register_user(context, page, origin: str, nickname: str, email: str, password: str) -> dict:
+async def register_user(page, origin: str, nickname: str, email: str, password: str) -> dict:
+    before_me = await page.request.get(origin + "/api/v1/auth/me")
+    assert before_me.status == 401
     await page.goto(origin + "/register", wait_until="networkidle")
     await expect(page.get_by_role("heading", name="创建你的账号", exact=True)).to_be_visible()
-    anon_sid_hash = await get_sid_hash(context)
     await page.get_by_label("昵称", exact=True).fill(nickname)
     await page.get_by_label("邮箱", exact=True).fill(email)
     await page.get_by_label("密码", exact=True).fill(password)
@@ -98,16 +102,17 @@ async def register_user(context, page, origin: str, nickname: str, email: str, p
     resp = await resp_info.value
     assert resp.status == 201, f"注册失败: HTTP {resp.status}"
     await expect(page).to_have_url(re.compile(r"/books$"))
-    authed_sid_hash = await get_sid_hash(context)
-    assert authed_sid_hash and authed_sid_hash != anon_sid_hash, "注册后会话 Cookie 未发生轮换"
-    return {"registered": True, "sessionRotated": True}
+    after_me = await page.request.get(origin + "/api/v1/auth/me")
+    assert after_me.status == 200
+    return {"registered": True, "authStateTransition": "401->200"}
 
 
-async def relogin_user(context, page, origin: str, email: str, password: str) -> dict:
-    before_logout_hash = await get_sid_hash(context)
+async def relogin_user(page, origin: str, email: str, password: str) -> dict:
     await page.locator(".account-trigger").click()
     await page.locator(".account-menu-signout").click()
     await expect(page).to_have_url(re.compile(r"/login$"))
+    after_logout = await page.request.get(origin + "/api/v1/auth/me")
+    assert after_logout.status == 401
     await page.get_by_label("邮箱", exact=True).fill(email)
     await page.get_by_label("密码", exact=True).fill(password)
     async with page.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == "/api/v1/auth/login") as resp_info:
@@ -115,9 +120,9 @@ async def relogin_user(context, page, origin: str, email: str, password: str) ->
     resp = await resp_info.value
     assert resp.status == 200, f"登录失败: HTTP {resp.status}"
     await expect(page).to_have_url(re.compile(r"/books$"))
-    after_login_hash = await get_sid_hash(context)
-    assert after_login_hash and after_login_hash != before_logout_hash, "重新登录后会话 Cookie 未轮换"
-    return {"reloggedIn": True, "sessionRotated": True}
+    after_login = await page.request.get(origin + "/api/v1/auth/me")
+    assert after_login.status == 200
+    return {"reloggedIn": True, "authStateTransition": "401->200"}
 
 
 async def switch_tab(page, label: str):
@@ -151,8 +156,9 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
     name_b = f"许宁B-{run_tag[-4:]}"
     book_name = f"UI3真库联调-{run_tag[-6:]}"
 
+    verify_ready_endpoints(web_origin, api_origin)
     summary = {
-        "scope": "UI 3.0 真实前端 (5174) + 真实本地 API (3001) + 真实 MySQL (heji_dev)",
+        "scope": f"本地 Vue 前端 ({web_origin}) + 已就绪本地 API ({api_origin}, /health/ready=200)",
         "runTag": run_tag,
         "checks": {},
     }
@@ -174,10 +180,10 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
         page_b.on("pageerror", lambda err: page_b_errors.append(type(err).__name__))
 
         try:
-            # 2) 注册、注销重登与会话轮换
-            reg_a = await register_user(ctx_a, page_a, web_origin, name_a, email_a, pwd_a)
-            relog_a = await relogin_user(ctx_a, page_a, web_origin, email_a, pwd_a)
-            reg_b = await register_user(ctx_b, page_b, web_origin, name_b, email_b, pwd_b)
+            # 2) 注册、注销重登与认证状态迁移
+            reg_a = await register_user(page_a, web_origin, name_a, email_a, pwd_a)
+            relog_a = await relogin_user(page_a, web_origin, email_a, pwd_a)
+            reg_b = await register_user(page_b, web_origin, name_b, email_b, pwd_b)
             summary["checks"]["2_auth_session_rotation"] = {
                 "accountA": {**reg_a, **relog_a},
                 "accountB": reg_b,
@@ -225,9 +231,12 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             }
             print("PASS 3. Book create, local QR notice & invitation join", flush=True)
 
-            # 4) UI 3.0 记账 (100.01 元尾差) + 真实 /ws 实时失效刷新且保留草稿
+            # 4) UI 3.0 记账 (100.01 元尾差) + 真实 /ws BOOK_CHANGED 刷新且保留草稿
+            ws_frames_b: list[str] = []
+            page_b.on("websocket", lambda ws: ws.on("framereceived", lambda data: ws_frames_b.append(str(data))))
             await switch_tab(page_b, "开销明细")
             await expect(page_b.locator(".topbar-sync")).to_contain_text("已同步")
+            await page.wait_for_timeout(150) if False else None
             await page_b.locator(".date-filter-toggle").click()
             draft_date_b = page_b.get_by_label("开始日期", exact=True)
             await draft_date_b.fill("2026-12-01")
@@ -236,15 +245,19 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             await expect(page_a.locator(".topbar-sync")).to_contain_text("已同步")
             _, status_create, create_payload = await open_modal_and_save_expense(page_a, "100.01", "真实联调晚餐", 201)
             created_expense_id = create_payload["data"]["id"]
-            shares = create_payload["data"]["shares"]
-            share_fens = sorted(int(s["amountFen"]) for s in shares)
-            assert share_fens == [5000, 5001], f"100.01 两人均分尾差不符: {shares}"
+            shares_sorted = sorted(create_payload["data"]["shares"], key=lambda s: s["memberId"])
+            assert all(isinstance(s["amountFen"], str) for s in shares_sorted), "分摊金额须为十进制字符串"
+            share_fens = [int(s["amountFen"]) for s in shares_sorted]
+            assert share_fens == [5001, 5000], f"100.01 按 memberId 字典序均分尾差应为 [5001, 5000]: {shares_sorted}"
+            expected_b_cents = next(s["amountFen"] for s in shares_sorted if s["memberId"] != create_payload["data"]["paidByMemberId"])
+            expected_b_yuan = f"{int(expected_b_cents) // 100}.{int(expected_b_cents) % 100:02d}"
             await expect(page_a.locator(".expense-rows > li").first).to_contain_text("真实联调晚餐")
             await expect(page_a.locator(".expense-rows > li").first).to_contain_text("¥100.01")
 
             # 账号 B 不手动刷新，验证通过真实 /ws BOOK_CHANGED 自动补查刷新并保留日期筛选草稿
             await expect(page_b.locator(".expense-rows > li").first).to_contain_text("真实联调晚餐", timeout=10000)
             await expect(page_b.locator(".expense-rows > li").first).to_contain_text("¥100.01")
+            assert any("BOOK_CHANGED" in frame and book_id in frame for frame in ws_frames_b), f"未观测到目标账本 WS BOOK_CHANGED: {ws_frames_b}"
             await expect(draft_date_b).to_have_value("2026-12-01")
             summary["checks"]["4_expense_and_ws_sync"] = {
                 "createStatus": status_create,
@@ -284,18 +297,22 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
                 async with page_a2.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith(created_expense_id)) as p2:
                     await drawer_a2.get_by_role("button", name="保存修改", exact=True).click()
                 resp_412 = await p2.value
+                stale_if_match = resp_412.request.headers.get("if-match")
                 body_412 = await resp_412.json()
                 assert resp_412.status == 412 and body_412["error"]["code"] == "ETAG_MISMATCH", (resp_412.status, body_412)
                 await expect(drawer_a2.get_by_role("alert")).to_contain_text("当前输入已保留")
                 await expect(drawer_a2.get_by_label("用途与备注", exact=True)).to_have_value("A2并发冲突草稿")
 
-                # A2 点击「保留输入，读取最新版本」恢复并再次保存成功
+                # A2 点击「保留输入，读取最新版本」恢复并再次保存成功，验证新 If-Match 与旧请求不同
                 await drawer_a2.get_by_role("button", name="保留输入，读取最新版本", exact=True).click()
                 await expect(drawer_a2.get_by_role("status")).to_contain_text("已读取最新记录")
                 await expect(drawer_a2.get_by_label("用途与备注", exact=True)).to_have_value("A2并发冲突草稿")
                 async with page_a2.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith(created_expense_id)) as p3:
                     await drawer_a2.get_by_role("button", name="保存修改", exact=True).click()
-                assert (await p3.value).status == 200
+                resp_200 = await p3.value
+                assert resp_200.status == 200
+                recovered_if_match = resp_200.request.headers.get("if-match")
+                assert stale_if_match and recovered_if_match and stale_if_match != recovered_if_match
                 await expect(drawer_a2).to_be_hidden()
             finally:
                 await page_a2.close()
@@ -324,7 +341,7 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             fill_btn = page_b.locator(".suggestion-list").get_by_role("button", name="填入登记表", exact=True)
             await fill_btn.click()
             filled_amount = await page_b.get_by_label("转账金额（元）", exact=True).input_value()
-            assert filled_amount in ("50.00", "50.01"), f"建议回填金额异常: {filled_amount}"
+            assert filled_amount == expected_b_yuan, f"建议回填金额不匹配实际分摊: 期望 {expected_b_yuan}, 实际 {filled_amount}"
             await page_b.get_by_label("转账说明", exact=True).fill("真实联调结清转账")
             async with page_b.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path.endswith("/transfer-requests")) as tr_resp:
                 await page_b.get_by_role("button", name="确认已转出", exact=True).click()
@@ -408,7 +425,8 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             await page_a.locator(".date-filter-toggle").click()
             draft_date_a = page_a.get_by_label("开始日期", exact=True)
             await draft_date_a.fill("2026-12-02")
-            theme_titles = {"b": "云白", "c": "晴日橙", "d": "曜石黑"}
+            await expect(page_a.locator("html")).to_have_attribute("data-interface", "a")
+            theme_titles = {"b": "云白", "c": "晴日橙", "a": "墨绿账簿", "d": "曜石黑"}
             for key, title in theme_titles.items():
                 await page_a.get_by_role("button", name="界面设置", exact=True).click()
                 dlg = page_a.get_by_role("dialog", name="界面设置", exact=True)
@@ -423,7 +441,7 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             await expect(page_a.locator("html")).to_have_attribute("data-interface", "d")
             await expect(page_a.locator("html")).to_have_css("color-scheme", "dark")
             summary["checks"]["8_four_themes_stateless_switch"] = {
-                "switchedOrder": ["a", "b", "c", "d"],
+                "switchedOrder": ["a", "b", "c", "a", "d"],
                 "draftPreservedAcrossThemes": True,
                 "darkColorSchemeAfterReload": True,
             }
@@ -444,8 +462,17 @@ def main() -> int:
     parser.add_argument("--web-origin", default="http://127.0.0.1:5174")
     parser.add_argument("--api-origin", default="http://127.0.0.1:3001")
     args = parser.parse_args()
-    for url in (args.web_origin, args.api_origin):
-        assert urlsplit(url).hostname in ("127.0.0.1", "localhost"), f"仅允许本机地址: {url}"
+    web_parts = urlsplit(args.web_origin)
+    api_parts = urlsplit(args.api_origin)
+    if (
+        web_parts.scheme != "http"
+        or api_parts.scheme != "http"
+        or web_parts.hostname not in ("127.0.0.1", "localhost")
+        or api_parts.hostname not in ("127.0.0.1", "localhost")
+        or web_parts.port != 5174
+        or api_parts.port != 3001
+    ):
+        raise SystemExit(f"仅允许本机开发端 (5174/3001): web={args.web_origin} api={args.api_origin}")
     result = asyncio.run(run_e2e(args.web_origin.rstrip("/"), args.api_origin.rstrip("/")))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

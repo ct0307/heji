@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
     <main id="content" class="journal-main" tabindex="-1">
       <div v-if="session.user && isDemoUser" class="demo-mode-banner" role="status">
         <AppIcon name="info" :size="16" />
-        <span>体验模式 · 当前为隔离演示账本，数据将在 2 小时后自动清理</span>
+        <span>体验模式 · 当前为隔离演示账本，临时数据将在过期后定期自动清理</span>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <RouterView />

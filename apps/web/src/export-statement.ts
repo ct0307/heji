@@ -25,7 +25,7 @@ export interface ConservationSummary {
   isConserved: boolean;
 }
 
-const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX_RE = /^(?:[\t\r\n]|[ ]*[=+\-@])/;
 const NEEDS_QUOTES_RE = /[",\r\n]/;
 
 /** 防公式注入（前置单引号）并按 RFC 4180 规范转义 CSV 单元格。 */
@@ -64,7 +64,8 @@ export function buildCsvFilename(bookName: string, now = new Date()): string {
 
 export function buildExpensesCsv(input: ExpensesCsvInput): string {
   const exportedAt = (input.exportedAt ?? new Date()).toISOString();
-  const memberName = (id: string) => input.members.find((m) => m.id === id)?.displayName ?? '历史成员';
+  const memberById = new Map(input.members.map((m) => [m.id, m.displayName]));
+  const memberName = (id: string) => memberById.get(id) ?? '历史成员';
   const scopeNote = input.hasMore
     ? `已加载 ${input.rows.length} 笔（仅含当前已加载分页，仍有未加载历史记录，非全库导出）`
     : `已加载 ${input.rows.length} 笔（当前筛选条件已全部加载）`;

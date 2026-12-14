@@ -82,19 +82,21 @@ export function createGracefulShutdown(options: GracefulShutdownOptions): (signa
       logger?.info('server.draining', { signal, inFlight });
 
       let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        logger?.error('server.shutdown_timeout', { signal, inFlight });
-        server.closeAllConnections?.();
-        exit(1);
-      }, timeoutMs);
-      timer.unref?.();
+      let timer: ReturnType<typeof setTimeout> | undefined;
 
       try {
         if (drainDelayMs > 0) {
           await new Promise<void>((resolve) => setTimeout(resolve, drainDelayMs));
         }
-        if (timedOut) return;
+
+        // Start teardown timeout only after LB drain window so valid DRAIN_DELAY_MS <= 30s never trips exit(1).
+        timer = setTimeout(() => {
+          timedOut = true;
+          logger?.error('server.shutdown_timeout', { signal, inFlight });
+          server.closeAllConnections?.();
+          exit(1);
+        }, timeoutMs);
+        timer.unref?.();
 
         await closeRealtime?.();
         if (timedOut) return;
@@ -124,10 +126,10 @@ export function createGracefulShutdown(options: GracefulShutdownOptions): (signa
         if (timedOut) return;
         logger?.info('server.pool_closed', { signal });
 
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         exit(0);
       } catch (error) {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         if (timedOut) return;
         logger?.error('server.shutdown_failed', { signal, error });
         server.closeAllConnections?.();

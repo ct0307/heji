@@ -453,16 +453,16 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 | 任务 | 模块 | 状态 | 范围与验收摘要 |
 | :---: | :---: | :---: | --- |
-| T29 | 生产运维 | 待审查 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测。 |
-| T30 | 生产运维 | 待审查 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关。 |
-| T31 | 生产运维 | 待审查 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表。 |
-| T32 | 生产运维 | 待审查 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验。 |
-| T33 | 生产运维 | 待审查 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册。 |
-| T34 | 体验升级 | 待审查 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理）。 |
-| T35 | 体验升级 | 待审查 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗。 |
-| T36 | 体验升级 | 待审查 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配。 |
-| T37 | 体验升级 | 待审查 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`）。 |
-| T38 | 体验升级 | 待审查 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r` 转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单。 |
+| T29 | 生产运维 | 待复审 | `/healthz` & `/readyz` 别名、停机 `draining` 摘流优雅退出、零依赖结构化脱敏 JSON 日志与单测（P1/P2 已修）。 |
+| T30 | 生产运维 | 待复审 | `HOST` 与可信代理配置、防伪造 `X-Forwarded-For` 单测、单用户账本/单账本邀请配额与注册熔断开关（P2 已修）。 |
+| T31 | 生产运维 | 待复审 | 过期非财务表（`sessions`/`invitations`/`idempotency_records`/`rate_limits`）分批限流清理脚本（`--plan`/`--apply`），不动财务事实表（P1/P2 已修）。 |
+| T32 | 生产运维 | 待复审 | 生产 Nginx 模板（TLS 1.2/1.3、`/ws`、注册/登录/邀请限流、HSTS/CSP/Referrer-Policy/X-Frame-Options）与 `nginx -t` 校验（P1/P2 已修）。 |
+| T33 | 生产运维 | 待复审 | 多阶段非 root `Dockerfile`、`.dockerignore`、`docker-compose.prod.yml`（`mysql:8`+`api`+`nginx`+`healthcheck`）与部署运维手册（P1/P2 已修）。 |
+| T34 | 体验升级 | 待复审 | 登录页「一键体验演示账本」隔离沙盒（`DEMO_MODE_ENABLED`、`@demo.heji.invalid` 独立临时账号与预置多成员账本、定时自动清理，P1/P2 已修）。 |
+| T35 | 体验升级 | 待复审 | 修改昵称（`PATCH /auth/me`）与修改密码（`POST /auth/password` 强制吊销旧会话与 `/ws`、轮换 Cookie）及前端设置弹窗（P2/P3 已修）。 |
+| T36 | 体验升级 | 待复审 | PWA Manifest、图标、四主题动态 `theme-color` 及移动端/iOS Safari 日期输入与软键盘底栏适配（P2/P3 已修）。 |
+| T37 | 体验升级 | 待复审 | 按份数/权重与按百分比分摊（纯领域 `BigInt` 最大余数法 + 10,000 组性质测试 + `ExpenseModal` 接入，保存固化为 `EXACT`，P2/P3 已修）。 |
+| T38 | 体验升级 | 待复审 | 防公式注入 CSV 导出（UTF-8 BOM + `= + - @ \t \r \n` 含前导空白转义 + `hasMore` 提示）与 `@media print` 锚定 `financialVersion` PDF 对账单（P1/P2 已修）。 |
 | T39 | 工程门面 | 待执行 | GitHub Actions CI 工作流（单测 + typecheck/build + OpenAPI 无漂移 + 4 套 Playwright 隔离回归，需实施前确认）。 |
 | T40 | 工程门面 | 待执行 | 面向工程师/面试官的新版 `README.md` 与全链路真库+隔离回归终验封板。 |
 
@@ -594,6 +594,23 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - 隔离 Vite（`127.0.0.1:58169`，测后已关闭）下连续跑通全部 7 套 Playwright 回归（`ui-polish-ux-ui.py` 含 `t38_export_and_print` 空状态/BOM/公式注入/分页警示/`emulate_media(print)` 隐藏导航并显示 `v` 版本及 `¥0.00` 守恒行、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`pwa-mobile-ui.py`）全部退出 0；
   - `python -X utf8 -m py_compile tests/web/ui-polish-ux-ui.py` 与 `git diff --check`：退出 0。
 - 审查与未覆盖项：尚未运行 Codex 独立只读审查；未连接物理打印机验证 PDF 实体纸张排版，零后端/SQL 改动。
+
+### 审查发现修复与复审阻塞记录（2026-12-14，待复审）
+
+- **初审结果**：通过 `invoke-codex.ps1 -Action review` 对 `5f8b793..cccc40c` 及 T29–T38 完成 11 轮独立只读审查，捕获并逐项修复全部已确认 P1/P2：
+  - **阶段一 `real-e2e-ui3.py` & `expense-quick-entry-ui.py`**：移除 `Set-Cookie`/`context.cookies()` 读取改用 `HTTPCookieProcessor` 独立验证 Origin 与认证状态迁移、显式校验本地 `5174/3001` 与 `/health/ready=200`、核对 `/ws` `BOOK_CHANGED` 帧与 `If-Match` 头及 `memberId` 字典序 `[5001, 5000]` 尾差、过滤无限循环动画；
+  - **T29**：`shutdown.ts` 将 `timeoutMs` 计时移至 `drainDelayMs` 之后、404/未匹配路由统一记录 `'UNMATCHED'`、`sendReady()` 查库后再检 `isDraining()`、`logger.emit` 防止调用方覆盖保留字段；
+  - **T30**：`runtime-config.ts` 支持混写 IPv4 尾部的 IPv6 CIDR 解析并拒绝 `/` 后空掩码与逗号空条目、更新 OpenAPI 注册优先级描述；
+  - **T31**：`mainCleanup('--apply')` 强制要求 `HEJI_ALLOW_CLEANUP=yes`、`runCleanup` 非 `'plan'|'apply'` 立即 fail-closed 抛错、增加 `batchPauseMs` 间隔限流与 `possiblyRemaining` 标记；
+  - **T32**：修正 `heji-prod.conf.template` 非法 `10r/h` 为合法 `1r/m`（`burst=10`）、补全 `deploy/README.md` snippets 复制步骤与逐 location `security-headers.conf` 断言；
+  - **T33**：`Dockerfile` 将 `NODE_ENV=production` 从 `base` 移至 `deps-prod`/`api` 并显式 `--include=dev` 安装前端构建依赖、`docker-compose.prod.yml` 移除 MySQL 8.4 已废弃参数、改用 `SELECT 1` 与前后端双网络隔离、`.dockerignore` 增加 `**/.env` 与 `**/.env.*`、`deploy/README.md` 规范受控迁移与 `pipefail`+`--no-tablespaces` 原子备份；
+  - **T34**：`/auth/register` 拒绝保留域 `@demo.heji.invalid`、`MysqlM1Store` 在邀请预览/加入强制双向隔离（`403 DEMO_ISOLATION`）、`cleanupExpiredDemoSandboxes` 全程放入事务 `FOR UPDATE` 锁定复检后再删、`App.vue` 体验横幅改准确表达“过期后定期自动清理”；
+  - **T35**：`api.ts` `changePassword` 成功递增 `sessionGeneration`、`AccountSettingsModal.vue` 两表单共用 `anyBusy` 并关闭清空密码字段、`mysql-store.ts` 先锁 `users` 行再锁 `sessions` 防并发死锁；
+  - **T36**：`viewport.ts` 识别 `scale > 1.05` 双指缩放防误隐底栏、`UiModal.vue` 居中弹窗同步避让 `--kb-inset`、单测校验 PNG `IHDR` 宽高、Playwright 注入真实 `visualViewport` 事件链校验；
+  - **T37**：`ledger.ts` 去除 `Number(leftover)` 保持纯 `BigInt`、`ExpenseModal.vue` 修复小数份数 `.padStart(3, '0')` 前导零与切换模式保留清空草稿、使用 `Map` 预索引；
+  - **T38**：`ReportPanel.vue` 绑定 `loadedRefreshNumber` 与 `error` 守卫禁止错配版本打印、即时更新 `printedAt` 并显式展示 `conservation.isConserved` 状态、`export-statement.ts` 补齐 `\n` 与前导空白公式前缀防注入与成员 `Map` 索引。
+- **修复后全量验证**：`npm.cmd test` **244/244** 通过；`npm.cmd run build` 退出 0；隔离 Vite（`127.0.0.1:58169`）下全部 **7 套 Playwright 回归**（`pwa-mobile-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`ui-polish-ux-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`）退出 0；`git diff --check` 退出 0。
+- **复审状态**：随后触发 `recheck-a-backend-infra` Codex 复审时命中 `ERROR_KIND=RATE_LIMIT`（ChatGPT Plus 额度触限暂停），故 T27–T38 保持 `待复审` 状态等待额度恢复后复审签字。
 
 ## 每项任务的执行记录
 

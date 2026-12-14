@@ -35,12 +35,28 @@ test('生产 Nginx 模板涵盖 TLS 1.2/1.3、308 跳转、/ws、入口限流及
   assert.match(conf, /ssl_protocols\s+TLSv1\.2\s+TLSv1\.3;/);
   assert.match(conf, /server_tokens\s+off;/);
 
-  assert.match(conf, /location\s+=\s+\/ws\s*\{/);
-  assert.match(conf, /proxy_set_header\s+Upgrade\s+\$http_upgrade;/);
-  assert.match(conf, /proxy_set_header\s+Connection\s+\$connection_upgrade;/);
+  const wsBlock = conf.match(/location\s+=\s+\/ws\s*\{[\s\S]*?\n\s*\}/)?.[0] ?? '';
+  assert.ok(wsBlock, '缺少 /ws location');
+  assert.match(wsBlock, /proxy_http_version\s+1\.1;/);
+  assert.match(wsBlock, /proxy_set_header\s+Upgrade\s+\$http_upgrade;/);
+  assert.match(wsBlock, /proxy_set_header\s+Connection\s+\$connection_upgrade;/);
+  assert.match(wsBlock, /proxy_read_timeout\s+1h;/);
 
-  for (const endpoint of ['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/invitations/preview', '/api/v1/auth/demo']) {
-    assert.match(conf, new RegExp(`location\\s+=\\s+${endpoint.replace(/\//g, '\\/')}\\s*\\{`));
+  const zones = [...conf.matchAll(/limit_req_zone\s+[^\n;]*rate=([^\s;]+);/g)];
+  assert.equal(zones.length, 4);
+  for (const [, rate] of zones) {
+    assert.match(rate!, /^\d+r\/[sm]$/, `Nginx 仅支持 r/s 或 r/m 速率单位，发现非法速率: ${rate}`);
+  }
+
+  for (const [endpoint, zone] of [
+    ['/api/v1/auth/register', 'heji_auth_register'],
+    ['/api/v1/auth/login', 'heji_auth_login'],
+    ['/api/v1/invitations/preview', 'heji_invite_preview'],
+    ['/api/v1/auth/demo', 'heji_demo_sandbox'],
+  ] as const) {
+    const block = conf.match(new RegExp(`location\\s+=\\s+${endpoint.replace(/\//g, '\\/')}\\s*\\{[\\s\\S]*?\\n\\s*\\}`))?.[0] ?? '';
+    assert.ok(block, `缺少限流入口 ${endpoint}`);
+    assert.match(block, new RegExp(`limit_req\\s+zone=${zone}\\b`));
   }
   assert.match(conf, /limit_req_status\s+429;/);
   assert.match(conf, /error_page\s+429\s+=\s+@json_429;/);
@@ -51,10 +67,17 @@ test('生产 Nginx 模板涵盖 TLS 1.2/1.3、308 跳转、/ws、入口限流及
   assert.ok(logLine);
   assert.doesNotMatch(logLine, /\$http_cookie|\$http_referer|\$request_uri/);
 
-  // 确认带有 add_header 的 location 都重新引入了 security-headers.conf，防止 Nginx 覆盖父级 add_header
-  const securityIncludeMatches = conf.match(/include\s+\/etc\/nginx\/snippets\/security-headers\.conf;/g) ?? [];
-  assert.ok(securityIncludeMatches.length >= 3, 'server 及带 Cache-Control 的静态 location 必须重复 include security-headers.conf');
+  // 确认 HTTPS server 块及每一个声明 add_header 的 location 块都重新引入了 security-headers.conf
+  const locations = [...conf.matchAll(/location\s+[^{]+\{[\s\S]*?\n\s*\}/g)].map((m) => m[0]);
+  const locationsWithAddHeader = locations.filter((block) => /\badd_header\b/.test(block));
+  assert.ok(locationsWithAddHeader.length >= 3);
+  for (const block of locationsWithAddHeader) {
+    assert.match(block, /include\s+\/etc\/nginx\/snippets\/security-headers\.conf;/, `子 location 覆盖 add_header 后遗漏安全头片段:\n${block}`);
+  }
+  assert.match(conf, /location\s+@json_429\s*\{[\s\S]*?include\s+\/etc\/nginx\/snippets\/security-headers\.conf;/);
+  assert.match(conf, /location\s+@json_413\s*\{[\s\S]*?include\s+\/etc\/nginx\/snippets\/security-headers\.conf;/);
 
   assert.match(readme, /nginx\s+-t/);
+  assert.match(readme, /proxy-headers\.conf/);
   assert.match(readme, /certbot|Let's Encrypt/i);
 });

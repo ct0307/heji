@@ -43,16 +43,21 @@ test('运行时配置解析支持 HOST、可信代理跳数/CIDR、配额与注�
   assert.throws(() => parseApiRuntimeConfig({ HOST: '   ' }));
   assert.throws(() => parseApiRuntimeConfig({ TRUST_PROXY_HOPS: '-1' }));
   assert.throws(() => parseApiRuntimeConfig({ TRUSTED_PROXY_CIDRS: '172.16.0.0/99' }));
+  assert.throws(() => parseApiRuntimeConfig({ TRUSTED_PROXY_CIDRS: '192.168.1.0/' }));
+  assert.throws(() => parseApiRuntimeConfig({ TRUSTED_PROXY_CIDRS: '2001:db8::/' }));
+  assert.throws(() => parseApiRuntimeConfig({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8,' }));
   assert.throws(() => parseApiRuntimeConfig({ MAX_ACTIVE_BOOKS_PER_USER: '0' }));
   assert.throws(() => parseApiRuntimeConfig({ MAX_ACTIVE_INVITATIONS_PER_BOOK: 'abc' }));
   assert.throws(() => parseApiRuntimeConfig({ REGISTRATION_MODE: 'invite-only' }));
 });
 
 test('可信代理 CIDR 与跳数校验：伪造 X-Forwarded-For 不可绕过限流', async () => {
-  const predicate = createTrustProxyPredicate(1, ['127.0.0.1/32', '172.16.0.0/12', 'fc00::/7']);
+  const predicate = createTrustProxyPredicate(1, ['127.0.0.1/32', '172.16.0.0/12', 'fc00::/7', '2001:db8::192.0.2.0/120']);
   assert.equal(predicate('127.0.0.1', 0), true);
   assert.equal(predicate('::ffff:172.18.0.5', 0), true);
   assert.equal(predicate('fd00::10', 0), true);
+  assert.equal(predicate('2001:db8::192.0.2.42', 0), true);
+  assert.equal(predicate('2001:db8::198.51.100.42', 0), false);
   assert.equal(predicate('172.18.0.5', 1), false);
   assert.equal(predicate('203.0.113.7', 0), false);
 

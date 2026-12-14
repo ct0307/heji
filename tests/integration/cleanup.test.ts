@@ -6,8 +6,10 @@ import {
   CLEANUP_TARGET_TABLES,
   IMMUTABLE_PROTECTED_TABLES,
   buildCleanupSpecs,
+  mainCleanup,
   parseCleanupArgs,
   runCleanup,
+  type CleanupMode,
 } from '../../database/scripts/cleanup-expired.ts';
 
 test('清理参数解析默认为只读 plan，禁止同时传 --plan 与 --apply 或未知参数', () => {
@@ -106,4 +108,35 @@ test('plan 模式只读估算不执行任何 DELETE；apply 模式按 LIMIT 1000
   assert.equal(remaining.sessions, 0);
   assert.equal(remaining.invitations, 0);
   assert.equal(remaining.rate_limits, 0);
+});
+
+test('runCleanup 拒绝非法模式与越界批次并支持限流间隔与 possiblyRemaining 标记', async () => {
+  let dbCalls = 0;
+  const fakeDb = {
+    async execute() {
+      dbCalls++;
+      return [{ affectedRows: BATCH_LIMIT } as ResultSetHeader, []];
+    },
+  } as unknown as Connection;
+
+  await assert.rejects(() => runCleanup(fakeDb, 'invalid' as CleanupMode));
+  await assert.rejects(() => runCleanup(fakeDb, 'apply', { maxBatchesPerTable: Number.POSITIVE_INFINITY }));
+  await assert.rejects(() => runCleanup(fakeDb, 'apply', { maxBatchesPerTable: 0 }));
+  assert.equal(dbCalls, 0);
+
+  const pauses: number[] = [];
+  const capped = await runCleanup(fakeDb, 'apply', {
+    maxBatchesPerTable: 2,
+    batchPauseMs: 50,
+    sleep: async (ms) => {
+      pauses.push(ms);
+    },
+  });
+  assert.equal(capped.tables.every((t) => t.possiblyRemaining === true && t.batches === 2), true);
+  assert.deepEqual(pauses, [50, 50, 50, 50]);
+
+  const prevExitCode = process.exitCode;
+  await mainCleanup(['--apply'], { DB_NAME: 'heji_dev', DB_USER: 'root' });
+  assert.equal(process.exitCode, 1);
+  process.exitCode = prevExitCode;
 });

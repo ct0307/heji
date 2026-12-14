@@ -54,16 +54,24 @@ function ipv4ToBigInt(ip: string): bigint {
 }
 
 function ipv6ToBigInt(rawIp: string): bigint {
-  const ip = rawIp.split('%')[0]!;
-  const mappedPrefix = ip.toLowerCase().startsWith('::ffff:');
-  if (mappedPrefix) {
-    const tail = ip.slice(7);
-    if (isIPv4(tail)) return 0xffff00000000n | ipv4ToBigInt(tail);
+  let ip = rawIp.split('%')[0]!;
+  if (ip.includes('.')) {
+    const lastColon = ip.lastIndexOf(':');
+    if (lastColon === -1) throw new Error(`无效IPv6地址: ${rawIp}`);
+    const v4Tail = ip.slice(lastColon + 1);
+    if (!isIPv4(v4Tail)) throw new Error(`无效IPv6地址: ${rawIp}`);
+    const v4 = ipv4ToBigInt(v4Tail);
+    const hi = ((v4 >> 16n) & 0xffffn).toString(16);
+    const lo = (v4 & 0xffffn).toString(16);
+    ip = `${ip.slice(0, lastColon + 1)}${hi}:${lo}`;
   }
   const halves = ip.split('::');
   if (halves.length > 2) throw new Error(`无效IPv6地址: ${rawIp}`);
-  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
-  const right = halves[1] !== undefined && halves[1] !== '' ? halves[1].split(':').filter(Boolean) : [];
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves[1] ? halves[1].split(':') : [];
+  if (left.some((g) => !/^[0-9a-fA-F]{1,4}$/.test(g)) || right.some((g) => !/^[0-9a-fA-F]{1,4}$/.test(g))) {
+    throw new Error(`无效IPv6地址: ${rawIp}`);
+  }
   const missing = 8 - left.length - right.length;
   if (missing < 0 || (halves.length === 1 && missing !== 0)) throw new Error(`无效IPv6地址: ${rawIp}`);
   const groups = [...left, ...Array<string>(missing).fill('0'), ...right];
@@ -96,7 +104,11 @@ function parseCidrRule(entry: string): ParsedCidr {
   if (!normalized) throw new Error(`TRUSTED_PROXY_CIDRS 包含无效IP或CIDR: ${entry}`);
 
   const maxBits = normalized.family === 4 ? 32 : 128;
-  const prefix = prefixPart === undefined ? maxBits : parseIntEnv(prefixPart, maxBits, 'CIDR掩码', 0, maxBits);
+  let prefix = maxBits;
+  if (prefixPart !== undefined) {
+    if (!/^\d+$/.test(prefixPart)) throw new Error(`TRUSTED_PROXY_CIDRS 掩码无效: ${entry}`);
+    prefix = parseIntEnv(prefixPart, maxBits, 'CIDR掩码', 0, maxBits);
+  }
   const shift = BigInt(maxBits - prefix);
   const fullMask = normalized.family === 4 ? 0xffffffffn : (1n << 128n) - 1n;
   const mask = prefix === 0 ? 0n : (fullMask << shift) & fullMask;
@@ -141,9 +153,11 @@ export function parseApiRuntimeConfig(env: Record<string, string | undefined>): 
 
   const rawCidrs = env.TRUSTED_PROXY_CIDRS?.trim();
   const trustedProxyCidrs = rawCidrs
-    ? rawCidrs.split(',').map((item) => item.trim()).filter(Boolean)
+    ? rawCidrs.split(',').map((item) => item.trim())
     : [...DEFAULT_LOOPBACK_CIDRS];
-  if (trustedProxyCidrs.length === 0) throw new Error('TRUSTED_PROXY_CIDRS不能为空');
+  if (trustedProxyCidrs.length === 0 || trustedProxyCidrs.some((item) => item.length === 0)) {
+    throw new Error('TRUSTED_PROXY_CIDRS不能为空或包含空条目');
+  }
   for (const cidr of trustedProxyCidrs) parseCidrRule(cidr);
 
   const maxActiveBooksPerUser = parseIntEnv(env.MAX_ACTIVE_BOOKS_PER_USER, 20, 'MAX_ACTIVE_BOOKS_PER_USER', 1, 1000);

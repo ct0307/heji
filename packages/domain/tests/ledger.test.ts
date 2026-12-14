@@ -146,6 +146,19 @@ test('按百分比分摊严格校验合计 100.00%，最大余数法守恒且支
     ],
   );
 
+  assert.deepEqual(
+    splitByWeights(1n, [{ memberId: 'a', weight: '1' }, { memberId: 'b', weight: '2' }]),
+    [{ memberId: 'a', amountFen: 0n }, { memberId: 'b', amountFen: 1n }],
+  );
+  assert.deepEqual(
+    splitByWeights(2n, [{ memberId: 'a', weight: '1' }, { memberId: 'b', weight: '3' }]),
+    [{ memberId: 'a', amountFen: 1n }, { memberId: 'b', amountFen: 1n }],
+  );
+  assert.deepEqual(
+    splitByWeights(7n, [{ memberId: 'a', weight: '1' }, { memberId: 'b', weight: '2' }]),
+    [{ memberId: 'a', amountFen: 2n }, { memberId: 'b', amountFen: 5n }],
+  );
+
   assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '99.99' }]));
   assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '50' }, { memberId: 'b', percent: '50.01' }]));
   assert.throws(() => splitByPercentages(100n, [{ memberId: 'a', percent: '33.333' }, { memberId: 'b', percent: '66.667' }]));
@@ -203,6 +216,13 @@ test('固定种子10000组随机性质检查：权重与百分比分摊守恒、
     for (const p of percents) {
       if (p.bp === 0n) assert.equal(pShares.find((s) => s.memberId === p.memberId)?.amountFen, 0n);
     }
+
+    const settledWeights = calculateBalances(
+      ids,
+      [{ paidBy: ids[0]!, amountFen: total, shares: wShares }],
+      suggestSettlements(calculateBalances(ids, [{ paidBy: ids[0]!, amountFen: total, shares: wShares }], [])),
+    );
+    assert.ok(settledWeights.every((x) => x.balanceFen === 0n));
 
     const settled = calculateBalances(
       ids,

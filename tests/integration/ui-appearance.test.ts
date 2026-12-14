@@ -87,24 +87,31 @@ test('四套主题同步更新 theme-color 元标签且 PWA Manifest 与图标�
 
   const svg = await readFile(new URL('../../apps/web/public/icons/icon.svg', import.meta.url), 'utf8');
   assert.match(svg, /<svg\b/);
-  for (const pngPath of [
-    '../../apps/web/public/icons/icon-192.png',
-    '../../apps/web/public/icons/icon-512.png',
-    '../../apps/web/public/icons/apple-touch-icon.png',
-  ]) {
+  for (const [pngPath, expectedSize] of [
+    ['../../apps/web/public/icons/icon-192.png', 192],
+    ['../../apps/web/public/icons/icon-512.png', 512],
+    ['../../apps/web/public/icons/apple-touch-icon.png', 180],
+  ] as const) {
     const buf = await readFile(new URL(pngPath, import.meta.url));
     assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(buf.toString('ascii', 12, 16), 'IHDR');
+    assert.equal(buf.readUInt32BE(16), expectedSize);
+    assert.equal(buf.readUInt32BE(20), expectedSize);
   }
 });
 
-test('visualViewport 软键盘收起与弹出高度计算正确', () => {
-  const closed = computeViewportMetrics(844, 844, 0);
+test('visualViewport 软键盘收起与弹出高度计算正确，且双指放大不误判为键盘弹出', () => {
+  const closed = computeViewportMetrics(844, 844, 0, 1);
   assert.equal(closed.keyboardOpen, false);
   assert.equal(closed.keyboardInset, 0);
   assert.equal(closed.visualHeight, 844);
 
-  const opened = computeViewportMetrics(844, 520, 0);
+  const opened = computeViewportMetrics(844, 520, 0, 1);
   assert.equal(opened.keyboardOpen, true);
   assert.equal(opened.keyboardInset, 324);
   assert.equal(opened.visualHeight, 520);
+
+  const pinched = computeViewportMetrics(844, 422, 0, 2);
+  assert.equal(pinched.keyboardOpen, false);
+  assert.equal(pinched.keyboardInset, 0);
 });

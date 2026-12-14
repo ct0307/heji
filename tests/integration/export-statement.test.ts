@@ -16,6 +16,9 @@ test('escapeCsvCell 严防公式注入并遵循 RFC 4180 转义', () => {
   assert.equal(escapeCsvCell('@cmd'), "'@cmd");
   assert.equal(escapeCsvCell('\t=1+1'), "'\t=1+1");
   assert.equal(escapeCsvCell('\r=1+1'), '"\'\r=1+1"');
+  assert.equal(escapeCsvCell('\n=1+1'), '"\'\n=1+1"');
+  assert.equal(escapeCsvCell(' =1+1'), "' =1+1");
+  assert.equal(escapeCsvCell('  +SUM(1,2)'), '"\'  +SUM(1,2)"');
   assert.equal(escapeCsvCell('含,逗号和"引号"'), '"含,逗号和""引号"""');
   assert.equal(escapeCsvCell('=cmd|" /C calc"!A0'), '"\'=cmd|"" /C calc""!A0"');
 });
@@ -91,4 +94,9 @@ test('summarizeBalanceConservation 使用 BigInt 汇总全账本余额并验证 
   assert.equal(summary.shareFen, '10001');
   assert.equal(summary.balanceFen, '0');
   assert.equal(summary.isConserved, true);
+
+  const mismatched = summarizeBalanceConservation([
+    { memberId: 'm1', paidFen: '10000', shareFen: '5000', incomingFen: '0', outgoingFen: '0', balanceFen: '0' },
+  ]);
+  assert.equal(mismatched.isConserved, false);
 });

@@ -76,11 +76,11 @@ function add(path,method,summary,output,input,options={}){
 const auth={tag:'身份会话'};
 add('/health/live','get','进程存活',object({status:{const:'ok'}}),null,{public:true,tag:'健康检查',description:'仅证明HTTP进程能响应，不检查数据库。'});
 add('/health/ready','get','数据库与迁移就绪',object({status:{const:'ready'}}),null,{public:true,tag:'健康检查',description:'检查真实数据库和001/002迁移；不可用503。'});
-add('/auth/csrf','get','取得或建立匿名会话及CSRF','CsrfResult',null,{...auth,public:true,description:'可匿名访问；设置HttpOnly Cookie，正文只给CSRF。保留Set-Cookie，不手动读取SID。'});
+add('/auth/csrf','get','取得或建立匿名会话及CSRF','CsrfResult',null,{...auth,public:true,description:'可匿名访问；设置HttpOnly Cookie，正文返回csrfToken及demoEnabled能力标志。保留Set-Cookie，不手动读取SID。'});
 add('/auth/me','get','读取当前用户','User',null,auth);
 add('/auth/me','patch','修改当前用户昵称','User','DisplayNameInput',{...auth,status:200,description:'更新昵称（1–40字符），并向所在活跃账本发送成员变更失效通知。'});
 add('/auth/password','post','修改密码并吊销旧会话','CsrfResult','PasswordChangeInput',{...auth,status:200,description:'校验原密码与新密码（10–128字符），同事务吊销该用户其他全部会话、踢断旧端/ws并轮换当前Cookie与CSRF。'});
-add('/auth/register','post','注册并轮换会话','AuthResult','RegisterInput',{...auth,status:201,description:'先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409；REGISTRATION_MODE=closed时403 REGISTRATION_CLOSED。'});
+add('/auth/register','post','注册并轮换会话','AuthResult','RegisterInput',{...auth,status:201,description:'先校验Origin与匿名Cookie/CSRF，再校验已登录冲突（409 ALREADY_AUTHENTICATED）；通过上述校验的匿名会话在REGISTRATION_MODE=closed时返回403 REGISTRATION_CLOSED。禁止注册保留的@demo.heji.invalid邮箱。'});
 add('/auth/login','post','登录并轮换会话','AuthResult','LoginInput',{...auth,status:200,description:'先取得匿名Cookie/CSRF；错误邮箱和密码统一401 LOGIN_FAILED；已有登录409。'});
 add('/auth/logout','post','注销并撤销会话',null,'Empty',{...auth,status:204});
 add('/auth/demo','post','创建隔离演示沙盒账本并登录','DemoResult','Empty',{...auth,status:201,description:'仅当 DEMO_MODE_ENABLED=true 时可用；受每小时IP严格限流，事务内创建全新 @demo.heji.invalid 临时账号与预置多成员账本。'});

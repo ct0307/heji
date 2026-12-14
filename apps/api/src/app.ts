@@ -57,7 +57,7 @@ export function createApp(
       const routePath = req.route?.path
         ? (typeof req.route.path === 'string' ? req.route.path : String(req.route.path))
         : undefined;
-      const route = routePath ? `${prefix}${routePath}` : req.path;
+      const route = routePath ? `${prefix}${routePath}` : 'UNMATCHED';
 
       logger.logRequest({
         level,
@@ -97,6 +97,17 @@ export function createApp(
     try {
       if (!store) throw new Error('STORE_UNAVAILABLE');
       await store.ready();
+      if (isDraining()) {
+        res.locals.errorCode = 'SERVICE_UNAVAILABLE';
+        res.status(503).json({
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: '服务正在停机摘流，请稍后重试',
+            requestId: res.locals.requestId,
+          },
+        });
+        return;
+      }
       res.json({ data: { status: 'ready' } });
     } catch {
       res.locals.errorCode = 'SERVICE_UNAVAILABLE';

@@ -37,6 +37,8 @@ export interface CleanupPolicyOptions {
   idempotencyRetentionDays?: number | undefined;
   rateLimitRetentionSeconds?: number | undefined;
   maxBatchesPerTable?: number | undefined;
+  batchPauseMs?: number | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 }
 
 export interface CleanupSpec {
@@ -53,6 +55,7 @@ export interface CleanupTableReport {
   estimatedRows: number | null;
   deletedRows: number;
   batches: number;
+  possiblyRemaining: boolean;
 }
 
 export interface CleanupReport {
@@ -70,7 +73,7 @@ export function parseCleanupArgs(args: readonly string[]): { mode: CleanupMode }
     } else if (arg === '--apply') {
       hasApply = true;
     } else {
-      throw new Error(`未知参数: ${arg}`);
+      throw new Error('存在不支持的命令行参数，仅支持 --plan 或 --apply');
     }
   }
   if (hasPlan && hasApply) {
@@ -127,8 +130,19 @@ export async function runCleanup(
   mode: CleanupMode,
   options: CleanupPolicyOptions = {},
 ): Promise<CleanupReport> {
+  if (mode !== 'plan' && mode !== 'apply') {
+    throw new Error('清理模式须严格为 plan 或 apply');
+  }
   const specs = buildCleanupSpecs(options);
   const maxBatches = options.maxBatchesPerTable ?? 10000;
+  if (!Number.isInteger(maxBatches) || maxBatches < 1 || maxBatches > 100000) {
+    throw new Error('maxBatchesPerTable 须为 1 至 100000 的整数');
+  }
+  const batchPauseMs = options.batchPauseMs ?? 0;
+  if (!Number.isInteger(batchPauseMs) || batchPauseMs < 0 || batchPauseMs > 60000) {
+    throw new Error('batchPauseMs 须为 0 至 60000 的整数');
+  }
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const tables: CleanupTableReport[] = [];
 
   for (const spec of specs) {
@@ -140,18 +154,27 @@ export async function runCleanup(
         estimatedRows: Number(rows[0]?.total ?? 0),
         deletedRows: 0,
         batches: 0,
+        possiblyRemaining: false,
       });
       continue;
     }
 
+    if (mode !== 'apply') {
+      throw new Error('清理模式须严格为 plan 或 apply');
+    }
+
     let deletedRows = 0;
     let batches = 0;
+    let lastAffected = 0;
     while (batches < maxBatches) {
       const [result] = await db.execute<ResultSetHeader>(spec.deleteSql, [...spec.params]);
-      const affected = Number(result.affectedRows ?? 0);
+      lastAffected = Number(result.affectedRows ?? 0);
       batches++;
-      deletedRows += affected;
-      if (affected < BATCH_LIMIT) break;
+      deletedRows += lastAffected;
+      if (lastAffected < BATCH_LIMIT) break;
+      if (batches < maxBatches && batchPauseMs > 0) {
+        await sleep(batchPauseMs);
+      }
     }
     tables.push({
       table: spec.table,
@@ -159,6 +182,7 @@ export async function runCleanup(
       estimatedRows: null,
       deletedRows,
       batches,
+      possiblyRemaining: batches >= maxBatches && lastAffected >= BATCH_LIMIT,
     });
   }
 
@@ -187,10 +211,13 @@ const OPTIONAL_DEMO_BOOK_TABLES = [
 ] as const;
 
 export async function cleanupExpiredDemoSandboxes(
-  db: Pick<Connection, 'execute'>,
+  db: Pick<Connection, 'execute'> & Partial<Pick<Connection, 'beginTransaction' | 'commit' | 'rollback'>>,
   mode: CleanupMode,
   options: DemoCleanupOptions = {},
 ): Promise<DemoCleanupReport> {
+  if (mode !== 'plan' && mode !== 'apply') {
+    throw new Error('清理模式须严格为 plan 或 apply');
+  }
   const retentionMinutes = options.demoRetentionMinutes ?? 120;
   const batchSize = options.batchSize ?? 100;
   if (!Number.isInteger(retentionMinutes) || retentionMinutes < 1 || retentionMinutes > 10080) {
@@ -201,100 +228,145 @@ export async function cleanupExpiredDemoSandboxes(
   }
 
   const emailPattern = `%${DEMO_EMAIL_DOMAIN}`;
-  const [userRows] = await db.execute<RowDataPacket[]>(
-    `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize}`,
-    [emailPattern, retentionMinutes],
-  );
-  const userIds = userRows.map((row) => String(row.id));
-
-  if (userIds.length === 0) {
-    return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
-  }
-
-  const userPlaceholders = userIds.map(() => '?').join(',');
-  const [bookRows] = await db.execute<RowDataPacket[]>(
-    `SELECT id FROM books WHERE createdByUserId IN (${userPlaceholders})
-     AND NOT EXISTS (
-       SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
-       WHERE bm.bookId = books.id AND u.email NOT LIKE ?
-     )`,
-    [...userIds, emailPattern],
-  );
-  const bookIds = bookRows.map((row) => String(row.id));
 
   if (mode === 'plan') {
+    const [userRows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize}`,
+      [emailPattern, retentionMinutes],
+    );
+    const userIds = userRows.map((row) => String(row.id));
+    if (userIds.length === 0) {
+      return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
+    }
+    const userPlaceholders = userIds.map(() => '?').join(',');
+    const [bookRows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM books WHERE createdByUserId IN (${userPlaceholders})
+       AND NOT EXISTS (
+         SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
+         WHERE bm.bookId = books.id AND u.email NOT LIKE ?
+       )`,
+      [...userIds, emailPattern],
+    );
     return {
       mode,
       retentionMinutes,
       expiredUsers: userIds.length,
-      expiredBooks: bookIds.length,
+      expiredBooks: bookRows.length,
       deletedUsers: 0,
       deletedBooks: 0,
     };
   }
 
-  await db.execute(`DELETE FROM sessions WHERE userId IN (${userPlaceholders})`, userIds);
-
-  let deletedBooks = 0;
-  if (bookIds.length > 0) {
-    const bookPlaceholders = bookIds.map(() => '?').join(',');
-    const [optionalRows] = await db.execute<RowDataPacket[]>(
-      `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${OPTIONAL_DEMO_BOOK_TABLES.map(() => '?').join(',')})`,
-      [...OPTIONAL_DEMO_BOOK_TABLES],
+  const hasTx = typeof db.beginTransaction === 'function' && typeof db.commit === 'function' && typeof db.rollback === 'function';
+  if (hasTx) await db.beginTransaction!();
+  try {
+    const [userRows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM users WHERE email LIKE ? AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE) ORDER BY createdAt, id LIMIT ${batchSize} FOR UPDATE`,
+      [emailPattern, retentionMinutes],
     );
-    const presentOptional = new Set(optionalRows.map((r) => String(r.TABLE_NAME)));
-    for (const table of OPTIONAL_DEMO_BOOK_TABLES) {
-      if (presentOptional.has(table)) {
-        await db.execute(`DELETE FROM ${table} WHERE bookId IN (${bookPlaceholders})`, bookIds);
-      }
+    const userIds = userRows.map((row) => String(row.id));
+    if (userIds.length === 0) {
+      if (hasTx) await db.commit!();
+      return { mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0 };
     }
 
-    await db.execute(`DELETE FROM idempotency_records WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(
-      `DELETE fad FROM financial_audit_details fad JOIN audit_events ae ON ae.id = fad.eventId WHERE ae.bookId IN (${bookPlaceholders})`,
-      bookIds,
+    const userPlaceholders = userIds.map(() => '?').join(',');
+    const [bookRows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM books WHERE createdByUserId IN (${userPlaceholders})
+       AND NOT EXISTS (
+         SELECT 1 FROM book_members bm JOIN users u ON u.id = bm.userId
+         WHERE bm.bookId = books.id AND u.email NOT LIKE ?
+       ) FOR UPDATE`,
+      [...userIds, emailPattern],
     );
-    await db.execute(`DELETE FROM audit_events WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(`DELETE FROM invitations WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    const bookIds = bookRows.map((row) => String(row.id));
 
-    // 先删冲正记录再删普通记录，严格满足 transfer_requests 与 confirmed_transfers 间的外键与 CHECK 约束
-    await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
-    await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
-    await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders})`, bookIds);
+    let deletedBooks = 0;
+    if (bookIds.length > 0) {
+      const bookPlaceholders = bookIds.map(() => '?').join(',');
+      const [optionalRows] = await db.execute<RowDataPacket[]>(
+        `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (${OPTIONAL_DEMO_BOOK_TABLES.map(() => '?').join(',')})`,
+        [...OPTIONAL_DEMO_BOOK_TABLES],
+      );
+      const presentOptional = new Set(optionalRows.map((r) => String(r.TABLE_NAME)));
+      for (const table of OPTIONAL_DEMO_BOOK_TABLES) {
+        if (presentOptional.has(table)) {
+          await db.execute(`DELETE FROM ${table} WHERE bookId IN (${bookPlaceholders})`, bookIds);
+        }
+      }
 
-    await db.execute(`UPDATE expenses SET currentRevision=NULL WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(`DELETE FROM expense_shares WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(`DELETE FROM expense_versions WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    await db.execute(`DELETE FROM expenses WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM idempotency_records WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(
+        `DELETE fad FROM financial_audit_details fad JOIN audit_events ae ON ae.id = fad.eventId WHERE ae.bookId IN (${bookPlaceholders})`,
+        bookIds,
+      );
+      await db.execute(`DELETE FROM audit_events WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM invitations WHERE bookId IN (${bookPlaceholders})`, bookIds);
 
-    await db.execute(`DELETE FROM book_members WHERE bookId IN (${bookPlaceholders})`, bookIds);
-    const [delBooks] = await db.execute<ResultSetHeader>(`DELETE FROM books WHERE id IN (${bookPlaceholders})`, bookIds);
-    deletedBooks = Number(delBooks.affectedRows ?? 0);
+      // 先删冲正记录再删普通记录，严格满足 transfer_requests 与 confirmed_transfers 间的外键与 CHECK 约束
+      await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
+      await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders}) AND kind = 'REVERSAL'`, bookIds);
+      await db.execute(`DELETE FROM confirmed_transfers WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM transfer_requests WHERE bookId IN (${bookPlaceholders})`, bookIds);
+
+      await db.execute(`UPDATE expenses SET currentRevision=NULL WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM expense_shares WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM expense_versions WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      await db.execute(`DELETE FROM expenses WHERE bookId IN (${bookPlaceholders})`, bookIds);
+
+      await db.execute(`DELETE FROM book_members WHERE bookId IN (${bookPlaceholders})`, bookIds);
+      const [delBooks] = await db.execute<ResultSetHeader>(`DELETE FROM books WHERE id IN (${bookPlaceholders})`, bookIds);
+      deletedBooks = Number(delBooks.affectedRows ?? 0);
+    }
+
+    // 仅清理已经没有任何保留账本或成员关系的可释放体验用户及其会话/幂等缓存
+    const [deletableRows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM users WHERE id IN (${userPlaceholders}) AND email LIKE ?
+       AND NOT EXISTS (SELECT 1 FROM books WHERE createdByUserId = users.id)
+       AND NOT EXISTS (SELECT 1 FROM book_members WHERE userId = users.id) FOR UPDATE`,
+      [...userIds, emailPattern],
+    );
+    const deletableUserIds = deletableRows.map((row) => String(row.id));
+
+    let deletedUsers = 0;
+    if (deletableUserIds.length > 0) {
+      const delPlaceholders = deletableUserIds.map(() => '?').join(',');
+      await db.execute(`DELETE FROM sessions WHERE userId IN (${delPlaceholders})`, deletableUserIds);
+      await db.execute(`DELETE FROM idempotency_records WHERE actorId IN (${delPlaceholders})`, deletableUserIds);
+      const [delUsers] = await db.execute<ResultSetHeader>(
+        `DELETE FROM users WHERE id IN (${delPlaceholders}) AND email LIKE ?`,
+        [...deletableUserIds, emailPattern],
+      );
+      deletedUsers = Number(delUsers.affectedRows ?? 0);
+    }
+
+    if (hasTx) await db.commit!();
+    return {
+      mode,
+      retentionMinutes,
+      expiredUsers: userIds.length,
+      expiredBooks: bookIds.length,
+      deletedUsers,
+      deletedBooks,
+    };
+  } catch (error) {
+    if (hasTx) await db.rollback!();
+    throw error;
   }
-
-  await db.execute(`DELETE FROM idempotency_records WHERE actorId IN (${userPlaceholders})`, userIds);
-  const [delUsers] = await db.execute<ResultSetHeader>(
-    `DELETE FROM users WHERE id IN (${userPlaceholders}) AND email LIKE ?
-     AND NOT EXISTS (SELECT 1 FROM books WHERE createdByUserId = users.id)
-     AND NOT EXISTS (SELECT 1 FROM book_members WHERE userId = users.id)`,
-    [...userIds, emailPattern],
-  );
-
-  return {
-    mode,
-    retentionMinutes,
-    expiredUsers: userIds.length,
-    expiredBooks: bookIds.length,
-    deletedUsers: Number(delUsers.affectedRows ?? 0),
-    deletedBooks,
-  };
 }
 
-export async function mainCleanup(args = process.argv.slice(2)): Promise<void> {
+export async function mainCleanup(
+  args = process.argv.slice(2),
+  env: Record<string, string | undefined> = process.env,
+): Promise<void> {
   let db: Connection | undefined;
   try {
     const { mode } = parseCleanupArgs(args);
+    if (mode === 'apply' && env.HEJI_ALLOW_CLEANUP !== 'yes') {
+      console.error('执行数据清理前须取得确认并显式设置 HEJI_ALLOW_CLEANUP=yes。');
+      process.exitCode = 1;
+      return;
+    }
     const config = databaseConfig();
     if (!config) {
       if (mode === 'apply') {
@@ -318,7 +390,7 @@ export async function mainCleanup(args = process.argv.slice(2)): Promise<void> {
       timezone: 'Z',
       multipleStatements: false,
     });
-    const report = await runCleanup(db, mode);
+    const report = await runCleanup(db, mode, mode === 'apply' ? { batchPauseMs: 50 } : {});
     const demoReport = await cleanupExpiredDemoSandboxes(db, mode);
     console.log(JSON.stringify({
       ...report,
@@ -329,7 +401,7 @@ export async function mainCleanup(args = process.argv.slice(2)): Promise<void> {
     const code = (error as { code?: unknown }).code;
     console.error(typeof code === 'string' && /^ER_[A-Z0-9_]+$/.test(code)
       ? `清理脚本停止，数据库错误码：${code}`
-      : `清理脚本停止：${error instanceof Error ? error.message : '参数或配置无效'}`);
+      : '清理脚本停止，请检查运行模式、权限门禁与数据库配置。');
     process.exitCode = 1;
   } finally {
     await db?.end();

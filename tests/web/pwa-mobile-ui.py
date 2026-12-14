@@ -26,6 +26,21 @@ async def run_suite(origin):
         try:
             ctx, page, api = await baseline.new_page(browser, origin)
             try:
+                await ctx.add_init_script("""(() => {
+                  const listeners = { resize: new Set(), scroll: new Set() };
+                  const vv = {
+                    height: 844,
+                    offsetTop: 0,
+                    scale: 1,
+                    addEventListener(type, fn) { listeners[type]?.add(fn); },
+                    removeEventListener(type, fn) { listeners[type]?.delete(fn); },
+                  };
+                  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+                  window.__mockVv = (next) => {
+                    Object.assign(vv, next);
+                    for (const fn of listeners.resize) fn();
+                  };
+                })();""")
                 await page.set_viewport_size({"width": 390, "height": 844})
                 await baseline.visit_book(page, origin, "overview")
 
@@ -44,24 +59,31 @@ async def run_suite(origin):
                     actual_color = await page.locator('meta[name="theme-color"]').get_attribute("content")
                     assert actual_color == expected_color, f"theme {theme} theme-color={actual_color}"
 
-                # 3. 手机端输入框 >= 16px（含记一笔弹窗与明细抽屉的指定分摊输入框）
+                # 3. 手机端输入框 >= 16px（含记一笔弹窗分摊输入框、日期交互及真实 visualViewport 事件链）
                 await page.get_by_role("button", name="记一笔").click()
                 modal = page.get_by_role("dialog", name="记一笔")
                 await expect(modal).to_be_visible()
+                await modal.locator('input[type="date"]').fill("2026-12-10")
+                await expect(modal).to_contain_text("12月10日")
                 await modal.get_by_role("button", name="调整分摊").click()
                 await modal.get_by_role("button", name="指定金额").click()
                 note_fs = await modal.get_by_label("用途").evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
                 exact_fs = await modal.locator(".exact-input-wrap input").first.evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
                 assert note_fs >= 16.0, f"用途输入框字号 {note_fs} < 16"
                 assert exact_fs >= 16.0, f"指定金额输入框字号 {exact_fs} < 16"
+
+                # 4. 真实 visualViewport 事件链：键盘弹出隐藏底栏且提交钮在视口内；双指缩放不隐藏底栏
+                await page.evaluate("window.__mockVv({ height: 520, offsetTop: 0, scale: 1 })")
+                await expect(page.locator("html")).to_have_attribute("data-keyboard-open", "true")
+                assert await page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--kb-inset').trim()") == "324px"
+                await expect(page.get_by_role("navigation", name="手机快捷导航", exact=True)).to_be_hidden()
+
+                # 恢复键盘并测试双指放大 scale=2 不误判为软键盘
                 await page.keyboard.press("Escape")
                 await modal.get_by_role("button", name="放弃").click()
                 await expect(modal).to_have_count(0)
-
-                # 4. 模拟软键盘弹出（visualViewport 缩小 / dataset.keyboardOpen=true）时手机底栏自动隐藏防遮挡
-                await page.evaluate("document.documentElement.dataset.keyboardOpen = 'true'")
-                await expect(page.get_by_role("navigation", name="手机快捷导航", exact=True)).to_be_hidden()
-                await page.evaluate("document.documentElement.dataset.keyboardOpen = 'false'")
+                await page.evaluate("window.__mockVv({ height: 422, offsetTop: 0, scale: 2 })")
+                await expect(page.locator("html")).to_have_attribute("data-keyboard-open", "false")
                 await expect(page.get_by_role("navigation", name="手机快捷导航", exact=True)).to_be_visible()
 
                 baseline.assert_isolated(api, page)

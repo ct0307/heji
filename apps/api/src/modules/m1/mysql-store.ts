@@ -5,7 +5,7 @@ import { ApiFault } from '../../shared/errors.ts';
 import { CommittedChanges } from '../realtime/changes.ts';
 import type { BookChangedEvent } from '../../../../../packages/contracts/src/index.ts';
 import { loadWindow,windowNow,assertWindowWrite,expireWindow } from '../../shared/settlement-window.ts';
-import { seedDemoSandbox } from './demo.ts';
+import { isDemoEmail, seedDemoSandbox } from './demo.ts';
 
 type Sql=Pool|PoolConnection;
 interface BookRow extends RowDataPacket { id: string; name: string; createdByUserId: string; isArchived: number; financialVersion: string }
@@ -79,6 +79,8 @@ export class MysqlM1Store implements M1Store {
   }
   async changePassword(userId: string, oldSessionHash: string, newSessionHash: string, newPasswordHash: string): Promise<void> {
     const revokedHashes=await this.transaction(async db=>{
+      // 先锁用户行再锁会话行，防止同一用户多端并发改密交叉加锁引发死锁
+      await db.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[userId]);
       const [current]=await db.execute<RowDataPacket[]>('SELECT idHash FROM sessions WHERE idHash=UNHEX(?) AND userId=? AND expiresAt>UTC_TIMESTAMP(3) AND absoluteExpiresAt>UTC_TIMESTAMP(3) FOR UPDATE',[oldSessionHash,userId]);
       if(!current.length)throw new ApiFault(401,'SESSION_EXPIRED','会话已过期，请重新登录');
       const [existing]=await db.execute<RowDataPacket[]>('SELECT LOWER(HEX(idHash)) AS idHash FROM sessions WHERE userId=? FOR UPDATE',[userId]);
@@ -175,6 +177,13 @@ export class MysqlM1Store implements M1Store {
     if(invite.consumedAt && !(member?.id===invite.usedByMemberId&&member?.status==='ACTIVE'))throw new ApiFault(409,'INVITATION_USED','邀请已使用，请联系创建者');
     if(!invite.consumedAt)this.checkInvite(invite);
     const [books]=await this.pool.execute<BookRow[]>('SELECT * FROM books WHERE id=?',[invite.bookId]);const book=books[0]!;
+    if(userId){
+      const [actorRows]=await this.pool.execute<RowDataPacket[]>('SELECT email FROM users WHERE id=?',[userId]);
+      const [creatorRows]=await this.pool.execute<RowDataPacket[]>('SELECT email FROM users WHERE id=?',[book.createdByUserId]);
+      const actorIsDemo=Boolean(actorRows[0]?.email&&isDemoEmail(String(actorRows[0].email)));
+      const bookIsDemo=Boolean(creatorRows[0]?.email&&isDemoEmail(String(creatorRows[0].email)));
+      if(actorIsDemo!==bookIsDemo)throw new ApiFault(403,'DEMO_ISOLATION','体验账本与正式账本互相隔离，无法交叉加入');
+    }
     if(!invite.consumedAt)this.requireWritable(book);
     return {bookId:book.id,bookName:book.name,alreadyJoined:member?.status==='ACTIVE',rejoining:member?.status==='LEFT'};
   }
@@ -182,6 +191,11 @@ export class MysqlM1Store implements M1Store {
     const initial=await this.invitation(this.pool,hash);
     return this.transaction(async db=>{
       const [books]=await db.execute<BookRow[]>('SELECT * FROM books WHERE id=? FOR UPDATE',[initial.bookId]);const book=books[0]!;
+      const [actorRows]=await db.execute<RowDataPacket[]>('SELECT email FROM users WHERE id=?',[userId]);
+      const [creatorRows]=await db.execute<RowDataPacket[]>('SELECT email FROM users WHERE id=?',[book.createdByUserId]);
+      const actorIsDemo=Boolean(actorRows[0]?.email&&isDemoEmail(String(actorRows[0].email)));
+      const bookIsDemo=Boolean(creatorRows[0]?.email&&isDemoEmail(String(creatorRows[0].email)));
+      if(actorIsDemo!==bookIsDemo)throw new ApiFault(403,'DEMO_ISOLATION','体验账本与正式账本互相隔离，无法交叉加入');
       const [members]=await db.execute<RowDataPacket[]>('SELECT * FROM book_members WHERE bookId=? AND userId=? FOR UPDATE',[book.id,userId]);const member=members[0];
       const windowAccess=await loadWindow(db,book.id,true);
       const invite=await this.invitation(db,hash,true);

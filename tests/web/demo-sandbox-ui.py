@@ -143,7 +143,7 @@ async def run_suite(origin):
                     banner = page.locator(".demo-mode-banner")
                     await expect(banner).to_be_visible()
                     await expect(banner).to_contain_text("体验模式")
-                    await expect(banner).to_contain_text("2 小时后自动清理")
+                    await expect(banner).to_contain_text("过期后定期自动清理")
                     await baseline.no_overflow(page, f"demo-book-{width}")
                     assert api.mutations() == [{"method": "POST", "path": "/auth/demo"}]
                     baseline.assert_isolated(api, page, mutations=1)

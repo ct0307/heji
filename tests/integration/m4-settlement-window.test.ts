@@ -65,6 +65,7 @@ function fixture(options:{saved?:boolean;pending?:boolean;now?:number;member?:st
   const db={beginTransaction:async()=>{calls.push('BEGIN')},query:async(sql:string)=>{calls.push(sql);return [[],[]]},commit:async()=>{calls.push('COMMIT')},rollback:async()=>{calls.push('ROLLBACK')},release:()=>{},execute:async(sql:string,values:unknown[]=[])=>{
     calls.push(sql);
     if(sql.startsWith('SELECT * FROM books'))return [[{id:'book',createdByUserId:'owner',financialVersion:'7',isArchived:0}],[]];
+    if(sql.startsWith('SELECT email FROM users'))return [[{email:'member@example.invalid'}],[]];
     if(sql.startsWith('SELECT * FROM book_members'))return [[{id:actor==='outsider'?'outsider-member':'member',userId:actor,status:'ACTIVE'}],[]];
     if(sql.includes('schema_migrations'))return [values[0]==='004_settlement_windows.sql'?[{name:values[0]}]:[],[]];
     if(sql.startsWith('SELECT * FROM settlement_windows'))return [[{...window,windowId:windowUuid}],[]];

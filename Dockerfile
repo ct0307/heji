@@ -1,6 +1,5 @@
 FROM node:24-slim AS base
 WORKDIR /app
-ENV NODE_ENV=production
 
 FROM base AS deps-dev
 COPY package.json package-lock.json ./
@@ -8,7 +7,7 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/domain/package.json packages/domain/package.json
-RUN npm ci --ignore-scripts
+RUN npm ci --include=dev --ignore-scripts
 
 FROM deps-dev AS web-build
 COPY tsconfig.json ./
@@ -17,6 +16,7 @@ COPY apps/web/ apps/web/
 RUN npm run build --workspace @heji/web
 
 FROM base AS deps-prod
+ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -25,11 +25,12 @@ COPY packages/domain/package.json packages/domain/package.json
 RUN npm ci --omit=dev --ignore-scripts --workspace @heji/api --include-workspace-root
 
 FROM base AS api
-COPY --from=deps-prod --chown=node:node /app/node_modules ./node_modules
-COPY --chown=node:node package.json ./
-COPY --chown=node:node packages/ ./packages/
-COPY --chown=node:node apps/api/ ./apps/api/
-COPY --chown=node:node database/ ./database/
+ENV NODE_ENV=production
+COPY --from=deps-prod /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages/ ./packages/
+COPY apps/api/ ./apps/api/
+COPY database/ ./database/
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=15s --timeout=3s --start-period=15s --retries=3 \

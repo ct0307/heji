@@ -845,8 +845,10 @@ async def t5_shot(page, directory, name):
 
 
 async def wait_animations_settled(locator):
-    """等待容器及子节点 CSS 入场动画结束，避免动画帧亚像素 translateY 引起 getBoundingClientRect 浮点误差。"""
-    await locator.evaluate("el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})))")
+    """等待容器及子节点有限 CSS 入场动画结束（排除无限循环动画），避免亚像素浮点误差。"""
+    await locator.evaluate(
+        "el => Promise.all(el.getAnimations({ subtree: true }).filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))"
+    )
 
 
 async def t5_uncovered(page, locator):

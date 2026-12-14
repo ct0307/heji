@@ -203,7 +203,7 @@
         "tags": [
           "身份会话"
         ],
-        "description": "可匿名访问；设置HttpOnly Cookie，正文只给CSRF。保留Set-Cookie，不手动读取SID。",
+        "description": "可匿名访问；设置HttpOnly Cookie，正文返回csrfToken及demoEnabled能力标志。保留Set-Cookie，不手动读取SID。",
         "parameters": [],
         "responses": {
           "200": {
@@ -546,7 +546,7 @@
         "tags": [
           "身份会话"
         ],
-        "description": "先取得匿名Cookie/CSRF；邮箱唯一，密码Argon2id。已经登录时409；REGISTRATION_MODE=closed时403 REGISTRATION_CLOSED。",
+        "description": "先校验Origin与匿名Cookie/CSRF，再校验已登录冲突（409 ALREADY_AUTHENTICATED）；通过上述校验的匿名会话在REGISTRATION_MODE=closed时返回403 REGISTRATION_CLOSED。禁止注册保留的@demo.heji.invalid邮箱。",
         "parameters": [
           {
             "name": "Origin",

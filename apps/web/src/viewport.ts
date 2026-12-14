@@ -8,8 +8,17 @@ export function computeViewportMetrics(
   layoutHeight: number,
   visualHeight: number,
   offsetTop = 0,
+  scale = 1,
 ): ViewportMetrics {
   const safeVisual = Math.max(0, Math.round(visualHeight));
+  // 双指放大页面（scale > 1.05）也会缩小 visualViewport.height，不应误判为软键盘弹出并隐藏底栏。
+  if (scale > 1.05) {
+    return {
+      visualHeight: safeVisual,
+      keyboardInset: 0,
+      keyboardOpen: false,
+    };
+  }
   const inset = Math.max(0, Math.round(layoutHeight - (visualHeight + offsetTop)));
   return {
     visualHeight: safeVisual,
@@ -26,8 +35,8 @@ export function bindVisualViewport(): () => void {
 
   const update = () => {
     const metrics = vv
-      ? computeViewportMetrics(window.innerHeight, vv.height, vv.offsetTop)
-      : computeViewportMetrics(window.innerHeight, window.innerHeight, 0);
+      ? computeViewportMetrics(window.innerHeight, vv.height, vv.offsetTop, vv.scale)
+      : computeViewportMetrics(window.innerHeight, window.innerHeight, 0, 1);
     root.style.setProperty('--vvh', `${metrics.visualHeight}px`);
     root.style.setProperty('--kb-inset', `${metrics.keyboardInset}px`);
     root.dataset.keyboardOpen = metrics.keyboardOpen ? 'true' : 'false';

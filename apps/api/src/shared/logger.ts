@@ -133,10 +133,10 @@ export function createLogger(options: LoggerOptions = {}): Logger {
 
   function emit(level: LogLevel, event: string, fields?: Record<string, unknown>) {
     const payload = {
+      ...sanitizeFields(fields),
       ts: new Date().toISOString(),
       level,
       event: redactString(event),
-      ...sanitizeFields(fields),
     };
     write(JSON.stringify(payload));
   }

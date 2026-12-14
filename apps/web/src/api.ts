@@ -60,5 +60,5 @@ export async function updateDisplayName(displayName: string): Promise<UserDto> {
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   const requestGeneration=sessionGeneration;
   const result=await api<{csrfToken:string}>('/auth/password','POST',{currentPassword,newPassword});
-  if(requestGeneration===sessionGeneration)csrfToken=result.csrfToken;
+  if(requestGeneration===sessionGeneration){sessionGeneration++;csrfToken=result.csrfToken}
 }

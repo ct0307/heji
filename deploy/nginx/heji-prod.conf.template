@@ -10,7 +10,8 @@ map $http_upgrade $connection_upgrade {
 limit_req_zone $binary_remote_addr zone=heji_auth_login:10m rate=10r/m;
 limit_req_zone $binary_remote_addr zone=heji_auth_register:10m rate=5r/m;
 limit_req_zone $binary_remote_addr zone=heji_invite_preview:10m rate=20r/m;
-limit_req_zone $binary_remote_addr zone=heji_demo_sandbox:10m rate=10r/h;
+# Nginx 仅支持 r/s 与 r/m；演示沙盒精确 10 次/小时配额由 API rate_limits 层执行，网关层用 1r/m 突发缓冲限峰。
+limit_req_zone $binary_remote_addr zone=heji_demo_sandbox:10m rate=1r/m;
 
 log_format heji_json escape=json '{"ts":"$time_iso8601","requestId":"$request_id","remote":"$remote_addr","method":"$request_method","path":"$uri","status":$status,"requestSeconds":$request_time,"upstreamSeconds":"$upstream_response_time"}';
 
@@ -106,7 +107,7 @@ server {
     }
 
     location = /api/v1/auth/demo {
-        limit_req zone=heji_demo_sandbox burst=3 nodelay;
+        limit_req zone=heji_demo_sandbox burst=10 nodelay;
         proxy_pass http://heji_api;
         include /etc/nginx/snippets/proxy-headers.conf;
     }

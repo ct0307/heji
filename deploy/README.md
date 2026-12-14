@@ -11,9 +11,11 @@
 
 ## 2. 校验 Nginx 语法（`nginx -t`）
 
-在已安装 Nginx（或容器内）的 Linux 主机上，先用 `envsubst` 渲染模板再执行语法校验：
+在已安装 Nginx（或容器内）的 Linux 主机上，先将安全头与反向代理片段复制到 `/etc/nginx/snippets/`，再用 `envsubst` 渲染模板后执行语法校验：
 
 ```bash
+install -d -m 755 /etc/nginx/snippets
+cp deploy/nginx/security-headers.conf deploy/nginx/proxy-headers.conf /etc/nginx/snippets/
 export APP_DOMAIN=ledger.example.com
 export API_UPSTREAM=api:3001
 envsubst '${APP_DOMAIN} ${API_UPSTREAM}' \
@@ -51,16 +53,9 @@ chmod 600 .env.prod
 # 先拉起 MySQL 并等待 healthy
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d mysql
 
-# 在首次初始化空库时导入基础迁移（仅在确认目标库为空且已获许可时执行）
-# 注意：database/scripts/migrate.ts 默认将目标库名限定为 heji_dev；
-# 若使用自定义 DB_NAME（如 heji_prod），可在空库上按序导入 001/002 SQL 并登记 schema_migrations，或先将 DB_NAME 设为 heji_dev。
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T mysql \
-  sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
-  < database/migrations/001_m1.sql
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T mysql \
-  sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
-  < database/migrations/002_m2.sql
-# 或当 DB_NAME=heji_dev 时直接运行迁移脚本（含 schema_migrations 校验和记录）：
+# 在首次初始化空库时使用受控迁移入口（内置 schema_migrations 校验和登记与防混库保护）：
+# 说明：database/scripts/migrate.ts 默认严格锁定 DB_NAME=heji_dev；建议生产亦将库名配置为 heji_dev，
+# 如确需其他库名，请在首次空库建表后同步计算 SHA-256 并写入 schema_migrations，再核对校验和。
 docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
   -e HEJI_ALLOW_MIGRATION=yes api \
   node database/scripts/migrate.ts --apply
@@ -84,16 +79,26 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml ps
 docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T api \
   node database/scripts/cleanup-expired.ts --plan
 
-# 每日定时清理（crontab 示例）
-20 3 * * * cd /srv/heji && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T api node database/scripts/cleanup-expired.ts --apply >> /var/log/heji-cleanup.log 2>&1
+# 每日定时清理（crontab 示例，需显式设置 HEJI_ALLOW_CLEANUP=yes）
+20 3 * * * cd /srv/heji && docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T -e HEJI_ALLOW_CLEANUP=yes api node database/scripts/cleanup-expired.ts --apply >> /var/log/heji-cleanup.log 2>&1
 ```
 
 ### 4.4 MySQL 一致性逻辑备份
 
-使用单事务一致性快照导出（不包含全局 GTID 污染，建议定期做独立恢复演练）：
+使用 `pipefail` + `umask 077` + 临时文件原子重命名 + `--no-tablespaces` 一致性快照导出，避免凭据经 `-p` 参数暴露或失败产生空文件（建议定期做独立恢复演练）：
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T mysql \
-  sh -c 'mysqldump -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --single-transaction --routines --triggers --set-gtid-purged=OFF "$MYSQL_DATABASE"' \
-  | gzip > /var/backups/heji/heji-$(date -u +%Y%m%dT%H%M%SZ).sql.gz
+bash -c '
+  set -euo pipefail
+  umask 077
+  install -d -m 700 /var/backups/heji
+  out="/var/backups/heji/heji-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+  tmp="${out}.tmp"
+  trap "rm -f \"$tmp\"" EXIT
+  docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T mysql \
+    sh -c '\''MYSQL_PWD="$MYSQL_PASSWORD" mysqldump -u"$MYSQL_USER" --single-transaction --no-tablespaces --routines --triggers --set-gtid-purged=OFF "$MYSQL_DATABASE"'\'' \
+    | gzip > "$tmp"
+  test -s "$tmp"
+  mv "$tmp" "$out"
+'
 ```

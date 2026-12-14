@@ -254,7 +254,7 @@ const splitSummaryText = computed(() => {
       0n,
     );
     const whole = totalWeight / 1000n;
-    const frac = String(totalWeight % 1000n).replace(/0+$/, '');
+    const frac = String(totalWeight % 1000n).padStart(3, '0').replace(/0+$/, '');
     return `${participants.value.length}人按份数分摊 · 共 ${frac ? `${whole}.${frac}` : whole} 份`;
   }
   if (participants.value.length === 1) {
@@ -270,6 +270,12 @@ const splitSummaryText = computed(() => {
   const minFen = preview.value.shares.reduce((min, item) => BigInt(item.amountFen) < min ? BigInt(item.amountFen) : min, BigInt(first));
   const maxFen = preview.value.shares.reduce((max, item) => BigInt(item.amountFen) > max ? BigInt(item.amountFen) : max, BigInt(first));
   return `${participants.value.length}人平摊，每人 ¥${money(minFen.toString())}–¥${money(maxFen.toString())}`;
+});
+
+const shareFenById = computed(() => {
+  const map = new Map<string, string>();
+  for (const share of preview.value.shares) map.set(share.memberId, share.amountFen);
+  return map;
 });
 
 const datePillLabel = computed(() => {
@@ -339,12 +345,12 @@ function switchSplitMode(mode: InputSplitMode) {
   } else if (mode === 'WEIGHT') {
     const nextWeights: Record<string, string> = { ...weights.value };
     for (const memberId of participants.value) {
-      if (!nextWeights[memberId]?.trim()) nextWeights[memberId] = '1';
+      if (nextWeights[memberId] === undefined) nextWeights[memberId] = '1';
     }
     weights.value = nextWeights;
   } else if (mode === 'PERCENT') {
-    const hasAny = participants.value.some(id => Boolean(percents.value[id]?.trim()));
-    if (!hasAny && participants.value.length) {
+    const hasAnyInitialized = participants.value.some(id => percents.value[id] !== undefined);
+    if (!hasAnyInitialized && participants.value.length) {
       const defaults = splitEqualPercentages(participants.value);
       const nextPercents: Record<string, string> = { ...percents.value };
       for (const item of defaults) nextPercents[item.memberId] = item.percent;
@@ -636,8 +642,8 @@ async function submit() {
                 </span>
                 <div class="split-computed-row">
                   <AmountText
-                    v-if="preview.shares.find(s => s.memberId === memberId)"
-                    :fen="preview.shares.find(s => s.memberId === memberId)!.amountFen"
+                    v-if="shareFenById.has(memberId)"
+                    :fen="shareFenById.get(memberId)!"
                     size="sm"
                   />
                   <label class="exact-input-wrap">
@@ -664,8 +670,8 @@ async function submit() {
                 </span>
                 <div class="split-computed-row">
                   <AmountText
-                    v-if="preview.shares.find(s => s.memberId === memberId)"
-                    :fen="preview.shares.find(s => s.memberId === memberId)!.amountFen"
+                    v-if="shareFenById.has(memberId)"
+                    :fen="shareFenById.get(memberId)!"
                     size="sm"
                   />
                   <label class="exact-input-wrap">

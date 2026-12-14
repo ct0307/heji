@@ -201,6 +201,7 @@ test('结构化 JSON 日志包含规定字段且严格脱敏敏感信息', async
 
     const notFoundLog = parsed[2]!;
     assert.equal(notFoundLog.level, 'warn');
+    assert.equal(notFoundLog.route, 'UNMATCHED');
     assert.equal(notFoundLog.status, 404);
     assert.equal(notFoundLog.errorCode, 'NOT_FOUND');
 
@@ -212,8 +213,16 @@ test('结构化 JSON 日志包含规定字段且严格脱敏敏感信息', async
 
     const badJsonLog = parsed[4]!;
     assert.equal(badJsonLog.level, 'warn');
+    assert.equal(badJsonLog.route, 'UNMATCHED');
     assert.equal(badJsonLog.status, 400);
     assert.equal(badJsonLog.errorCode, 'INVALID_REQUEST');
+
+    logger.info('safe.event', { ts: '1970-01-01T00:00:00.000Z', level: 'error', event: 'hijack', note: 'kept' });
+    const reservedCheck = JSON.parse(lines.at(-1)!) as Record<string, unknown>;
+    assert.equal(reservedCheck.level, 'info');
+    assert.equal(reservedCheck.event, 'safe.event');
+    assert.notEqual(reservedCheck.ts, '1970-01-01T00:00:00.000Z');
+    assert.equal(reservedCheck.note, 'kept');
 
     // 强校验：任何日志行都不允许出现敏感原文
     const allLogsRaw = lines.join('\n');
@@ -243,11 +252,12 @@ test('SIGTERM 优雅停机顺序：先切 draining → 关闭 /ws → 等待在�
   const logger = createLogger({ write: (line) => lines.push(line) });
 
   const store = {
-    async ready() {
+    async findSession() {
       events.push('inFlightStoreReadyStart');
       inFlightStarted.resolve();
       await allowInFlightFinish.promise;
       events.push('inFlightStoreReadyEnd');
+      return { user: { id: randomUUID(), email: 'a@b.com', displayName: 'A' } };
     },
   } as unknown as M1Store;
 
@@ -281,8 +291,11 @@ test('SIGTERM 优雅停机顺序：先切 draining → 关闭 /ws → 等待在�
   assert.ok(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}`;
 
-  // 发起一个慢在途请求
-  const inFlightResponsePromise = fetch(`${base}/readyz`);
+  // 发起一个慢在途业务请求（非 /readyz 探针），使用合法格式随机 SID
+  const sid = newToken();
+  const inFlightResponsePromise = fetch(`${base}/api/v1/auth/me`, {
+    headers: { Cookie: `heji_sid=${sid}` },
+  });
   await inFlightStarted.promise;
 
   // 触发 SIGTERM 停机，并验证幂等重复调用返回同一 Promise
@@ -362,8 +375,61 @@ test('停机宽限期 draining 期间探针立返 503 且超时强制退出 1', 
   assert.equal(probeDuringDrain.headers.get('connection'), 'close');
 
   // 超时后触发强退 exit(1) 与 closeAllConnections
-  await new Promise((resolve) => setTimeout(resolve, 180));
+  await new Promise((resolve) => setTimeout(resolve, 230));
   await hungPromise;
   assert.deepEqual(exitCodes, [1]);
   assert.equal(poolClosed, false);
+});
+
+test('drainDelayMs 大于 timeoutMs 时先完成摘流等待再进入关闭超时计时并正常退出 0', async () => {
+  let draining = false;
+  const server = createServer(createApp(undefined, { origin: 'http://127.0.0.1:5174', secureCookies: false, isDraining: () => draining, logger: false }));
+  const exitCodes: number[] = [];
+  let poolClosed = false;
+  const shutdown = createGracefulShutdown({
+    server,
+    setDraining: (v) => {
+      draining = v;
+    },
+    closePool: async () => {
+      poolClosed = true;
+    },
+    drainDelayMs: 60,
+    timeoutMs: 25,
+    exit: (code) => {
+      exitCodes.push(code);
+    },
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  await shutdown('SIGTERM');
+  assert.equal(draining, true);
+  assert.equal(poolClosed, true);
+  assert.deepEqual(exitCodes, [0]);
+});
+
+test('readyz 在 store.ready() 等待期间若进入 draining 仍返回 503', async () => {
+  let draining = false;
+  const store = {
+    async ready() {
+      draining = true;
+    },
+  } as unknown as M1Store;
+  const server = createApp(store, {
+    origin: 'http://127.0.0.1:5174',
+    secureCookies: false,
+    isDraining: () => draining,
+    logger: false,
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  try {
+    const res = await fetch(`http://127.0.0.1:${address.port}/readyz`);
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error.code, 'SERVICE_UNAVAILABLE');
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+  }
 });

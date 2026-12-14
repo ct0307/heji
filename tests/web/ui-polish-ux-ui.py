@@ -1,7 +1,9 @@
 """T12–T15 账本界面回归；所有 API 与 WebSocket 均使用本地隔离模拟。"""
 import argparse
 import asyncio
+import csv
 import importlib.util
+import io
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -1705,8 +1707,9 @@ async def t38_export_and_print(browser, origin):
         csv_bytes = Path(await download.path()).read_bytes()
         assert csv_bytes.startswith(b"\xef\xbb\xbf"), "CSV 缺少 UTF-8 BOM"
         csv_text = csv_bytes.decode("utf-8-sig")
-        assert ",'=CMD|' /C calc'!A0," in csv_text, f"未防御 CSV 公式注入: {csv_text}"
-        assert "仍有未加载历史记录，非全库导出" in csv_text, f"分页截断时缺少提示: {csv_text}"
+        parsed_rows = list(csv.reader(io.StringIO(csv_text)))
+        assert parsed_rows[3][1].endswith("仍有未加载历史记录，非全库导出）"), "分页截断时缺少提示"
+        assert parsed_rows[6][2] == "'=CMD|' /C calc'!A0", "未防御 CSV 公式注入"
         assert not re.search(r"heji_sid|cookie|token", csv_text, re.I)
 
         await page.get_by_role("button", name="统计分析", exact=True).click()
@@ -1719,14 +1722,16 @@ async def t38_export_and_print(browser, origin):
         await page.emulate_media(media="print")
         await expect(page.locator(".app-topbar")).to_be_hidden()
         await expect(page.locator(".book-tabs")).to_be_hidden()
+        await expect(page.locator(".toast-stack")).to_be_hidden()
         await expect(print_btn).to_be_hidden()
         await expect(page.locator(".print-statement-header")).to_be_visible()
         await expect(page.locator(".report-total")).to_be_visible()
         balance_stmt = page.locator(".print-balance-statement")
         await expect(balance_stmt).to_be_visible()
         await expect(balance_stmt).to_contain_text(f"锚定账本财务版本：v{api.data['snapshot']['financialVersion']}")
-        await expect(balance_stmt.locator("tfoot")).to_contain_text("合计核对（守恒行）")
-        await expect(balance_stmt.locator("tfoot")).to_contain_text("¥0.00")
+        await expect(balance_stmt).to_contain_text("守恒校验通过")
+        await expect(balance_stmt.locator("tfoot tr th")).to_have_text("合计核对（守恒行）")
+        await expect(balance_stmt.locator("tfoot tr td").last).to_have_text("¥0.00")
         await page.emulate_media(media="screen")
         baseline.assert_isolated(api, page, mutations=0)
     finally:

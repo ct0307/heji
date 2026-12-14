@@ -1404,7 +1404,7 @@ class T19MockApi(ReportMockApi):
             suffix = parsed.path[len(f"/api/v1/books/{BOOK}/expenses/"):]
             self.requests.append(dict(method="GET", path=f"/books/{BOOK}/expenses/{suffix}"))
             if suffix.endswith("/history"):
-                await route.fulfill(json={"data": {"items": []}})
+                await route.fulfill(json={"data": []})
                 return
             item = next((row for row in self.data["expenses"] if row["id"] == suffix), self.data["expenses"][0])
             detail = dict(

@@ -213,3 +213,100 @@ test('体验清理跳过整批保留用户，按相同时间的末条 ID 推进�
   assert.equal(report.deletedUsers, 1);
   assert.deepEqual(removed, [['book-c'], ['c', '%@demo.heji.invalid']]);
 });
+
+test('体验清理在执行 SQL 前拒绝非法起始游标', async () => {
+  const db = { async execute() { assert.fail('不应执行 SQL'); } } as unknown as Connection;
+  for (const startCursor of [
+    { createdAt: new Date(NaN), id: 'a' },
+    { createdAt: '2025-01-01', id: 'a' },
+    { createdAt: new Date(), id: ' ' },
+    { createdAt: new Date(), id: 1 },
+    null,
+  ]) {
+    await assert.rejects(cleanupExpiredDemoSandboxes(db, 'plan', { startCursor } as never), /startCursor/);
+  }
+});
+
+test('体验清理跨轮跳过整批保留关系，清完尾批后回绕', async () => {
+  const created_at = new Date('2025-01-01T00:00:00.123Z');
+  const removed: unknown[][] = [];
+  let scans = 0;
+  const db = {
+    async beginTransaction() {}, async commit() {}, async rollback() {},
+    async execute(sql: string, params: unknown[]) {
+      if (sql.includes('FROM users WHERE email LIKE')) {
+        scans++;
+        assert.match(sql, /ORDER BY created_at ASC, id ASC LIMIT 2 FOR UPDATE/);
+        if (scans === 1) {
+          assert.equal(params.length, 2);
+          return [[{ id: 'a', created_at }, { id: 'b', created_at }], []];
+        }
+        assert.match(sql, /\(createdAt, id\) > \(\?, \?\)/);
+        assert.deepEqual(params.slice(2), [created_at, 'b']);
+        return [[{ id: 'c', created_at }], []];
+      }
+      if (sql.startsWith('SELECT id FROM books')) {
+        assert.deepEqual(params.slice(0, -1), scans === 1 ? ['a', 'b'] : ['c']);
+        return [scans === 1 ? [] : [{ id: 'book-c' }], []];
+      }
+      if (sql.startsWith('SELECT id FROM users')) {
+        assert.match(sql, /NOT EXISTS \(SELECT 1 FROM book_members/);
+        return [scans === 1 ? [] : [{ id: 'c' }], []];
+      }
+      if (sql.startsWith('SELECT TABLE_NAME')) return [[], []];
+      assert.equal(scans, 2);
+      if (/^DELETE FROM (books|users) /.test(sql)) removed.push(params);
+      return [{ affectedRows: 1 }, []];
+    },
+  } as unknown as Connection;
+  const options = { batchSize: 2, maxBatches: 1 };
+  const r1 = await cleanupExpiredDemoSandboxes(db, 'apply', options);
+  assert.equal(scans, 1);
+  assert.equal(r1.deletedUsers, 0);
+  assert.deepEqual(r1.nextCursor, { createdAt: created_at, id: 'b' });
+  const r2 = await cleanupExpiredDemoSandboxes(db, 'apply', { ...options, startCursor: r1.nextCursor });
+  assert.equal(scans, 2);
+  assert.equal(r2.deletedBooks, 1);
+  assert.equal(r2.deletedUsers, 1);
+  assert.deepEqual(removed, [['book-c'], ['c', '%@demo.heji.invalid']]);
+  assert.equal(r2.nextCursor, undefined);
+});
+
+test('体验清理第二批删除失败只回滚该批，保留首批提交并停止后续扫描', async () => {
+  const events: string[] = [];
+  const committed: string[] = [];
+  const pending: string[] = [];
+  let batch = 0;
+  const db = {
+    async beginTransaction() { events.push('begin'); batch++; },
+    async commit() { events.push('commit'); committed.push(...pending.splice(0)); },
+    async rollback() { events.push('rollback'); pending.length = 0; },
+    async execute(sql: string, params: unknown[]) {
+      const id = String(batch);
+      if (sql.includes('FROM users WHERE email LIKE')) {
+        events.push('scan');
+        return [[{ id, created_at: new Date(0) }], []];
+      }
+      if (sql.startsWith('SELECT id FROM books')) {
+        events.push('books');
+        return [[], []];
+      }
+      if (sql.startsWith('SELECT id FROM users')) {
+        events.push('recheck');
+        return [[{ id }], []];
+      }
+      const table = /^DELETE FROM (\w+)/.exec(sql)?.[1];
+      assert.ok(table);
+      assert.equal(params[0], id);
+      events.push('delete ' + table);
+      if (batch === 2 && table === 'idempotency_records') throw new Error('模拟删除失败');
+      pending.push(id + '/' + table);
+      return [{ affectedRows: 1 }, []];
+    },
+  } as unknown as Connection;
+  await assert.rejects(cleanupExpiredDemoSandboxes(db, 'apply', { batchSize: 1, maxBatches: 3 }), /模拟删除失败/);
+  const prefix = ['begin', 'scan', 'books', 'recheck', 'delete sessions', 'delete idempotency_records'];
+  assert.deepEqual(events, [...prefix, 'delete users', 'commit', ...prefix, 'rollback']);
+  assert.deepEqual(committed, ['1/sessions', '1/idempotency_records', '1/users']);
+  assert.deepEqual(pending, []);
+});

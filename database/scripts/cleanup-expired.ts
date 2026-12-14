@@ -189,13 +189,18 @@ export async function runCleanup(
   return { mode, batchLimit: BATCH_LIMIT, tables };
 }
 
+export type DemoCleanupCursor = { createdAt: Date; id: string };
+
 export interface DemoCleanupOptions {
+  startCursor?: DemoCleanupCursor | undefined;
   demoRetentionMinutes?: number | undefined;
   batchSize?: number | undefined;
   maxBatches?: number | undefined;
 }
 
 export interface DemoCleanupReport {
+  /** 满批触及扫描上限时传给下一轮的 startCursor，缺省时从头扫描。 */
+  nextCursor?: DemoCleanupCursor;
   mode: CleanupMode;
   retentionMinutes: number;
   expiredUsers: number;
@@ -232,12 +237,19 @@ export async function cleanupExpiredDemoSandboxes(
     throw new Error('batchSize 须为 1 至 500 的整数');
   }
 
+  let cursor = options.startCursor;
+  if (cursor !== undefined && (
+    !(cursor?.createdAt instanceof Date) || !Number.isFinite(cursor.createdAt.getTime()) ||
+    typeof cursor.id !== 'string' || cursor.id.trim().length === 0
+  )) {
+    throw new Error('startCursor 须包含有效的 Date 类型 createdAt 和非空字符串 id');
+  }
+
   const emailPattern = `%${DEMO_EMAIL_DOMAIN}`;
 
   const report: DemoCleanupReport = {
     mode, retentionMinutes, expiredUsers: 0, expiredBooks: 0, deletedUsers: 0, deletedBooks: 0,
   };
-  let cursor: { created_at: Date; id: string } | undefined;
   const lock = mode === 'apply' ? ' FOR UPDATE' : '';
 
   async function scanBatch(): Promise<number> {
@@ -247,11 +259,11 @@ export async function cleanupExpiredDemoSandboxes(
        AND createdAt < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? MINUTE)
        ${cursor ? 'AND (createdAt, id) > (?, ?)' : ''}
        ORDER BY created_at ASC, id ASC LIMIT ${batchSize}${lock}`,
-      [emailPattern, retentionMinutes, ...(cursor ? [cursor.created_at, cursor.id] : [])],
+      [emailPattern, retentionMinutes, ...(cursor ? [cursor.createdAt, cursor.id] : [])],
     );
     const last = userRows.at(-1);
     if (!last) return 0;
-    cursor = { created_at: last.created_at, id: String(last.id) };
+    cursor = { createdAt: last.created_at, id: String(last.id) };
     const userIds = userRows.map((row) => String(row.id));
 
     const userPlaceholders = userIds.map(() => '?').join(',');
@@ -329,7 +341,7 @@ export async function cleanupExpiredDemoSandboxes(
 
   for (let batch = 0; batch < maxBatches; batch++) {
     if (mode === 'plan') {
-      if (await scanBatch() < batchSize) break;
+      if (await scanBatch() < batchSize) return report;
       continue;
     }
     if (typeof db.beginTransaction !== 'function' || typeof db.commit !== 'function' || typeof db.rollback !== 'function') {
@@ -339,12 +351,13 @@ export async function cleanupExpiredDemoSandboxes(
     try {
       const scanned = await scanBatch();
       await db.commit();
-      if (scanned < batchSize) break;
+      if (scanned < batchSize) return report;
     } catch (error) {
       await db.rollback();
       throw error;
     }
   }
+  if (cursor) report.nextCursor = cursor;
   return report;
 }
 

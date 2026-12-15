@@ -67,3 +67,19 @@ export function windowReviewDeadline(window:SettlementWindowDto,requestStarted:n
 export function windowReviewValid(window:SettlementWindowDto|null,windowId:string,requestId:string,deadline:number,now:number):boolean {
   return !!window&&window.state==='ACTIVE'&&window.mine&&window.windowId===windowId&&window.requestId===requestId&&now<deadline;
 }
+/** 生成可粘贴微信群的结清方案纯文本；只含显示名与 BigInt 金额，绝不含 URL、ID 或凭据。 */
+export function formatSettlementPlanText(input:{
+  bookName:string;
+  suggestions:readonly {fromMemberId:string;toMemberId:string;amountFen:string}[];
+  memberName:(id:string)=>string;
+}):string {
+  if(!input.suggestions.length)return '';
+  const lines=[`【合记结清方案】${input.bookName}`];
+  input.suggestions.forEach((item,index)=>{
+    const from=input.memberName(item.fromMemberId)||'历史成员';
+    const to=input.memberName(item.toMemberId)||'历史成员';
+    lines.push(`${index+1}. ${from} → ${to}：¥${money(item.amountFen)}`);
+  });
+  lines.push('提示：以上结清方案仅作参考，以实际线下转账并双边确认为准。');
+  return lines.join('\n');
+}

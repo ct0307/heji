@@ -871,6 +871,11 @@ async def settlement_focus_and_guards(browser, origin):
         await open_book(page, origin, "settlement")
         panel = await open_settlement_preview(page)
         api.window_gate = asyncio.Event()
+        toggle = page.get_by_role("button", name=re.compile("高并发核对保护"))
+        await expect(toggle).to_have_attribute("aria-expanded", "false")
+        await expect(panel.get_by_role("button", name="申请短时结算窗口", exact=True)).to_have_count(0)
+        await toggle.click()
+        await expect(toggle).to_have_attribute("aria-expanded", "true")
         apply = panel.get_by_role("button", name="申请短时结算窗口", exact=True)
         await apply.evaluate("el => { el.click(); el.click(); }")
         await expect(panel.get_by_role("button", name="重试原窗口申请", exact=True)).to_be_disabled()
@@ -1370,7 +1375,12 @@ async def t18_settlement_toast_cases(browser, origin):
                 await page.locator(".transfer-list > li").first.get_by_role(
                     "button", name="核对并预览", exact=True
                 ).click()
+                toggle = page.get_by_role("button", name=re.compile("高并发核对保护"))
+                await expect(toggle).to_have_attribute("aria-expanded", "false")
+                await toggle.click()
+                await expect(toggle).to_have_attribute("aria-expanded", "true")
                 await page.get_by_role("button", name="申请短时结算窗口", exact=True).click()
+                await expect(toggle).to_be_disabled()
                 progress_fill = page.locator(".window-progress-fill")
                 await expect(progress_fill).to_be_visible()
                 progress_width = await progress_fill.evaluate("(el) => el.style.width")
@@ -1381,6 +1391,121 @@ async def t18_settlement_toast_cases(browser, origin):
                 baseline.assert_isolated(api, page, mutations=1)
             finally:
                 await context.close()
+
+
+async def t42_settlement_relief_cases(browser, origin):
+    """T42：锁窗默认折叠/活跃自动展开、结清方案一键复制、填入登记表滚动与四主题无溢出。"""
+    for interface in ("a", "b", "c", "d"):
+        for width in (1440, 360):
+            context, page, api = await settlement_page(browser, origin)
+            try:
+                await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
+                await open_book(page, origin, "settlement")
+                await set_interface(page, interface)
+                await no_overflow(page, f"T42/{interface}/{width}/initial")
+
+                copy = page.get_by_role("button", name="复制结清方案", exact=True)
+                await expect(copy).to_be_visible()
+                await page.evaluate("""() => {
+                  window.__copiedTexts = [];
+                  Object.defineProperty(navigator, 'clipboard', {
+                    configurable: true,
+                    value: { writeText: (text) => { window.__copiedTexts.push(text); return Promise.resolve(); } },
+                  });
+                }""")
+                await copy.click()
+                await expect(page.get_by_role("status").filter(has_text="已复制结清方案")).to_be_visible()
+                texts = await page.evaluate("window.__copiedTexts")
+                assert len(texts) == 1, f"T42/{interface}/{width} 复制次数异常: {texts!r}"
+                text = texts[0]
+                assert text.startswith("【合记结清方案】模拟合租账本\n"), text
+                assert "1. 用于结算核对的长姓名成员 → 林清（模拟）：¥60.00" in text, text
+                assert "2. 林清（模拟） → 用于结算核对的长姓名成员：¥123.45" in text, text
+                assert "提示：以上结清方案仅作参考，以实际线下转账并双边确认为准。" in text, text
+                assert not re.search(r"https?://|@|00000000-0000|token|cookie|Bearer|csrf|password", text, re.I), text
+                assert api.mutations() == [], "复制结清方案不得发起任何写请求"
+                await no_overflow(page, f"T42/{interface}/{width}/copy")
+
+                await page.evaluate("""() => {
+                  window.__registerScrolls = [];
+                  const original = Element.prototype.scrollIntoView;
+                  Element.prototype.scrollIntoView = function(options) {
+                    if (this.matches('.settlement-register')) window.__registerScrolls.push(options);
+                    return original.call(this, options);
+                  };
+                }""")
+                for motion, behavior in (("no-preference", "smooth"), ("reduce", "auto")):
+                    await page.emulate_media(reduced_motion=motion)
+                    await page.evaluate("window.__registerScrolls = []")
+                    await page.locator(".suggestion-list > li").nth(1).get_by_role(
+                        "button", name="填入登记表", exact=True).click()
+                    await expect(page.get_by_label("转账金额（元）", exact=True)).to_have_value("123.45")
+                    await expect(page.get_by_label("转账金额（元）", exact=True)).to_be_focused()
+                    scrolls = await page.evaluate("window.__registerScrolls")
+                    assert len(scrolls) >= 1 and scrolls[-1]["behavior"] == behavior, (
+                        f"T42/{interface}/{width}/{motion} 登记区滚动行为异常: {scrolls!r}")
+                    assert scrolls[-1]["block"] == "nearest", scrolls
+                    assert api.mutations() == [], "填入登记表不得自动提交登记"
+                await no_overflow(page, f"T42/{interface}/{width}/register")
+
+                panel = await open_settlement_preview(page)
+                toggle = page.get_by_role("button", name=re.compile("高并发核对保护"))
+                await expect(toggle).to_have_attribute("aria-expanded", "false")
+                await expect(panel.get_by_role("button", name="申请短时结算窗口", exact=True)).to_have_count(0)
+                await toggle.click()
+                await expect(toggle).to_have_attribute("aria-expanded", "true")
+                await expect(panel.get_by_role("button", name="申请短时结算窗口", exact=True)).to_be_visible()
+                await no_overflow(page, f"T42/{interface}/{width}/window-open")
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+    # 空建议时不显示复制按钮
+    context, page, api = await settlement_page(browser, origin, "empty")
+    try:
+        await open_book(page, origin, "settlement")
+        await expect(page.get_by_text("账目已平，大家谁也不欠谁啦", exact=True)).to_be_visible()
+        await expect(page.get_by_role("button", name="复制结清方案", exact=True)).to_have_count(0)
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+    # 已有 ACTIVE 窗口时打开预览自动展开，折叠头禁用
+    context, page, api = await settlement_page(browser, origin)
+    try:
+        api.window_started = baseline.datetime.now(baseline.timezone.utc)
+        await open_book(page, origin, "settlement")
+        panel = await open_settlement_preview(page)
+        toggle = page.get_by_role("button", name=re.compile("高并发核对保护"))
+        await expect(toggle).to_have_attribute("aria-expanded", "true")
+        await expect(toggle).to_be_disabled()
+        await expect(panel.locator(".window-controls-body")).to_be_visible()
+        await expect(panel.get_by_role("button", name="申请短时结算窗口", exact=True)).to_be_visible()
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+    # 申请窗口进入 windowMode 后倒计时与关闭入口始终可见，禁用折叠头无法隐藏
+    context, page, api = await settlement_page(browser, origin)
+    try:
+        await open_book(page, origin, "settlement")
+        panel = await open_settlement_preview(page)
+        toggle = page.get_by_role("button", name=re.compile("高并发核对保护"))
+        await expect(toggle).to_have_attribute("aria-expanded", "false")
+        await toggle.click()
+        await panel.get_by_role("button", name="申请短时结算窗口", exact=True).click()
+        await expect(panel.get_by_role("status").filter(has_text="窗口剩余")).to_be_visible()
+        await expect(toggle).to_be_disabled()
+        await expect(toggle).to_have_attribute("aria-expanded", "true")
+        await expect(panel.get_by_role("button", name="关闭窗口", exact=True)).to_be_visible()
+        await expect(panel.locator(".window-progress-fill")).to_be_visible()
+        await toggle.evaluate("el => el.click()")
+        await expect(panel.get_by_role("status").filter(has_text="窗口剩余")).to_be_visible()
+        await expect(panel.get_by_role("button", name="关闭窗口", exact=True)).to_be_visible()
+        baseline.assert_isolated(api, page, mutations=1)
+    finally:
+        await context.close()
 
 
 class T19MockApi(ReportMockApi):
@@ -1775,6 +1900,7 @@ async def main():
             await t18_settlement_toast_cases(browser, origin)
             await t19_expense_report_cases(browser, origin)
             await t38_export_and_print(browser, origin)
+            await t42_settlement_relief_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
@@ -1783,6 +1909,7 @@ async def main():
     print("T15 isolated browser regression passed: expense rows, overview amounts and audit states.")
     print("T19 isolated browser regression passed: paginated month groups, donut and member bars.")
     print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
+    print("T42 isolated browser regression passed: settlement window collapse, plan copy and register scroll.")
 
 
 if __name__ == "__main__":

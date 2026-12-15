@@ -389,6 +389,9 @@ async def run_e2e(web_origin: str, api_origin: str) -> dict:
             await expect(preview_panel).to_be_visible()
 
             # 申请 30 秒短时结算窗口 -> 201 + 倒计时 + 进度条
+            window_toggle = page_a.get_by_role("button", name=re.compile("高并发核对保护"))
+            if await window_toggle.get_attribute("aria-expanded") == "false":
+                await window_toggle.click()
             async with page_a.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path.endswith("/settlement-window")) as win_resp:
                 await preview_panel.get_by_role("button", name="申请短时结算窗口", exact=True).click()
             assert (await win_resp.value).status == 201

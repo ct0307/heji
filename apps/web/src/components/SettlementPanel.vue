@@ -4,7 +4,7 @@ import { computed,nextTick,onMounted,onUnmounted,ref,watch } from 'vue';
 import type { BookDto,MemberDto,FinanceSnapshotDto,TransferRequestDto,TransferPreviewDto,ConfirmedTransferDto,SettlementWindowDto,SettlementWindowPreviewDto } from '../../../../packages/contracts/src/index.ts';
 import { parseYuan } from '../../../../packages/domain/src/ledger.ts';
 import { api,ClientFault } from '../api.ts';
-import { createIntentStore,money,moneyParts,refreshStalePreview,statusNames,today,windowReviewDeadline,windowReviewValid } from '../finance.ts';
+import { createIntentStore,formatSettlementPlanText,money,moneyParts,refreshStalePreview,statusNames,today,windowReviewDeadline,windowReviewValid } from '../finance.ts';
 import AppIcon from './ui/AppIcon.vue';
 import { showToast } from '../toast.ts';
 const props=defineProps<{book:BookDto;members:MemberDto[];snapshot:FinanceSnapshotDto;refreshNumber:number;visible:boolean}>(),emit=defineEmits<{changed:[]}>();
@@ -12,6 +12,8 @@ const items=ref<TransferRequestDto[]>([]),confirmed=ref<ConfirmedTransferDto[]>(
 const toMember=ref(''),amount=ref(''),date=ref(today()),note=ref(''),preview=ref<TransferPreviewDto|null>(null),acknowledged=ref(false);
 const reversal=ref<ConfirmedTransferDto|null>(null),reversalNote=ref(''),reversalDate=ref(today()),intents=createIntentStore();
 const windowStatus=ref<SettlementWindowDto|null>(null),reviewWindow=ref<SettlementWindowDto|null>(null),windowMode=ref(false),windowChecked=ref(false),windowIssue=ref('');
+const windowExpanded=ref(false);
+const windowControlsOpen=computed(()=>windowExpanded.value||windowMode.value||windowStatus.value?.state==='ACTIVE');
 const deadline=ref(0),tick=ref(performance.now());let timer:ReturnType<typeof setInterval>|undefined,windowRead=0;
 let focusToken=0;
 const remaining=computed(()=>Math.max(0,Math.ceil((deadline.value-tick.value)/1000)));
@@ -21,7 +23,7 @@ const recipients=computed(()=>props.members.filter(x=>x.status==='ACTIVE'&&x.id!
 const name=(id:string)=>props.members.find(x=>x.id===id)?.displayName??'历史成员';
 const balanceLabel=(fen:string)=>BigInt(fen)>0n?'应收 ¥'+money(fen):BigInt(fen)<0n?'应付 ¥'+money((-BigInt(fen)).toString()):'当前净额已平';
 const own=computed(()=>props.snapshot.memberId);
-const previewPanel=ref<HTMLElement|null>(null),previewHeading=ref<HTMLHeadingElement|null>(null),amountInput=ref<HTMLInputElement|null>(null);
+const previewPanel=ref<HTMLElement|null>(null),previewHeading=ref<HTMLHeadingElement|null>(null),amountInput=ref<HTMLInputElement|null>(null),registerPanel=ref<HTMLElement|null>(null);
 const prefillHighlight=ref(false);let prefillTimer:ReturnType<typeof setTimeout>|undefined;
 let activeMounted=true;
 const previewAmount = computed(() => preview.value ? moneyParts(preview.value.request.amountFen) : null);
@@ -41,7 +43,22 @@ async function useSuggestion(item:{toMemberId:string;amountFen:string}){
   prefillTimer=setTimeout(()=>{prefillHighlight.value=false},1100);
   showToast('已填入建议金额。请在线下实际付款后再登记。');
   await nextTick();
-  amountInput.value?.focus();
+  const reducedMotion=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  registerPanel.value?.scrollIntoView({behavior:reducedMotion?'auto':'smooth',block:'nearest'});
+  amountInput.value?.focus({preventScroll:true});
+}
+function copySettlementPlan(){
+  const text=formatSettlementPlanText({bookName:props.book.name,suggestions:props.snapshot.suggestions,memberName:name});
+  if(!text)return;
+  const clipboard=navigator.clipboard;
+  if(!clipboard?.writeText){error.value='当前浏览器不支持自动复制，请手动记录结清建议。';return}
+  error.value='';
+  try{
+    Promise.resolve(clipboard.writeText(text)).then(
+      ()=>showToast('已复制结清方案，可粘贴至微信群核对；以实际线下转账并双边确认为准。'),
+      ()=>{error.value='当前浏览器不支持自动复制，请手动记录结清建议。'}
+    );
+  }catch{error.value='当前浏览器不支持自动复制，请手动记录结清建议。'}
 }
 async function syncWindow(){
   const read=++windowRead,started=performance.now();
@@ -91,7 +108,7 @@ async function openPreview(item:TransferRequestDto){
   if(busy.value)return;
   if(reviewWindow.value?.state==='ACTIVE'&&remaining.value>0){error.value='请先关闭当前结算窗口，再重新打开预览。';return}
   const token=++focusToken,trigger=document.activeElement;
-  error.value='';previewNotice.value='';busy.value=true;acknowledged.value=false;preview.value=null;reviewWindow.value=null;windowMode.value=false;
+  error.value='';previewNotice.value='';busy.value=true;acknowledged.value=false;preview.value=null;reviewWindow.value=null;windowMode.value=false;windowExpanded.value=false;
   intents.reset(path.value+`/transfer-requests/${item.id}/settlement-window`);
   try{
     const opened=await api<TransferPreviewDto>(path.value+`/transfer-requests/${item.id}/preview`);
@@ -145,16 +162,28 @@ onUnmounted(()=>{activeMounted=false;++windowRead;if(timer)clearInterval(timer);
   <section v-if="preview" ref="previewPanel" class="panel confirmation-panel" aria-label="转账确认预览">
     <h2 ref="previewHeading" tabindex="-1">{{ preview.request.kind==='REVERSAL'?'撤销错误登记':'确认收到款项' }}</h2>
     <p v-if="previewNotice" class="notice" role="status" aria-live="polite">{{ previewNotice }}</p>
-    <div class="window-controls">
-      <p class="muted small">短时结算窗口会暂停本账本其他财务写入30秒，供你核对；结束后冷却30秒。窗口不会自动续期。</p>
-      <p v-if="windowIssue" class="notice" role="status">{{ windowIssue }}</p>
-      <p v-if="windowMode" role="status">{{ reviewValid?'窗口剩余 '+remaining+' 秒':'窗口确认暂不可用，请检查状态或重新打开预览。' }}</p>
-      <div v-if="windowMode" class="window-progress" aria-hidden="true"><span class="window-progress-fill" :style="{width:(reviewValid?Math.min(100,Math.max(0,Math.round((remaining/30)*100))):0)+'%'}"></span></div>
-      <div class="actions">
-        <button class="text-button" type="button" :disabled="busy||!windowStatus?.supported||reviewValid&&windowMode" @click="acquireWindow">{{ windowMode?'重试原窗口申请':'申请短时结算窗口' }}</button>
-        <button class="text-button" type="button" :disabled="busy" @click="syncWindow">检查窗口状态</button>
-        <button v-if="reviewWindow?.state==='ACTIVE'" class="text-button" type="button" :disabled="busy" @click="releaseWindow()">关闭窗口</button>
-        <button v-if="windowMode&&!reviewValid" class="text-button" type="button" :disabled="busy" @click="openPreview(preview.request)">重新打开预览</button>
+    <div class="window-controls" :class="{ 'is-expanded': windowControlsOpen }">
+      <button
+        type="button"
+        class="window-controls-toggle"
+        :aria-expanded="windowControlsOpen"
+        :disabled="windowMode || windowStatus?.state === 'ACTIVE'"
+        @click="windowExpanded = !windowExpanded"
+      >
+        <span>高并发核对保护（30 秒锁窗）</span>
+        <span class="muted small">{{ windowControlsOpen ? '已展开' : '默认关闭，多人同时改账时可启用' }}</span>
+      </button>
+      <div v-if="windowControlsOpen" class="window-controls-body">
+        <p class="muted small">短时结算窗口会暂停本账本其他财务写入30秒，供你核对；结束后冷却30秒。窗口不会自动续期。</p>
+        <p v-if="windowIssue" class="notice" role="status">{{ windowIssue }}</p>
+        <p v-if="windowMode" role="status">{{ reviewValid?'窗口剩余 '+remaining+' 秒':'窗口确认暂不可用，请检查状态或重新打开预览。' }}</p>
+        <div v-if="windowMode" class="window-progress" aria-hidden="true"><span class="window-progress-fill" :style="{width:(reviewValid?Math.min(100,Math.max(0,Math.round((remaining/30)*100))):0)+'%'}"></span></div>
+        <div class="actions">
+          <button class="text-button" type="button" :disabled="busy||!windowStatus?.supported||reviewValid&&windowMode" @click="acquireWindow">{{ windowMode?'重试原窗口申请':'申请短时结算窗口' }}</button>
+          <button class="text-button" type="button" :disabled="busy" @click="syncWindow">检查窗口状态</button>
+          <button v-if="reviewWindow?.state==='ACTIVE'" class="text-button" type="button" :disabled="busy" @click="releaseWindow()">关闭窗口</button>
+          <button v-if="windowMode&&!reviewValid" class="text-button" type="button" :disabled="busy" @click="openPreview(preview.request)">重新打开预览</button>
+        </div>
       </div>
     </div>
     <p v-if="previewAmount" class="confirmation-amount"><span class="overview-currency">¥</span><span class="amount-int">{{ previewAmount.integer }}</span><span class="amount-frac">{{ previewAmount.fraction }}</span></p><p>{{ name(preview.request.fromMemberId) }} → {{ name(preview.request.toMemberId) }} · {{ preview.request.occurredOn }}</p><p class="muted">{{ preview.request.note||'无转账说明' }}</p><p v-for="warning in preview.warnings" :key="warning" class="notice">{{ warning }}</p>
@@ -163,12 +192,12 @@ onUnmounted(()=>{activeMounted=false;++windowRead;if(timer)clearInterval(timer);
     <div class="actions"><button class="primary" type="button" :disabled="busy||!acknowledged||!reviewValid" @click="confirm">{{ preview.request.kind==='REVERSAL'?'确认撤销错误登记':'确认收到款项' }}</button><button class="text-button" type="button" :disabled="busy" @click="dismissPreview">暂不确认</button></div>
   </section>
   <div class="finance-columns settlement-columns">
-    <section class="panel settlement-suggestions"><h2>推荐这样结清 <span class="section-subnote">建议，尚未登记付款</span></h2><p v-if="!snapshot.suggestions.length" class="empty-inline muted">{{ snapshot.pendingCount?'当前净额已平，还有款项待确认。':'账目已平，大家谁也不欠谁啦' }}</p><ul class="suggestion-list"><li v-for="(item,index) in snapshot.suggestions" :key="index"><p class="payment-route">
+    <section class="panel settlement-suggestions"><div class="section-title"><div><h2>推荐这样结清 <span class="section-subnote">建议，尚未登记付款</span></h2></div><button v-if="snapshot.suggestions.length" type="button" class="text-button copy-settlement-plan" @click="copySettlementPlan">复制结清方案</button></div><p v-if="!snapshot.suggestions.length" class="empty-inline muted">{{ snapshot.pendingCount?'当前净额已平，还有款项待确认。':'账目已平，大家谁也不欠谁啦' }}</p><ul class="suggestion-list"><li v-for="(item,index) in snapshot.suggestions" :key="index"><p class="payment-route">
         <strong>{{ name(item.fromMemberId) }}</strong>
         <span class="route-arrow" aria-label="转给">→</span>
         <span>{{ name(item.toMemberId) }}</span>
       </p><div class="suggestion-amount"><strong class="row-amount">¥{{ money(item.amountFen) }}</strong><span v-if="item.fromMemberId!==own" class="muted small">待对方付款</span></div><button v-if="item.fromMemberId===own&&!book.isArchived" class="text-button" type="button" :disabled="busy" @click="useSuggestion(item)">填入登记表</button></li></ul></section>
-    <section v-if="!book.isArchived" class="panel settlement-register"><h2>记一笔已转款 <span class="section-subnote">实际付款后再填写</span></h2><p class="muted small section-copy">这里记录线下收付款事实，双方确认不代表平台验证支付成功。</p><form @submit.prevent="register">
+    <section v-if="!book.isArchived" ref="registerPanel" class="panel settlement-register"><h2>记一笔已转款 <span class="section-subnote">实际付款后再填写</span></h2><p class="muted small section-copy">这里记录线下收付款事实，双方确认不代表平台验证支付成功。</p><form @submit.prevent="register">
       <fieldset class="recipient-picker" :disabled="busy">
         <legend>收款人</legend>
         <p v-if="!recipients.length" class="muted small">暂时没有可选的收款人。</p>

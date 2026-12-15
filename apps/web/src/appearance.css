@@ -1043,6 +1043,24 @@ fieldset { min-width: 0; }
 .window-controls [role='status'] { font-family: var(--number-font); font-variant-numeric: tabular-nums; }
 .window-progress { height: 3px; margin: 8px 0; overflow: hidden; background: color-mix(in srgb, var(--amber) 16%, var(--surface)); }
 .window-progress-fill { display: block; height: 100%; background: var(--amber); transition: width 180ms linear; }
+/* T42：锁窗控制默认收起、活跃态自动展开；折叠头在窄屏自然换行。 */
+.window-controls-toggle {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 2px 12px; width: 100%; min-height: 44px; padding: 2px 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--ink);
+  font-family: var(--body-font); font-size: 13px; font-weight: 600; line-height: 1.6;
+  text-align: left; cursor: pointer;
+}
+.window-controls-toggle > span { min-width: 0; overflow-wrap: anywhere; }
+.window-controls-toggle .muted.small { font-size: 12px; font-weight: 400; }
+.window-controls-toggle:disabled { cursor: default; }
+.window-controls.is-expanded .window-controls-toggle {
+  margin-bottom: 8px; padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--amber) 30%, var(--line));
+}
+.window-controls-body { min-width: 0; }
+.settlement-suggestions .section-title { flex-wrap: wrap; margin-bottom: 12px; }
+.copy-settlement-plan { white-space: nowrap; }
 .confirmation-amount { display: flex; justify-content: center; align-items: baseline; gap: 0; font-variant-numeric: tabular-nums; }
 .confirmation-amount > span { font-size: .7em; opacity: .78; }
 .confirmation-amount > strong { font: inherit; }

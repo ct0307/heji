@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, ExpensePageDto, FinanceSnapshotDto, MemberDto } from '../../../../packages/contracts/src/index.ts';
 import { api } from '../api.ts';
-import { categoryNames, money } from '../finance.ts';
+import { categoryNames, describeExpenseInvolvement, money } from '../finance.ts';
 import { buildCsvFilename, buildExpensesCsv, downloadCsvFile } from '../export-statement.ts';
 import { showToast } from '../toast.ts';
 import AmountText from './ui/AmountText.vue';
@@ -105,6 +105,7 @@ function monthSummary(key: string) {
 }
 
 const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
+const involvement = (row: ExpenseDto) => describeExpenseInvolvement(row, props.snapshot.memberId);
 const path = computed(() => '/books/' + props.book.id + '/expenses');
 
 async function load(append = false) {
@@ -345,6 +346,12 @@ function exportCsv() {
               <time class="expense-date" :datetime="row.occurredOn">{{ row.occurredOn }}</time>
               <span v-if="row.note" class="expense-category">{{ categoryNames[row.category] }}</span>
               <span>{{ memberName(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId !== row.paidByMemberId"> · {{ memberName(row.createdByMemberId) }}录入</span></span>
+              <span
+                v-if="involvement(row).kind !== 'voided'"
+                class="expense-involvement-tag"
+                :data-kind="involvement(row).kind"
+                :title="involvement(row).detail || undefined"
+              >{{ involvement(row).label }}</span>
               <span v-if="row.isVoided" class="status-pill is-archived">已作废</span>
             </p>
           </div>

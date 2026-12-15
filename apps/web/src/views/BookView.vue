@@ -125,8 +125,8 @@ function openExpenseDrawer(expenseId: string) {
   drawerExpenseId.value = expenseId;
 }
 
-function handleExpenseSaved(expense: ExpenseDto) {
-  expenseModalOpen.value = false;
+function handleExpenseSaved(expense: ExpenseDto, options?: { keepOpen?: boolean }) {
+  if (!options?.keepOpen) expenseModalOpen.value = false;
   highlightedExpenseId.value = expense.id;
   reload();
 }
@@ -242,6 +242,15 @@ onBeforeUnmount(() => {
               <p class="overview-label">{{ balanceTitle }}</p>
               <strong class="hero-number" :style="{ '--amount-length': heroAmount.integer.length + 4 }"><span class="overview-currency">¥</span><span class="amount-int">{{ heroAmount.integer }}</span><span class="amount-frac">{{ heroAmount.fraction }}</span></strong>
               <span class="small overview-caption">{{ balanceCaption }}</span>
+              <button
+                v-if="hasExpenses && !snapshot.isSettled && !book.isArchived"
+                type="button"
+                class="overview-settle-shortcut"
+                @click="selectTab('settlement')"
+              >
+                <span>去结清</span>
+                <AppIcon name="chevron-right" :size="15" />
+              </button>
             </div>
             <div class="overview-detail">
               <p class="overview-label">共同消费总额</p>

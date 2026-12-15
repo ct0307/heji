@@ -1038,6 +1038,138 @@ async def t37_weights_and_percents(browser, origin, report):
     print("[T37] 四主题 × 1440/360px 按份数与按百分比分摊、折叠/503 保草稿及固化 EXACT 提交通过。", flush=True)
 
 
+async def t41_involvement_and_save_more(browser, origin, report):
+    report.update(t41="failed", stage="T41 个人参与徽标、去结清与保存并再记一笔")
+    target = "/api/v1" + BASE + "/expenses"
+    for interface in ("a", "b", "c", "d"):
+        for width in (1440, 360):
+            context, page, api = await new_page(browser, origin, T4MockApi)
+            try:
+                api.data["snapshot"].update(expenseTotalFen="20001", isSettled=False)
+                api.data["expenses"] = [
+                    dict(
+                        id="exp-t41-recv", bookId=baseline.BOOK, paidByMemberId=baseline.OWN,
+                        createdByMemberId=baseline.OWN, amountFen="10001", splitMode="EQUAL",
+                        shares=[dict(memberId=baseline.OWN, amountFen="5001"), dict(memberId=baseline.OTHER, amountFen="5000")],
+                        category="FOOD", occurredOn=api.today, note="T41 本人垫付",
+                        revision="1", etag="mock-t41-1", isVoided=False, changedByMemberId=baseline.OWN, createdAt="2026-12-15T04:00:00Z",
+                    ),
+                    dict(
+                        id="exp-t41-pay", bookId=baseline.BOOK, paidByMemberId=baseline.OTHER,
+                        createdByMemberId=baseline.OTHER, amountFen="6000", splitMode="EQUAL",
+                        shares=[dict(memberId=baseline.OWN, amountFen="3000"), dict(memberId=baseline.OTHER, amountFen="3000")],
+                        category="TRANSPORT", occurredOn=api.today, note="T41 他人垫付",
+                        revision="1", etag="mock-t41-2", isVoided=False, changedByMemberId=baseline.OTHER, createdAt="2026-12-15T03:00:00Z",
+                    ),
+                    dict(
+                        id="exp-t41-unrel", bookId=baseline.BOOK, paidByMemberId=baseline.OTHER,
+                        createdByMemberId=baseline.OTHER, amountFen="4000", splitMode="EXACT",
+                        shares=[dict(memberId=THIRD, amountFen="4000")],
+                        category="OTHER", occurredOn=api.today, note="T41 未参与项",
+                        revision="1", etag="mock-t41-3", isVoided=False, changedByMemberId=baseline.OTHER, createdAt="2026-12-15T02:00:00Z",
+                    ),
+                    dict(
+                        id="exp-t41-void", bookId=baseline.BOOK, paidByMemberId=baseline.OWN,
+                        createdByMemberId=baseline.OWN, amountFen="5000", splitMode="EQUAL",
+                        shares=[dict(memberId=baseline.OWN, amountFen="2500"), dict(memberId=baseline.OTHER, amountFen="2500")],
+                        category="FOOD", occurredOn=api.today, note="T41 作废项",
+                        revision="2", etag="mock-t41-4", isVoided=True, changedByMemberId=baseline.OWN, createdAt="2026-12-15T01:00:00Z",
+                    ),
+                ]
+                await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                await baseline.visit_book(page, origin, "overview")
+                await baseline.choose(page, interface)
+
+                # 1. 总览页个人参与徽标 + 去结清直达
+                await expect(page.locator(".overview-expense-list .expense-involvement-tag[data-kind='receivable']")).to_have_text("你净应收 ¥50.00")
+                await expect(page.locator(".overview-expense-list .expense-involvement-tag[data-kind='payable']")).to_have_text("你应付 ¥30.00")
+                await expect(page.locator(".overview-expense-list .expense-involvement-tag[data-kind='unrelated']")).to_have_text("未参与")
+                settle_btn = page.locator(".overview-settle-shortcut")
+                await expect(settle_btn).to_be_visible()
+                box = await settle_btn.bounding_box()
+                require(box is not None and box["height"] >= 44, "T41_SETTLE_TOUCH", "去结清按钮触控高度不足 44px")
+                await baseline.no_overflow(page, f"T41/{interface}/{width}/overview")
+
+                if interface == "a" and width == 1440:
+                    await settle_btn.click()
+                    await expect(page).to_have_url(re.compile(r"tab=settlement"))
+
+                # 2. 明细页个人参与徽标（作废项不显示徽标）
+                await baseline.visit_book(page, origin, "expenses")
+                await expect(page.locator(".expense-rows > li").nth(0).locator(".expense-involvement-tag[data-kind='receivable']")).to_have_text("你净应收 ¥50.00")
+                await expect(page.locator(".expense-rows > li").nth(1).locator(".expense-involvement-tag[data-kind='payable']")).to_have_text("你应付 ¥30.00")
+                await expect(page.locator(".expense-rows > li").nth(2).locator(".expense-involvement-tag[data-kind='unrelated']")).to_have_text("未参与")
+                await expect(page.locator(".expense-rows > li").nth(3).locator(".expense-involvement-tag")).to_have_count(0)
+                await baseline.no_overflow(page, f"T41/{interface}/{width}/expenses")
+
+                # 3. 记一笔「保存并再记一笔」按钮触控高度、保日期/分类与幂等键轮换
+                modal = await open_expense_modal(page)
+                await wait_animations_settled(modal)
+                save_more = modal.get_by_role("button", name="保存并再记一笔", exact=True)
+                await expect(save_more).to_be_disabled()
+                more_box = await save_more.bounding_box()
+                require(more_box is not None and more_box["height"] >= 44, "T41_MORE_TOUCH", "保存并再记一笔按钮触控高度不足 44px")
+                await baseline.no_overflow(page, f"T41/{interface}/{width}/modal")
+
+                if interface == "a" and width == 1440:
+                    custom_date = "2026-12-01"
+                    await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("24.00")
+                    await modal.get_by_role("textbox", name="用途", exact=True).fill("T41 连续记账第一笔")
+                    await modal.get_by_role("button", name="交通", exact=True).click()
+                    await modal.get_by_label("发生日期", exact=True).fill(custom_date)
+
+                    body1 = dict(
+                        paidByMemberId=baseline.OWN,
+                        amountFen="2400",
+                        splitMode="EQUAL",
+                        participantMemberIds=sorted([baseline.OWN, baseline.OTHER, THIRD]),
+                        category="TRANSPORT",
+                        occurredOn=custom_date,
+                        note="T41 连续记账第一笔",
+                    )
+                    api.arrange("POST", target, body1, "mock-t41-more-1", 201)
+                    async with page.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == target) as resp1:
+                        await save_more.click()
+                    require((await resp1.value).status == 201, "T41_MORE_1", "连续记账第一笔应返回 201")
+                    await expect(modal).to_be_visible()
+                    await expect(modal.get_by_role("textbox", name="开销金额（元）", exact=True)).to_have_value("")
+                    await expect(modal.get_by_role("textbox", name="用途", exact=True)).to_have_value("")
+                    await expect(modal.get_by_role("button", name="交通", exact=True)).to_have_attribute("aria-pressed", "true")
+                    await expect(modal.get_by_label("发生日期", exact=True)).to_have_value(custom_date)
+
+                    # 第二笔复用保留的日期与分类，必须生成全新的 Idempotency-Key
+                    await modal.get_by_role("textbox", name="开销金额（元）", exact=True).fill("36.00")
+                    await modal.get_by_role("textbox", name="用途", exact=True).fill("T41 连续记账第二笔")
+                    body2 = dict(
+                        paidByMemberId=baseline.OWN,
+                        amountFen="3600",
+                        splitMode="EQUAL",
+                        participantMemberIds=sorted([baseline.OWN, baseline.OTHER, THIRD]),
+                        category="TRANSPORT",
+                        occurredOn=custom_date,
+                        note="T41 连续记账第二笔",
+                    )
+                    api.arrange("POST", target, body2, "mock-t41-more-2", 201)
+                    async with page.expect_response(lambda r: r.request.method == "POST" and urlsplit(r.url).path == target) as resp2:
+                        await save_more.click()
+                    require((await resp2.value).status == 201, "T41_MORE_2", "连续记账第二笔应返回 201")
+                    require(len(api.intent_keys) == 2 and api.intent_keys[0] != api.intent_keys[1],
+                            "T41_NEW_KEY", "连续记账第二笔必须轮换全新 Idempotency-Key")
+
+                    # 清空后未改任何输入，直接关闭应不弹放弃确认条
+                    await modal.get_by_role("button", name="关闭记一笔弹窗", exact=True).click()
+                    await expect(modal).to_be_hidden()
+                else:
+                    await modal.get_by_role("button", name="关闭记一笔弹窗", exact=True).click()
+                    await expect(modal).to_be_hidden()
+
+                assert_isolated(api, page, mutations=api.attempts)
+            finally:
+                await context.close()
+    report["t41"] = "passed"
+    print("[T41] 四主题 × 1440/360px 个人参与徽标、去结清直达与保存并再记一笔通过。", flush=True)
+
+
 async def run(origin, report, stage=None, shots_dir=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
@@ -1051,6 +1183,7 @@ async def run(origin, report, stage=None, shots_dir=None):
                     await t4_regression(browser, origin, report)
                     await t5_responsive(browser, origin, report, shots_dir)
                     await t37_weights_and_percents(browser, origin, report)
+                    await t41_involvement_and_save_more(browser, origin, report)
             finally:
                 try:
                     report["isolation"] = "failed"

@@ -1,6 +1,38 @@
 import { formatYuan,parseYuan } from '../../../packages/domain/src/ledger.ts';
-import type { SettlementWindowDto } from '../../../packages/contracts/src/index.ts';
+import type { ExpenseDto, SettlementWindowDto } from '../../../packages/contracts/src/index.ts';
 export const money=(fen: string)=>formatYuan(BigInt(fen));
+export type ExpenseInvolvementKind = 'receivable' | 'payable' | 'self' | 'unrelated' | 'voided';
+export interface ExpenseInvolvement {
+  kind: ExpenseInvolvementKind;
+  label: string;
+  detail: string;
+}
+export function describeExpenseInvolvement(
+  expense: Pick<ExpenseDto, 'paidByMemberId' | 'amountFen' | 'shares' | 'isVoided'>,
+  ownMemberId: string,
+): ExpenseInvolvement {
+  if (expense.isVoided) return { kind: 'voided', label: '', detail: '' };
+  const totalFen = BigInt(expense.amountFen);
+  const ownShareFen = expense.shares.reduce(
+    (sum, share) => (share.memberId === ownMemberId ? sum + BigInt(share.amountFen) : sum),
+    0n,
+  );
+  if (expense.paidByMemberId === ownMemberId) {
+    const netFen = totalFen - ownShareFen;
+    if (netFen > 0n) {
+      return {
+        kind: 'receivable',
+        label: '你净应收 ¥' + money(netFen.toString()),
+        detail: ownShareFen > 0n ? '含你承担 ¥' + money(ownShareFen.toString()) : '他人全额承担',
+      };
+    }
+    return { kind: 'self', label: '你独自承担', detail: '' };
+  }
+  if (ownShareFen > 0n) {
+    return { kind: 'payable', label: '你应付 ¥' + money(ownShareFen.toString()), detail: '' };
+  }
+  return { kind: 'unrelated', label: '未参与', detail: '' };
+}
 export function moneyParts(fen: string): { sign: string; integer: string; fraction: string } {
   const amount = money(fen);
   const sign = amount.startsWith('-') ? '-' : '';

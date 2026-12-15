@@ -666,11 +666,24 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 
 | 任务 | 优先级 | 状态 | 范围与 Done When 摘要 |
 | :---: | :---: | :---: | --- |
-| T41 | P1 | 待执行 | 明细/总览「与我相关」纯 `BigInt` 个人分摊徽标、总览未结清「去结清」直达与「记一笔」支持「保存并再记一笔」（含单测、`expense-quick-entry-ui.py` 与 `ui-polish-ux-ui.py` 回归）。 |
+| T41 | P1 | 待审查 | 明细/总览「与我相关」纯 `BigInt` 个人分摊徽标、总览未结清「去结清」直达与「记一笔」支持「保存并再记一笔」（含单测、`expense-quick-entry-ui.py` 与 `ui-polish-ux-ui.py` 回归）。 |
 | T42 | P1 | 待执行 | 结算页 30 秒锁窗默认折叠（活跃态自动展开）、结清建议一键复制微信群纯文本与「填入登记表」平滑滚动定位（含单测与 `ui-polish-ux-ui.py` 回归）。 |
 | T43 | P2 | 待执行 | 明细日期筛选复用本地自然日快捷期间（本月/上月/近30天/全部），新增本地即时筛选（关键词/垫付人/只看与我相关/隐藏作废）与分页提示（含单测与 `ui-polish-ux-ui.py` 回归）。 |
 | T44 | P2 | 待执行 | 编辑抽屉补齐按份数/按百分比分摊与「补齐剩余」，保存固化为 `EXACT`；完整保留冻结/非录入人只读/归档/412 冲突保草稿回归（`expense-quick-entry-ui.py`）。 |
 | T45 | P2 | 待执行 | 手机端「更多」升级为「统计分析 \| 成员与记录」分段直达页，账本/总览/明细/统计首次加载增加纯 CSS 骨架屏，完成 `npm test`/`typecheck`/`build`、7 套 Playwright 回归与四主题终验。 |
+
+### T41 验证记录（2026-12-15，待审查）
+
+- 基线：`5591e3c`
+- 改动文件：`apps/web/src/finance.ts`、`apps/web/src/views/BookView.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/ExpenseModal.vue`、`apps/web/src/appearance.css`、`tests/integration/expense-involvement.test.ts`、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先编写 `tests/integration/expense-involvement.test.ts` 复现红灯（缺 `describeExpenseInvolvement` 导出）；实现纯 `BigInt` 个人参与徽标（本人垫付净应收/独自承担、他人垫付你应付/未参与、作废项不显示盈亏）、总览未结清直达「去结清」按钮、以及「记一笔」弹窗「保存并再记一笔」（保留本次日期与分类、更新干净草稿基线、重置 `Idempotency-Key` 意图并重聚焦金额）。
+- 验证命令与结果：
+  - `node --test tests/integration/expense-involvement.test.ts`：5/5 通过；
+  - `npm.cmd test`：257/257 通过；
+  - `npm.cmd run build`（含 `tsc --noEmit` + `vue-tsc --noEmit` + Vite 107 模块，1.07s）：退出 0；
+  - 临时隔离 Vite（`127.0.0.1:58171`，测后 `PORT_58171_LISTEN=0`）下连续通过 3 套隔离 Playwright 回归：`tests/web/expense-quick-entry-ui.py`（含 `t41` 四主题 `a/b/c/d` × `1440/360px` 个人参与徽标、作废隐藏、去结清直达与触控高度、保存并再记一笔保留日期/分类与轮换 `Idempotency-Key` 及无横向溢出）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/ui-polish-ux-ui.py`（全部退出 0）；
+  - `git diff --check`：退出 0。
+- 审查与未覆盖项：因 Codex CLI 触发 `RATE_LIMIT`，经用户明确授权由 Antigravity 代为实施并验证，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`；全部浏览器回归均基于无头 Chromium 与模拟 API/WS，零后端/数据库/依赖改动，未覆盖物理真机或真实 MySQL。
 
 ## 每项任务的执行记录
 

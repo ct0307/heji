@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import type { BookDto, ExpenseDto, ExpensePageDto, FinanceSnapshotDto, MemberDto } from '../../../../packages/contracts/src/index.ts';
 import { api } from '../api.ts';
-import { categoryNames, money } from '../finance.ts';
+import { categoryNames, describeExpenseInvolvement, money } from '../finance.ts';
 import AmountText from './ui/AmountText.vue';
 import AppIcon from './ui/AppIcon.vue';
 import CategoryBadge from './ui/CategoryBadge.vue';
@@ -30,6 +30,7 @@ let sequence = 0;
 const path = computed(() => '/books/' + props.book.id + '/expenses?limit=20');
 const latest = computed(() => rows.value.filter(row => !row.isVoided).slice(0, 5));
 const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
+const involvement = (row: ExpenseDto) => describeExpenseInvolvement(row, props.snapshot.memberId);
 
 function balanceTone(fen: string): 'receivable' | 'payable' | 'settled' {
   const value = BigInt(fen);
@@ -85,6 +86,12 @@ watch([() => props.book.id, () => props.refreshNumber], () => void load());
                 <time :datetime="row.occurredOn">{{ row.occurredOn }}</time>
                 <span v-if="row.note" class="overview-byline-part">{{ categoryNames[row.category] }}</span>
                 <span class="overview-byline-part">{{ memberName(row.paidByMemberId) }}垫付<span v-if="row.createdByMemberId !== row.paidByMemberId"> · {{ memberName(row.createdByMemberId) }}录入</span></span>
+                <span
+                  v-if="involvement(row).kind !== 'voided'"
+                  class="expense-involvement-tag"
+                  :data-kind="involvement(row).kind"
+                  :title="involvement(row).detail || undefined"
+                >{{ involvement(row).label }}</span>
               </span>
             </div>
             <AmountText :fen="row.amountFen" size="sm" class="overview-expense-amount" />

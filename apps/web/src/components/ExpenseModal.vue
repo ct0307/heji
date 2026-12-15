@@ -19,7 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
-  saved: [expense: ExpenseDto];
+  saved: [expense: ExpenseDto, options?: { keepOpen?: boolean }];
 }>();
 
 const CATEGORY_OPTIONS: readonly { code: ExpenseCategory; label: string; icon: AppIconName }[] = [
@@ -56,6 +56,7 @@ let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 let openGeneration = 0;
 let defaultDate = today();
+let defaultCategory: ExpenseCategory = 'FOOD';
 let defaultParticipants: string[] = [];
 
 const activeMembers = computed(() => props.members.filter(member => member.status === 'ACTIVE'));
@@ -72,12 +73,13 @@ const staleSelectionError = computed(() => {
 const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
 const recorderName = computed(() => memberName(props.snapshot.memberId));
 
-function resetForm() {
-  defaultDate = today();
+function resetForm(preserve?: { date: string; category: ExpenseCategory }) {
+  defaultDate = preserve?.date || today();
+  defaultCategory = preserve?.category ?? 'FOOD';
   defaultParticipants = activeMembers.value.map(member => member.id);
   amount.value = '';
   note.value = '';
-  category.value = 'FOOD';
+  category.value = defaultCategory;
   paidBy.value = props.snapshot.memberId;
   splitMode.value = 'EQUAL';
   participants.value = [...defaultParticipants];
@@ -113,7 +115,7 @@ onBeforeUnmount(() => {
 
 const isDirty = computed(() => {
   if (amount.value.trim() !== '' || note.value.trim() !== '') return true;
-  if (category.value !== 'FOOD' || paidBy.value !== props.snapshot.memberId) return true;
+  if (category.value !== defaultCategory || paidBy.value !== props.snapshot.memberId) return true;
   if (splitMode.value !== 'EQUAL' || date.value !== defaultDate) return true;
   if (Object.values(exact.value).some(value => value.trim() !== '')) return true;
   if (Object.values(weights.value).some(value => value.trim() !== '')) return true;
@@ -428,7 +430,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-async function submit() {
+async function submit(keepOpen = false) {
   if (busy.value || props.book.isArchived) return;
   if (staleSelectionError.value) {
     triggerValidationFlash(staleSelectionError.value);
@@ -456,6 +458,9 @@ async function submit() {
   busy.value = true;
   error.value = '';
   confirmDiscard.value = false;
+  const keptDate = date.value;
+  const keptCategory = category.value;
+  const currentGen = openGeneration;
   try {
     const amountFen = parseYuan(amount.value).toString();
     const payloadSplitMode: SplitMode = splitMode.value === 'EQUAL' ? 'EQUAL' : 'EXACT';
@@ -474,8 +479,13 @@ async function submit() {
     const created = await api<ExpenseDto>(target, 'POST', body, intent.headers(target, body));
     intent.reset();
     const label = created.note.trim() || categoryNames[created.category] || '共同开销';
-    showToast(`✓ 已记下「${label}」¥${money(created.amountFen)}`);
-    emit('saved', created);
+    showToast(keepOpen ? `✓ 已记下「${label}」¥${money(created.amountFen)}，可继续记下一笔` : `✓ 已记下「${label}」¥${money(created.amountFen)}`);
+    emit('saved', created, { keepOpen });
+    if (keepOpen && currentGen === openGeneration && props.open) {
+      resetForm({ date: keptDate, category: keptCategory });
+      await nextTick();
+      if (currentGen === openGeneration && props.open) amountInput.value?.focus();
+    }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败，已保留当前输入';
   } finally {
@@ -494,7 +504,7 @@ async function submit() {
     close-label="关闭记一笔弹窗"
     @request-close="handleRequestClose"
   >
-    <form class="expense-modal-form" novalidate @submit.prevent="submit" @keydown="handleKeydown">
+    <form class="expense-modal-form" novalidate @submit.prevent="submit(false)" @keydown="handleKeydown">
       <fieldset class="expense-modal-fields" :disabled="busy || book.isArchived">
         <legend class="sr-only">新建开销表单</legend>
 
@@ -746,15 +756,25 @@ async function submit() {
     <template #footer>
       <div class="expense-modal-footer">
         <span class="expense-recorder">由 {{ recorderName }} 记下</span>
-        <button
-          type="button"
-          class="primary expense-submit-btn"
-          :disabled="!canSubmit"
-          @click="submit"
-        >
-          <span v-if="busy" class="mini-spinner" aria-hidden="true"></span>
-          <span>{{ busy ? '保存中…' : '保存这笔' }}</span>
-        </button>
+        <div class="expense-footer-actions">
+          <button
+            type="button"
+            class="secondary expense-save-more-btn"
+            :disabled="!canSubmit"
+            @click="submit(true)"
+          >
+            保存并再记一笔
+          </button>
+          <button
+            type="button"
+            class="primary expense-submit-btn"
+            :disabled="!canSubmit"
+            @click="submit(false)"
+          >
+            <span v-if="busy" class="mini-spinner" aria-hidden="true"></span>
+            <span>{{ busy ? '保存中…' : '保存这笔' }}</span>
+          </button>
+        </div>
       </div>
     </template>
   </UiModal>
@@ -1019,9 +1039,11 @@ async function submit() {
 .discard-actions > button { min-height: 44px; padding: 0 12px; font-size: 14px; }
 
 .expense-modal-error { margin: 0; }
-.expense-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.expense-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
 .expense-recorder { min-width: 0; font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expense-submit-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 112px; min-height: 46px; flex-shrink: 0; justify-content: center; }
+.expense-footer-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; max-width: 100%; }
+.expense-save-more-btn { min-height: 46px; padding: 0 12px; font-size: 14px; white-space: nowrap; }
+.expense-submit-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 106px; min-height: 46px; flex-shrink: 0; justify-content: center; white-space: nowrap; }
 .mini-spinner {
   width: 14px;
   height: 14px;
@@ -1033,6 +1055,8 @@ async function submit() {
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 700px) {
   .exact-input-wrap input { font-size: 16px; }
+  .expense-footer-actions { width: 100%; margin-left: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .expense-save-more-btn, .expense-submit-btn { width: 100%; min-width: 0; padding: 0 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .category-pill:active { transform: none; }

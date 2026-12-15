@@ -451,6 +451,27 @@ fieldset { min-width: 0; }
 }
 .hero-number { font-family: var(--number-font); font-size: 40px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .personal-balance .hero-number { font-size: clamp(16px, calc(155cqi / var(--amount-length, 1)), 38px); line-height: 1.4; }
+.overview-settle-shortcut {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--transition-soft), border-color var(--transition-soft);
+}
+.overview-settle-shortcut:hover {
+  background: var(--surface-subtle);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
 .overview-currency { margin-right: 3px; font-size: .62em; vertical-align: .12em; }
 .hero-number .amount-frac { font-size: .76em; }
 .pending-shortcut { background: var(--surface); border-radius: 0; }
@@ -579,6 +600,30 @@ fieldset { min-width: 0; }
 .expense-description > p { margin-top: 3px; }
 .expense-byline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; line-height: 1.5; }
 .expense-byline > span { min-width: 0; overflow-wrap: anywhere; }
+.expense-involvement-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.expense-involvement-tag[data-kind='receivable'] {
+  background: var(--status-receivable-bg);
+  color: var(--status-receivable-fg);
+}
+.expense-involvement-tag[data-kind='payable'] {
+  background: var(--status-payable-bg);
+  color: var(--status-payable-fg);
+}
+.expense-involvement-tag[data-kind='unrelated'] {
+  color: var(--text-muted);
+}
 .expense-category { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
 .expense-load-more { margin-top: 16px; }
 [data-category='FOOD'] { --category-color: var(--cat-food); }

@@ -1357,3 +1357,100 @@ input, select, textarea { transition: background-color var(--transition-soft), b
 @media (max-width: 700px) {
   .drawer-share-field .drawer-exact-input.drawer-share-input { font-size: 16px; }
 }
+
+/* T45 手机「更多」分段直达：仅窄屏显示，桌面隐藏以保留五平级页签。 */
+.mobile-more-segmented { display: none; }
+@media (max-width: 700px) {
+  .mobile-more-segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px;
+    margin-bottom: 18px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+  }
+  .mobile-more-segmented > button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .mobile-more-segmented > button.active {
+    background: var(--bg-surface);
+    color: var(--brand-primary);
+    font-weight: 650;
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* T45 轻量骨架屏：纯 CSS 主题渐变闪烁，a/b/c/d 四套主题（含曜石黑）自动适配。 */
+.skeleton-block {
+  display: block;
+  min-width: 0;
+  border-radius: var(--radius-control);
+  background: linear-gradient(100deg, var(--bg-subtle) 20%, var(--bg-surface) 40%, var(--bg-subtle) 60%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block { animation: none; }
+}
+.skeleton-line { height: 14px; }
+.skeleton-line.short { width: 55%; }
+.skeleton-cover { width: 52px; height: 52px; flex: none; }
+.skeleton-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; }
+.skeleton-amount { width: 72px; height: 18px; flex: none; }
+.skeleton-title { height: 28px; width: min(240px, 60%); }
+.skeleton-balance, .skeleton-detail { height: 90px; }
+.skeleton-hero { height: 44px; width: 60%; }
+.skeleton-bar { height: 12px; }
+.skeleton-book-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.skeleton-book-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+}
+.skeleton-book-workspace { display: grid; gap: 18px; margin: 18px 0; }
+.skeleton-workspace-heading { display: flex; align-items: center; gap: 14px; }
+.skeleton-workspace-overview { display: grid; grid-template-columns: 1.7fr 1fr 1fr; gap: 12px; }
+.skeleton-rows { display: grid; gap: 14px; padding: 4px 0; }
+.skeleton-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.skeleton-row .skeleton-line { flex: 1; }
+.skeleton-report { display: grid; gap: 18px; }
+.skeleton-report-total,
+.skeleton-report-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+}
+.skeleton-report-card { gap: 12px; padding: 20px; }
+.skeleton-report-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 700px) {
+  .skeleton-book-grid { grid-template-columns: 1fr; }
+  .skeleton-workspace-overview { grid-template-columns: minmax(0, 1fr); }
+  .skeleton-report-columns { grid-template-columns: minmax(0, 1fr); }
+}

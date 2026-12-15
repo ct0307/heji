@@ -1930,6 +1930,171 @@ async def t43_expense_local_filter_cases(browser, origin):
         await context.close()
 
 
+class T45GateMockApi(baseline.MockApi):
+    """按路径挂起 GET，稳定捕获首次加载骨架屏；其余沿用隔离白名单。"""
+    def __init__(self, origin, mode="normal"):
+        super().__init__(origin, mode)
+        self.gate = None
+        self.gate_paths = ()
+
+    async def route(self, route):
+        request = route.request
+        parsed = urlsplit(request.url)
+        path = parsed.path.removeprefix("/api/v1")
+        if (self.gate is not None and request.method == "GET"
+                and parsed.path.startswith("/api/") and path in self.gate_paths):
+            await self.gate.wait()
+        await super().route(route)
+
+
+async def t45_skeleton_appearance(page, label, *, reduced=False):
+    block = page.locator(".skeleton-block:visible").first
+    await expect(block).to_be_visible()
+    style = await block.evaluate(
+        "el => ({ image: getComputedStyle(el).backgroundImage, animation: getComputedStyle(el).animationName })"
+    )
+    assert "linear-gradient" in style["image"], f"{label} 骨架块未使用主题渐变：{style}"
+    assert style["animation"] == ("none" if reduced else "skeleton-shimmer"), f"{label} 骨架动画不符：{style}"
+    await no_overflow(page, label)
+
+
+async def t45_mobile_segmented_skeleton_cases(browser, origin):
+    # A. 手机「更多」分段直达：保留 ?tab=more，可见「统计分析/成员与记录」各唯一匹配。
+    for interface in ("a", "b", "c", "d"):
+        context, page, api = await new_page(browser, origin, socket_mode="live")
+        try:
+            for width in (1440, 360):
+                await page.set_viewport_size({"width": width, "height": 1000 if width > 700 else 844})
+                await page.goto(f"{origin}/books/{BOOK}?tab=more&keep=original", wait_until="networkidle")
+                await set_interface(page, interface)
+                await expect(page.locator(".book-heading")).to_be_visible()
+                await expect(page).to_have_url(re.compile(r"[?&]tab=more(?:&|$)"))
+                await expect(page.locator(".more-menu")).to_have_count(0)
+                segmented = page.locator(".mobile-more-segmented")
+                if width <= 700:
+                    await expect(segmented).to_be_visible()
+                    await expect(segmented.get_by_role("button")).to_have_count(2)
+                    await expect(page.get_by_role("button", name=re.compile("统计分析"))).to_have_count(1)
+                    await expect(page.get_by_role("button", name=re.compile("成员与记录"))).to_have_count(1)
+                    await segmented.get_by_role("button", name="统计分析", exact=True).click()
+                    await expect(page).to_have_url(re.compile(r"[?&]tab=reports(?:&|$)"))
+                    await expect(page.locator(".mobile-book-nav button[aria-current='page']")).to_have_text("更多")
+                    await expect(segmented.get_by_role("button", name="统计分析", exact=True)).to_have_attribute("aria-pressed", "true")
+                    await segmented.get_by_role("button", name="成员与记录", exact=True).click()
+                    await expect(page).to_have_url(re.compile(r"[?&]tab=members(?:&|$)"))
+                    await expect(page.locator(".mobile-book-nav button[aria-current='page']")).to_have_text("更多")
+                    await expect(segmented.get_by_role("button", name="成员与记录", exact=True)).to_have_attribute("aria-pressed", "true")
+                else:
+                    await expect(segmented).to_be_hidden()
+                    await expect(page.locator(".report-presets")).to_be_visible()
+                await no_overflow(page, f"t45/{interface}/{width}/segmented")
+            baseline.assert_isolated(api, page)
+        finally:
+            await context.close()
+
+    # B1. BooksView 首次加载 3 张卡片骨架；sr-only role=status 保留既有文案。
+    context, page, api = await new_page(browser, origin, socket_mode="live", api_class=T45GateMockApi)
+    try:
+        api.gate_paths = ("/books",)
+        api.gate = asyncio.Event()
+        await page.set_viewport_size({"width": 360, "height": 844})
+        await page.goto(f"{origin}/books", wait_until="commit")
+        grid = page.locator(".skeleton-book-grid")
+        await expect(grid).to_be_visible()
+        await expect(grid.locator(".skeleton-book-card")).to_have_count(3)
+        await expect(page.get_by_role("status").filter(has_text="正在加载账本")).to_have_count(1)
+        assert await grid.locator("[aria-hidden='true']").count() >= 3, "骨架卡片缺少 aria-hidden"
+        await t45_skeleton_appearance(page, "t45/books/skeleton")
+        api.gate.set()
+        await expect(grid).to_have_count(0)
+        await expect(page.locator(".book-grid")).to_be_visible()
+        baseline.assert_isolated(api, page)
+    finally:
+        api.gate.set()
+        await context.close()
+
+    # B2. BookView 页头/概览骨架 + 刷新已有数据不闪白屏。
+    context, page, api = await new_page(browser, origin, socket_mode="live", api_class=T45GateMockApi)
+    try:
+        api.gate_paths = (f"/books/{BOOK}",)
+        api.gate = asyncio.Event()
+        await page.goto(f"{origin}/books/{BOOK}?tab=overview", wait_until="commit")
+        workspace = page.locator(".skeleton-book-workspace")
+        await expect(workspace).to_be_visible()
+        await expect(page.get_by_role("status").filter(has_text="正在核对账本与余额")).to_have_count(1)
+        assert await workspace.locator("[aria-hidden='true']").count() >= 2, "页头骨架缺少 aria-hidden"
+        await t45_skeleton_appearance(page, "t45/workspace/skeleton")
+        api.gate.set()
+        await expect(workspace).to_have_count(0)
+        await expect(page.locator(".book-heading")).to_be_visible()
+        # 顶栏刷新触发 reload()：loading=true 但 book 仍有值，骨架不得重现。
+        api.gate = asyncio.Event()
+        await page.locator(".app-topbar .topbar-sync").click()
+        await expect(workspace).to_have_count(0)
+        await expect(page.locator(".book-heading")).to_be_visible()
+        api.gate.set()
+        baseline.assert_isolated(api, page)
+    finally:
+        api.gate.set()
+        await context.close()
+
+    # B3. 三个面板骨架分 tab 可见性 + sr-only role=status + 装饰块 aria-hidden。
+    for tab, skeleton_sel, status_text, rows_sel, rows_count in (
+        ("overview", ".overview-recent .skeleton-rows", "正在读取最近开销", ".overview-recent .skeleton-row", 4),
+        ("expenses", ".expense-list .skeleton-rows", "正在读取开销", ".expense-list .skeleton-row", 5),
+        ("reports", ".skeleton-report", "正在核对消费统计", None, None),
+    ):
+        context, page, api = await new_page(browser, origin, socket_mode="live", api_class=T45GateMockApi)
+        try:
+            api.gate_paths = (f"/books/{BOOK}/expenses", f"/books/{BOOK}/reports")
+            api.gate = asyncio.Event()
+            await page.goto(f"{origin}/books/{BOOK}?tab={tab}", wait_until="commit")
+            skeleton = page.locator(skeleton_sel)
+            await expect(skeleton).to_be_visible()
+            await expect(page.get_by_role("status").filter(has_text=status_text)).to_have_count(1)
+            if rows_sel:
+                assert await page.locator(rows_sel).count() == rows_count, f"{tab} 骨架行数不符"
+            assert await page.locator(".skeleton-block[aria-hidden='true']").count() >= 10, "装饰骨架块缺少 aria-hidden"
+            await t45_skeleton_appearance(page, f"t45/panels/{tab}")
+            api.gate.set()
+            await expect(skeleton).to_have_count(0)
+            baseline.assert_isolated(api, page)
+        finally:
+            api.gate.set()
+            await context.close()
+
+    # B4. 四主题 × 1440/360 无溢出 + reduced-motion 静默 + 语义变量随主题变化。
+    subtle_values = []
+    for interface in ("a", "b", "c", "d"):
+        context, page, api = await new_page(browser, origin, socket_mode="live", api_class=T45GateMockApi)
+        try:
+            api.gate_paths = (f"/books/{BOOK}/expenses", f"/books/{BOOK}/reports")
+            api.gate = asyncio.Event()
+            await page.goto(f"{origin}/books/{BOOK}?tab=overview", wait_until="commit")
+            await set_interface(page, interface)
+            await page.wait_for_function(
+                "() => getComputedStyle(document.documentElement).getPropertyValue('--bg-subtle').trim().length > 0"
+            )
+            subtle_values.append(await page.evaluate(
+                "getComputedStyle(document.documentElement).getPropertyValue('--bg-subtle').trim()"
+            ))
+            for width in (1440, 360):
+                await page.set_viewport_size({"width": width, "height": 1000 if width > 700 else 844})
+                await expect(page.locator(".overview-recent .skeleton-rows")).to_be_visible()
+                await t45_skeleton_appearance(page, f"t45/{interface}/{width}/panels")
+                await page.emulate_media(reduced_motion="reduce")
+                await t45_skeleton_appearance(page, f"t45/{interface}/{width}/reduced", reduced=True)
+                await page.emulate_media(reduced_motion="no-preference")
+            api.gate.set()
+            await expect(page.locator(".skeleton-rows")).to_have_count(0)
+            await expect(page.locator(".skeleton-report")).to_have_count(0)
+            baseline.assert_isolated(api, page)
+        finally:
+            api.gate.set()
+            await context.close()
+    assert len(set(subtle_values)) >= 3, f"骨架屏语义变量未随主题变化：{subtle_values}"
+
+
 async def t28_member_roles(browser, origin):
     for owner in (True, False):
         for archived in (False, True):
@@ -2057,6 +2222,10 @@ async def main():
                 await t38_export_and_print(browser, origin)
                 print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
                 return
+            if args.only == "t45":
+                await t45_mobile_segmented_skeleton_cases(browser, origin)
+                print("T45 isolated browser regression passed: mobile segmented more-view and theme-aware loading skeletons.")
+                return
             await t26_books_overview(browser, origin)
             await t27_daily_rows(browser, origin)
             await layout_cases(browser, origin, shots_dir)
@@ -2076,6 +2245,7 @@ async def main():
             await t38_export_and_print(browser, origin)
             await t42_settlement_relief_cases(browser, origin)
             await t43_expense_local_filter_cases(browser, origin)
+            await t45_mobile_segmented_skeleton_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
@@ -2086,6 +2256,7 @@ async def main():
     print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
     print("T42 isolated browser regression passed: settlement window collapse, plan copy and register scroll.")
     print("T43 isolated browser regression passed: expense date presets and zero-request local instant filters.")
+    print("T45 isolated browser regression passed: mobile segmented more-view and theme-aware loading skeletons.")
 
 
 if __name__ == "__main__":

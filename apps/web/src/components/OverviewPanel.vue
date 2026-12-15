@@ -75,6 +75,14 @@ watch([() => props.book.id, () => props.refreshNumber], () => void load());
         {{ error }}
         <button type="button" class="text-button" @click="load">重新加载</button>
       </p>
+      <div v-else-if="loading && !rows.length" class="skeleton-rows">
+        <span class="sr-only" role="status">正在读取最近开销…</span>
+        <div v-for="n in 4" :key="n" class="skeleton-row">
+          <span class="skeleton-block skeleton-avatar" aria-hidden="true"></span>
+          <span class="skeleton-block skeleton-line" aria-hidden="true"></span>
+          <span class="skeleton-block skeleton-line short" aria-hidden="true"></span>
+        </div>
+      </div>
       <p v-else-if="loading" class="muted" role="status">正在读取最近开销…</p>
       <ul v-else-if="latest.length" class="overview-expense-list">
         <li v-for="row in latest" :key="row.id">

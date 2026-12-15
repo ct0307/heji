@@ -670,7 +670,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T42 | P1 | 待审查 | 结算页 30 秒锁窗默认折叠（活跃态自动展开）、结清建议一键复制微信群纯文本与「填入登记表」平滑滚动定位（含单测与 `ui-polish-ux-ui.py` 回归）。 |
 | T43 | P2 | 待审查 | 明细日期筛选复用本地自然日快捷期间（本月/上月/近30天/全部），新增本地即时筛选（关键词/垫付人/只看与我相关/隐藏作废）与分页提示（含单测与 `ui-polish-ux-ui.py` 回归）。 |
 | T44 | P2 | 待审查 | 编辑抽屉补齐按份数/按百分比分摊与「补齐剩余」，保存固化为 `EXACT`；完整保留冻结/非录入人只读/归档/412 冲突保草稿回归（`expense-quick-entry-ui.py`）。 |
-| T45 | P2 | 待执行 | 手机端「更多」升级为「统计分析 \| 成员与记录」分段直达页，账本/总览/明细/统计首次加载增加纯 CSS 骨架屏，完成 `npm test`/`typecheck`/`build`、7 套 Playwright 回归与四主题终验。 |
+| T45 | P2 | 待审查 | 手机端「更多」升级为「统计分析 \| 成员与记录」分段直达页，账本/总览/明细/统计首次加载增加纯 CSS 骨架屏，完成 `npm test`/`typecheck`/`build`、7 套 Playwright 回归与四主题终验。 |
 
 ### T41 验证记录（2026-12-15，待审查）
 
@@ -726,6 +726,21 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `git diff --check`：退出 0。
 - 本轮按用户指令只跑与本任务直接相关的单测基线与 1 套对应 Playwright 回归，其余 6 套留到 T45 后第 5 步全量 7 套统一跑。
 - 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。
+
+### T45 验证记录（2026-12-15，待审查）
+
+- 基线：`cd61ecc`
+- 改动文件：`apps/web/src/views/BookView.vue`、`apps/web/src/views/BooksView.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先在 `tests/web/ui-polish-ux-ui.py` 新增 `T45GateMockApi`（按 `/api/` 路径挂起 GET）、`t45_skeleton_appearance` 与 `t45_mobile_segmented_skeleton_cases`，并加 `--only t45` 快速阶段；实现前跑出红灯 `.more-menu` 仍为 1 个（EXIT=1），实现后 `--only t45` 输出 `T45 isolated browser regression passed`（EXIT=0）。
+- 实现要点：`BookView.vue` 新增仅 `<=700px` 显示的 `.mobile-more-segmented`（`v-if="isMoreTab"`，统计分析/成员与记录两按钮，`aria-pressed` 高亮），点击底栏「更多」仍调用 `selectTab('more')` 且 URL 保持 `?tab=more`（`mobile-book-navigation-ui.py` L76–L85 零改动通过）；`v-show="activeTab === 'reports' || activeTab === 'more'"` 让桌面 `?tab=more` 直接展示 `ReportPanel`，移除旧 `.more-menu` 中转卡片，保证手机端两个按钮各自唯一可见匹配。5 处纯 CSS 骨架屏（`.skeleton-book-grid`/`.skeleton-book-workspace`/`.skeleton-rows`×2/`.skeleton-report`）基于 `--bg-subtle`/`--bg-surface` 语义变量渐变闪烁，容器均含 `<span class="sr-only" role="status">` 且沿用既有加载文案（含 `正在核对消费统计…`，兼容 T13 断言），装饰块 `aria-hidden="true"`，`@media (prefers-reduced-motion: reduce)` 下 `animation: none`；仅在首次无数据时展示，刷新已有数据不闪白屏。
+- 验证命令与结果：
+  - `npm.cmd test`：268/268 通过（与 T43/T44 基线一致，本任务零新增领域代码/单测文件）；
+  - `npm.cmd run typecheck`：退出 0（`tsc --noEmit` + `vue-tsc --noEmit`）；
+  - `npm.cmd run build`：退出 0（107 模块，2.34s）；
+  - 临时隔离 Vite（`127.0.0.1:58172`，测后 `PORT_58172_LISTEN=0`）下**全量 7 套**隔离 Playwright 回归全部退出 0：`pwa-mobile-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`、`ui-polish-ux-ui.py`。T45 断言覆盖：`?tab=more` 不重定向、分段栏两按钮唯一可见匹配与 `reports`/`members` 直达、底栏「更多」保持 `aria-current='page'`、桌面 `?tab=more` 直接展示统计、四主题 `a/b/c/d` × `1440/360px` 无横向溢出、5 处骨架屏 `sr-only role=status` 与装饰块 `aria-hidden`、刷新已有数据骨架不重现、`prefers-reduced-motion` 动画静默、`--bg-subtle` 随四主题变化。
+  - `git diff --check`：退出 0。
+- 环境备注：首轮全量回归中 `invitation-join-ui.py` 因 Vite 在改动文件后给 `/src/router.ts` 附加 `?t=` HMR 时间戳、测试 `import('/src/router.ts')` 拿到不同模块实例而失败；代码定稿后重启干净 Vite（模块 URL 无时间戳）复跑 7 套全绿，确认与 T45 源码无关。
+- 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。第 5 步的 `git push`、`git archive` 打包与 OpenAPI drift 检查不在本轮执行范围。
 
 ## 每项任务的执行记录
 

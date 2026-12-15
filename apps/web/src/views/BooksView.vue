@@ -170,7 +170,14 @@ onBeforeUnmount(() => { booksViewMounted = false; loadSeq++; });
     </button>
   </header>
   <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="load">重新加载</button></p>
-  <p v-if="loading" role="status">正在加载账本…</p>
+  <div v-if="loading && !books.length" class="skeleton-book-grid">
+    <span class="sr-only" role="status">正在加载账本…</span>
+    <div v-for="n in 3" :key="n" class="skeleton-book-card" aria-hidden="true">
+      <span class="skeleton-block skeleton-cover"></span>
+      <span class="skeleton-block skeleton-line"></span>
+      <span class="skeleton-block skeleton-line short"></span>
+    </div>
+  </div>
   <template v-else>
     <div v-if="books.length" class="book-grid">
       <RouterLink v-for="book in books" :key="book.id" class="panel book-card" :class="{ 'is-archived': book.isArchived }" :to="'/books/'+book.id">

@@ -181,7 +181,18 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="book-workspace">
-    <p v-if="loading && !book" role="status">正在核对账本与余额…</p>
+    <div v-if="loading && !book" class="skeleton-book-workspace">
+      <span class="sr-only" role="status">正在核对账本与余额…</span>
+      <div class="skeleton-workspace-heading" aria-hidden="true">
+        <span class="skeleton-block skeleton-cover"></span>
+        <span class="skeleton-block skeleton-title"></span>
+      </div>
+      <div class="skeleton-workspace-overview" aria-hidden="true">
+        <span class="skeleton-block skeleton-balance"></span>
+        <span class="skeleton-block skeleton-detail"></span>
+        <span class="skeleton-block skeleton-detail"></span>
+      </div>
+    </div>
     <p v-if="error" class="error" role="alert">
       {{ error }}
       <button class="text-button" @click="reload">重新加载</button>
@@ -236,6 +247,24 @@ onBeforeUnmount(() => {
       </nav>
 
       <div :key="book.id" class="book-content">
+        <div v-if="isMoreTab" class="mobile-more-segmented" role="group" aria-label="统计与成员切换">
+          <button
+            type="button"
+            :class="{ active: activeTab === 'more' || activeTab === 'reports' }"
+            :aria-pressed="activeTab === 'more' || activeTab === 'reports'"
+            @click="selectTab('reports')"
+          >
+            统计分析
+          </button>
+          <button
+            type="button"
+            :class="{ active: activeTab === 'members' }"
+            :aria-pressed="activeTab === 'members'"
+            @click="selectTab('members')"
+          >
+            成员与记录
+          </button>
+        </div>
         <section v-show="activeTab === 'overview'" class="overview-page">
           <section v-if="activeTab === 'overview'" class="ledger-overview" :class="{ 'has-large-total': snapshot.expenseTotalFen.length > 10 }" aria-label="当前账本概览">
             <div class="personal-balance" :data-direction="BigInt(ownBalance) > 0n ? 'receivable' : BigInt(ownBalance) < 0n ? 'payable' : 'settled'">
@@ -291,7 +320,7 @@ onBeforeUnmount(() => {
           <SettlementPanel :book="book" :members="members" :snapshot="snapshot" :refresh-number="refreshNumber" :visible="activeTab === 'settlement'" @changed="reload" />
         </section>
 
-        <section v-show="activeTab === 'reports'">
+        <section v-show="activeTab === 'reports' || activeTab === 'more'">
           <ReportPanel :book="book" :book-id="book.id" :members="members" :snapshot="snapshot" :refresh-number="refreshNumber" />
         </section>
 
@@ -299,13 +328,6 @@ onBeforeUnmount(() => {
           <MembersPanel :book="book" :members="members" :snapshot="snapshot" :refresh-number="refreshNumber" @changed="reload" />
         </section>
 
-        <section v-show="activeTab === 'more'" class="panel more-menu" aria-labelledby="more-menu-title">
-          <h2 id="more-menu-title">更多账本信息</h2>
-          <div class="more-menu-links">
-            <button type="button" @click="selectTab('reports')"><strong>统计分析</strong><span>查看分类消费、成员垫付与承担</span><span aria-hidden="true">→</span></button>
-            <button type="button" @click="selectTab('members')"><strong>成员与记录</strong><span>管理成员、邀请，并查看操作历史</span><span aria-hidden="true">→</span></button>
-          </div>
-        </section>
       </div>
 
       <ExpenseModal

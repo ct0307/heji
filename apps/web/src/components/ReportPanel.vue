@@ -189,7 +189,27 @@ watch(() => props.refreshNumber, () => load());
     {{ error }}
     <button class="text-button" @click="load">重新加载统计</button>
   </p>
-  <p v-if="loading" class="muted no-print" role="status">正在核对消费统计…</p>
+  <div v-if="loading && !report" class="skeleton-report no-print">
+    <span class="sr-only" role="status">正在核对消费统计…</span>
+    <div class="skeleton-report-total" aria-hidden="true">
+      <span class="skeleton-block skeleton-line short"></span>
+      <span class="skeleton-block skeleton-hero"></span>
+    </div>
+    <div class="skeleton-report-columns" aria-hidden="true">
+      <div class="skeleton-report-card">
+        <span class="skeleton-block skeleton-line"></span>
+        <span class="skeleton-block skeleton-bar"></span>
+        <span class="skeleton-block skeleton-bar"></span>
+        <span class="skeleton-block skeleton-bar"></span>
+      </div>
+      <div class="skeleton-report-card">
+        <span class="skeleton-block skeleton-line"></span>
+        <span class="skeleton-block skeleton-bar"></span>
+        <span class="skeleton-block skeleton-bar"></span>
+      </div>
+    </div>
+  </div>
+  <p v-else-if="loading" class="muted no-print" role="status">正在核对消费统计…</p>
 
   <template v-if="report">
     <section class="panel report-total" :class="{ 'no-print': !canPrintStatement }">

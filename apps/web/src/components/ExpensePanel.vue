@@ -340,7 +340,13 @@ function exportCsv() {
       当前筛选仅作用于已加载的 {{ rows.length }} 笔（命中 {{ visibleRows.length }} 笔），仍有未加载历史记录，可点击底部「加载更多」扩大范围。
     </p>
 
-    <p v-if="loading && !rows.length" class="muted" role="status">正在读取开销…</p>
+    <div v-if="loading && !rows.length" class="skeleton-rows">
+      <span class="sr-only" role="status">正在读取开销…</span>
+      <div v-for="n in 5" :key="n" class="skeleton-row">
+        <span class="skeleton-block skeleton-line" aria-hidden="true"></span>
+        <span class="skeleton-block skeleton-amount" aria-hidden="true"></span>
+      </div>
+    </div>
 
     <EmptyState
       v-else-if="!error && !rows.length"

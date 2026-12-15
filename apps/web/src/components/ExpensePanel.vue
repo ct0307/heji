@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { BookDto, ExpenseCategory, ExpenseDto, ExpensePageDto, FinanceSnapshotDto, MemberDto } from '../../../../packages/contracts/src/index.ts';
 import { api } from '../api.ts';
-import { categoryNames, describeExpenseInvolvement, money } from '../finance.ts';
+import { categoryNames, DATE_PRESETS, describeExpenseInvolvement, filterLoadedExpenses, hasActiveLocalFilter, money, resolveDatePresetRange, type DatePresetId, type ExpenseLocalFilter } from '../finance.ts';
 import { buildCsvFilename, buildExpensesCsv, downloadCsvFile } from '../export-statement.ts';
 import { showToast } from '../toast.ts';
 import AmountText from './ui/AmountText.vue';
@@ -46,6 +46,11 @@ const categoryFilter = ref<'' | ExpenseCategory>('');
 const from = ref('');
 const to = ref('');
 const dateFilterOpen = ref(false);
+const activeDatePreset = ref<DatePresetId | null>('all');
+const keyword = ref('');
+const payerFilter = ref('');
+const onlyMine = ref(false);
+const hideVoided = ref(false);
 const applied = ref<{ category: '' | ExpenseCategory; from: string; to: string }>({
   category: '',
   from: '',
@@ -59,7 +64,6 @@ const activeHighlightId = ref<string | null>(null);
 let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
 const hasDateFilter = computed(() => Boolean(applied.value.from || applied.value.to));
-const hasAnyFilter = computed(() => Boolean(applied.value.category || applied.value.from || applied.value.to));
 const dateFilterLabel = computed(() => {
   if (applied.value.from && applied.value.to) return `${applied.value.from} 至 ${applied.value.to}`;
   if (applied.value.from) return `${applied.value.from} 起`;
@@ -67,11 +71,18 @@ const dateFilterLabel = computed(() => {
   return '日期筛选';
 });
 
+const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
+const localFilter = computed<ExpenseLocalFilter>(() => ({ keyword: keyword.value, paidByMemberId: payerFilter.value, onlyMine: onlyMine.value, hideVoided: hideVoided.value }));
+const hasLocalFilter = computed(() => hasActiveLocalFilter(localFilter.value));
+const visibleRows = computed(() => filterLoadedExpenses(rows.value, localFilter.value, { ownMemberId: props.snapshot.memberId, memberName }));
+const hasAnyFilter = computed(() => Boolean(applied.value.category || applied.value.from || applied.value.to || hasLocalFilter.value));
+
 const monthKey = (row: ExpenseDto) => row.occurredOn.slice(0, 7);
-const lastMonthKey = computed(() => rows.value.at(-1)?.occurredOn.slice(0, 7));
+// 末月判定基于原始 rows 的最后一条，避免本地筛选把残缺月误当作完整月。
+const loadedLastMonthKey = computed(() => rows.value.at(-1)?.occurredOn.slice(0, 7));
 const monthGroups = computed(() => {
   const groups = new Map<string, { count: number; sumFen: bigint }>();
-  for (const row of rows.value) {
+  for (const row of visibleRows.value) {
     const key = monthKey(row);
     const group = groups.get(key) ?? { count: 0, sumFen: 0n };
     if (!row.isVoided) {
@@ -84,11 +95,11 @@ const monthGroups = computed(() => {
 });
 
 function monthHeader(index: number) {
-  return index === 0 || rows.value[index - 1]?.occurredOn.slice(0, 7) !== rows.value[index]?.occurredOn.slice(0, 7);
+  return index === 0 || visibleRows.value[index - 1]?.occurredOn.slice(0, 7) !== visibleRows.value[index]?.occurredOn.slice(0, 7);
 }
 
 function startsDay(index: number) {
-  return index === 0 || rows.value[index - 1]?.occurredOn !== rows.value[index]?.occurredOn;
+  return index === 0 || visibleRows.value[index - 1]?.occurredOn !== visibleRows.value[index]?.occurredOn;
 }
 
 function dayLabel(iso: string) {
@@ -99,12 +110,15 @@ function dayLabel(iso: string) {
 
 function monthSummary(key: string) {
   const group = monthGroups.value.get(key)!;
-  return nextCursor.value && key === lastMonthKey.value
-    ? `已加载 ${group.count} 笔有效`
-    : `已加载 ${group.count} 笔 · 小计 ¥${money(group.sumFen.toString())}`;
+  const prefix = hasLocalFilter.value ? '已匹配' : '已加载';
+  if (nextCursor.value && key === loadedLastMonthKey.value) {
+    return hasLocalFilter.value
+      ? `${prefix} ${group.count} 笔有效（该月仍有未加载记录）`
+      : `${prefix} ${group.count} 笔有效`;
+  }
+  return `${prefix} ${group.count} 笔 · 小计 ¥${money(group.sumFen.toString())}`;
 }
 
-const memberName = (id: string) => props.members.find(member => member.id === id)?.displayName ?? '历史成员';
 const involvement = (row: ExpenseDto) => describeExpenseInvolvement(row, props.snapshot.memberId);
 const path = computed(() => '/books/' + props.book.id + '/expenses');
 
@@ -168,6 +182,14 @@ function applyDateFilter() {
   void load();
 }
 
+function selectDatePreset(preset: DatePresetId) {
+  activeDatePreset.value = preset;
+  const range = resolveDatePresetRange(preset);
+  from.value = range.from;
+  to.value = range.to;
+  applyDateFilter();
+}
+
 function resetFilters() {
   categoryFilter.value = '';
   from.value = '';
@@ -175,6 +197,11 @@ function resetFilters() {
   dateFilterError.value = '';
   applied.value = { category: '', from: '', to: '' };
   dateFilterOpen.value = false;
+  keyword.value = '';
+  payerFilter.value = '';
+  onlyMine.value = false;
+  hideVoided.value = false;
+  activeDatePreset.value = 'all';
   void load();
 }
 
@@ -243,6 +270,16 @@ function exportCsv() {
     </div>
 
     <div class="expense-filter-bar" role="region" aria-label="筛选明细">
+      <!-- 本地筛选在 DOM 首位、视觉末行，保持 date-filter-toggle → 明细行 的 Tab 焦点顺序。 -->
+      <div class="expense-local-filters" role="group" aria-label="本地即时筛选">
+        <input v-model="keyword" type="search" placeholder="搜索用途、分类或垫付人" aria-label="搜索已加载明细">
+        <select v-model="payerFilter" aria-label="按垫付人筛选">
+          <option value="">全部垫付人</option>
+          <option v-for="m in members" :key="m.id" :value="m.id">{{ m.displayName }}{{ m.status === 'LEFT' ? '（已退出）' : '' }}</option>
+        </select>
+        <button type="button" class="filter-pill" :aria-pressed="onlyMine" @click="onlyMine = !onlyMine">只看与我相关</button>
+        <button type="button" class="filter-pill" :aria-pressed="hideVoided" @click="hideVoided = !hideVoided">隐藏已作废</button>
+      </div>
       <div class="expense-category-filter-pills" role="group" aria-label="按分类筛选">
         <button
           v-for="item in CATEGORY_FILTERS"
@@ -272,13 +309,16 @@ function exportCsv() {
     </div>
 
     <form v-if="dateFilterOpen" class="expense-date-panel" @submit.prevent="applyDateFilter">
+      <div class="expense-date-presets" role="group" aria-label="快捷明细日期">
+        <button v-for="preset in DATE_PRESETS" :key="preset.id" type="button" class="filter-pill" :aria-pressed="activeDatePreset === preset.id" @click="selectDatePreset(preset.id)">{{ preset.label }}</button>
+      </div>
       <label class="date-filter-field">
         <span>开始日期</span>
-        <input v-model="from" type="date" aria-label="开始日期">
+        <input v-model="from" type="date" aria-label="开始日期" @input="activeDatePreset = null">
       </label>
       <label class="date-filter-field">
         <span>结束日期</span>
-        <input v-model="to" type="date" aria-label="结束日期">
+        <input v-model="to" type="date" aria-label="结束日期" @input="activeDatePreset = null">
       </label>
       <div class="date-filter-actions">
         <button type="submit" class="primary" :disabled="loading">应用日期</button>
@@ -294,6 +334,10 @@ function exportCsv() {
     <p v-if="newerAvailable" class="refresh-notice" role="status">
       账本可能有更新，当前阅读位置已保留。
       <button class="text-button" type="button" @click="load()">读取最新明细</button>
+    </p>
+
+    <p v-if="hasLocalFilter && nextCursor" class="notice expense-local-filter-notice" role="status">
+      当前筛选仅作用于已加载的 {{ rows.length }} 笔（命中 {{ visibleRows.length }} 笔），仍有未加载历史记录，可点击底部「加载更多」扩大范围。
     </p>
 
     <p v-if="loading && !rows.length" class="muted" role="status">正在读取开销…</p>
@@ -313,9 +357,20 @@ function exportCsv() {
       </template>
     </EmptyState>
 
-    <ul v-else-if="rows.length" class="expense-rows">
+    <EmptyState
+      v-else-if="!error && !visibleRows.length"
+      icon="book"
+      title="当前本地筛选没有匹配的开销"
+      description="仅在已加载记录中筛选，可放宽条件或清除筛选"
+    >
+      <template #action>
+        <button type="button" class="secondary" @click="resetFilters">清除筛选</button>
+      </template>
+    </EmptyState>
+
+    <ul v-else-if="visibleRows.length" class="expense-rows">
       <li
-        v-for="(row, index) in rows"
+        v-for="(row, index) in visibleRows"
         :key="row.id"
         :class="{
           'has-month-header': monthHeader(index),

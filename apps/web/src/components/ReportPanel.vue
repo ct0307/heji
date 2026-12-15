@@ -2,7 +2,7 @@
 import MemberAvatar from './ui/MemberAvatar.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api } from '../api.ts';
-import { categoryNames, money } from '../finance.ts';
+import { categoryNames, DATE_PRESETS, money, resolveDatePresetRange } from '../finance.ts';
 import { summarizeBalanceConservation } from '../export-statement.ts';
 import type { BookDto, FinanceSnapshotDto, MemberDto, ReportDto } from '../../../../packages/contracts/src/index.ts';
 
@@ -20,12 +20,6 @@ const loading = ref(true);
 const from = ref('');
 const to = ref('');
 const activePreset = ref<'this-month' | 'last-month' | 'last-30-days' | 'all' | null>('all');
-const presets = [
-  { id: 'this-month', label: '本月' },
-  { id: 'last-month', label: '上月' },
-  { id: 'last-30-days', label: '近30天' },
-  { id: 'all', label: '全部日期' },
-] as const;
 
 let sequence = 0;
 let applied = { from: '', to: '' };
@@ -88,24 +82,15 @@ function ratio(amount: string, total: bigint) {
   return Number(tenths > 1000n ? 1000n : tenths) / 10;
 }
 
-function localDate(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 function selectPreset(preset: NonNullable<typeof activePreset.value>) {
   activePreset.value = preset;
   if (preset === 'all') {
     reset();
     return;
   }
-  const today = new Date();
-  const y = today.getFullYear();
-  const m = today.getMonth();
-  const d = today.getDate();
-  const start = preset === 'this-month' ? new Date(y, m, 1) : preset === 'last-month' ? new Date(y, m - 1, 1) : new Date(y, m, d - 29);
-  const end = preset === 'this-month' ? new Date(y, m + 1, 0) : preset === 'last-month' ? new Date(y, m, 0) : today;
-  from.value = localDate(start);
-  to.value = localDate(end);
+  const range = resolveDatePresetRange(preset);
+  from.value = range.from;
+  to.value = range.to;
   filter();
 }
 
@@ -188,7 +173,7 @@ watch(() => props.refreshNumber, () => load());
       </button>
     </div>
     <div class="report-presets" role="group" aria-label="快捷统计期间">
-      <button v-for="preset in presets" :key="preset.id" type="button" :aria-pressed="activePreset === preset.id" :disabled="loading" @click="selectPreset(preset.id)">
+      <button v-for="preset in DATE_PRESETS" :key="preset.id" type="button" :aria-pressed="activePreset === preset.id" :disabled="loading" @click="selectPreset(preset.id)">
         {{ preset.label }}
       </button>
     </div>

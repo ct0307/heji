@@ -83,3 +83,53 @@ export function formatSettlementPlanText(input:{
   lines.push('提示：以上结清方案仅作参考，以实际线下转账并双边确认为准。');
   return lines.join('\n');
 }
+/** 统计页与明细页共用同一套本地自然日快捷区间，避免两处日期口径漂移。 */
+export type DatePresetId = 'this-month' | 'last-month' | 'last-30-days' | 'all';
+export const DATE_PRESETS: readonly { id: DatePresetId; label: string }[] = [
+  { id: 'this-month', label: '本月' },
+  { id: 'last-month', label: '上月' },
+  { id: 'last-30-days', label: '近30天' },
+  { id: 'all', label: '全部日期' },
+];
+export function formatLocalIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+}
+export function resolveDatePresetRange(preset: DatePresetId, now: Date = new Date()): { from: string; to: string } {
+  if(preset==='all')return {from:'',to:''};
+  const y=now.getFullYear(),m=now.getMonth(),d=now.getDate();
+  const start=preset==='this-month'?new Date(y,m,1):preset==='last-month'?new Date(y,m-1,1):new Date(y,m,d-29);
+  const end=preset==='this-month'?new Date(y,m+1,0):preset==='last-month'?new Date(y,m,0):now;
+  return {from:formatLocalIsoDate(start),to:formatLocalIsoDate(end)};
+}
+/** 明细本地筛选只作用于已加载记录，绝不触发服务端查询。 */
+export interface ExpenseLocalFilter {
+  keyword: string;
+  paidByMemberId: string;
+  onlyMine: boolean;
+  hideVoided: boolean;
+}
+export function hasActiveLocalFilter(filter: ExpenseLocalFilter): boolean {
+  return Boolean(filter.keyword.trim()||filter.paidByMemberId||filter.onlyMine||filter.hideVoided);
+}
+export function filterLoadedExpenses(
+  rows: readonly ExpenseDto[],
+  filter: ExpenseLocalFilter,
+  ctx: { ownMemberId: string; memberName: (id: string) => string },
+): ExpenseDto[] {
+  const q=filter.keyword.trim().toLowerCase();
+  return rows.filter(row=>{
+    if(filter.hideVoided&&row.isVoided)return false;
+    if(filter.paidByMemberId&&row.paidByMemberId!==filter.paidByMemberId)return false;
+    if(filter.onlyMine){
+      const isMine=row.paidByMemberId===ctx.ownMemberId||row.shares.some(s=>s.memberId===ctx.ownMemberId&&BigInt(s.amountFen)>0n);
+      if(!isMine)return false;
+    }
+    if(q){
+      const hit=row.note.toLowerCase().includes(q)
+        ||(categoryNames[row.category]??'').toLowerCase().includes(q)
+        ||ctx.memberName(row.paidByMemberId).toLowerCase().includes(q);
+      if(!hit)return false;
+    }
+    return true;
+  });
+}

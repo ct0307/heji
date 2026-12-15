@@ -530,6 +530,16 @@ fieldset { min-width: 0; }
   color: var(--accent);
 }
 .expense-date-panel { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--border-hairline); border-radius: var(--radius-control); background: var(--bg-subtle); }
+/* T43：明细快捷日期与本地即时筛选条（不触发任何 API 请求）。 */
+.expense-date-presets { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 0 100%; }
+.expense-date-presets > .filter-pill { min-height: 44px; padding: 6px 12px; font-size: 13px; }
+.expense-date-presets > .filter-pill[aria-pressed='true'],
+.expense-local-filters > .filter-pill[aria-pressed='true'] { background: var(--bg-accent-soft); color: var(--brand-primary); border-color: color-mix(in srgb, var(--brand-primary) 36%, transparent); font-weight: 600; }
+.expense-local-filters { order: 2; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.expense-local-filters > input[type='search'] { flex: 1 1 180px; min-width: 0; }
+.expense-local-filters > select { flex: 1 1 140px; min-width: 0; }
+.expense-local-filters > .filter-pill { flex: 0 0 auto; padding: 0 12px; font-size: 13px; }
+.expense-local-filter-notice { margin: 0 0 12px; overflow-wrap: anywhere; }
 .date-filter-field { display: grid; gap: 6px; flex: 1 1 160px; min-width: 0; font-size: 12px; color: var(--text-secondary); }
 .date-filter-field input { width: 100%; min-width: 0; background: var(--bg-surface); }
 .date-filter-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }

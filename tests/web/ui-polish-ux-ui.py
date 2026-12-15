@@ -1756,6 +1756,180 @@ async def t27_daily_rows(browser, origin):
         await context.close()
 
 
+def t43_expense_reads(api):
+    return len([item for item in api.requests
+                if item["method"] == "GET" and item["path"] == f"/books/{BOOK}/expenses"])
+
+
+def t43_fixture(api):
+    own = api.data["expenses"][0]
+    api.data["members"].append(dict(id="t43-left", userId="mock-t43-left",
+                                    displayName="已退出成员", status="LEFT"))
+    api.data["expenses"] = [
+        dict(own, id="t43-dinner", occurredOn="2026-11-18", amountFen="1200", category="FOOD",
+             note="周末晚餐", isVoided=False,
+             shares=[dict(memberId=baseline.OWN, amountFen="600"),
+                     dict(memberId=baseline.OTHER, amountFen="600")]),
+        dict(own, id="t43-taxi", occurredOn="2026-11-17", amountFen="2000", category="TRANSPORT",
+             note="打车去机场", isVoided=False, paidByMemberId=baseline.OTHER,
+             shares=[dict(memberId=baseline.OWN, amountFen="2000")]),
+        dict(own, id="t43-rent", occurredOn="2026-11-16", amountFen="300", category="HOUSING",
+             note="房租水电", isVoided=True,
+             shares=[dict(memberId=baseline.OTHER, amountFen="300")]),
+        dict(own, id="t43-fruit", occurredOn="2026-10-30", amountFen="500", category="OTHER",
+             note="买水果", isVoided=False, paidByMemberId=baseline.OTHER,
+             shares=[dict(memberId=baseline.OTHER, amountFen="500")]),
+        dict(own, id="t43-history", occurredOn="2026-10-29", amountFen="700", category="FOOD",
+             note="历史早餐", isVoided=False,
+             shares=[dict(memberId=baseline.OWN, amountFen="700")]),
+    ]
+
+
+async def t43_expense_local_filter_cases(browser, origin):
+    """T43：明细快捷日期与本地即时筛选（零 API 请求、分页与末月残缺保护）。"""
+    for interface in ("a", "b", "c", "d"):
+        for width in (1440, 360):
+            context, page, api = await new_page(browser, origin, api_class=T19MockApi)
+            try:
+                t43_fixture(api)
+                await context.add_init_script(f"localStorage.setItem('heji.interface', '{interface}');")
+                await page.set_viewport_size({"width": width, "height": 1000 if width == 1440 else 844})
+                await open_book(page, origin, "expenses")
+                await set_interface(page, interface)
+                label = f"T43/{interface}/{width}"
+                rows = page.locator(".expense-rows > li")
+                await expect(rows).to_have_count(4)
+                await expect(page.locator(".expense-local-filters")).to_be_visible()
+                payer = page.get_by_label("按垫付人筛选", exact=True)
+                await expect(payer.locator("option")).to_have_count(4)
+                await expect(payer.locator("option", has_text="已退出成员")).to_have_text("已退出成员（已退出）")
+                await expect(page.locator(".expense-local-filter-notice")).to_have_count(0)
+                await expect(page.locator(".expense-month-header").last).to_contain_text("已加载 1 笔有效")
+                await no_overflow(page, f"{label}/initial")
+                before = t43_expense_reads(api)
+
+                keyword = page.get_by_label("搜索已加载明细", exact=True)
+                await keyword.fill("晚餐")
+                await expect(rows).to_have_count(1)
+                await expect(rows.first).to_contain_text("周末晚餐")
+                assert t43_expense_reads(api) == before, "关键词本地筛选不得发起 API 请求"
+                await keyword.fill("")
+                await expect(rows).to_have_count(4)
+
+                await payer.select_option(value=baseline.OTHER)
+                await expect(rows).to_have_count(2)
+                assert t43_expense_reads(api) == before, "垫付人本地筛选不得发起 API 请求"
+                await payer.select_option(value="")
+                await expect(rows).to_have_count(4)
+
+                only_mine = page.get_by_role("button", name="只看与我相关", exact=True)
+                await only_mine.click()
+                await expect(only_mine).to_have_attribute("aria-pressed", "true")
+                # 本人垫付（含作废房租）、或本人份额 > 0 的打车：共 3 笔。
+                await expect(rows).to_have_count(3)
+                assert t43_expense_reads(api) == before, "只看与我相关不得发起 API 请求"
+                await only_mine.click()
+                await expect(rows).to_have_count(4)
+
+                hide_voided = page.get_by_role("button", name="隐藏已作废", exact=True)
+                await hide_voided.click()
+                await expect(hide_voided).to_have_attribute("aria-pressed", "true")
+                await expect(rows).to_have_count(3)
+                await expect(page.locator(".expense-local-filter-notice")).to_contain_text("已加载的 4 笔（命中 3 笔）")
+                await expect(page.locator(".expense-month-header").last).to_contain_text("已匹配 1 笔有效（该月仍有未加载记录）")
+                await expect(page.locator(".expense-month-header").last).not_to_contain_text("小计")
+                await expect(page.locator(".expense-month-header").first).to_contain_text("已匹配 2 笔 · 小计 ¥32.00")
+                assert t43_expense_reads(api) == before, "隐藏已作废不得发起 API 请求"
+                await no_overflow(page, f"{label}/filtered")
+
+                await keyword.fill("周末")
+                await expect(rows).to_have_count(1)
+                await keyword.fill("不存在的用途")
+                await expect(page.locator(".expense-rows")).to_have_count(0)
+                empty = page.locator(".empty-state")
+                await expect(empty).to_contain_text("当前本地筛选没有匹配的开销")
+                await expect(empty).to_contain_text("仅在已加载记录中筛选，可放宽条件或清除筛选")
+                assert t43_expense_reads(api) == before, "零命中空态不得发起 API 请求"
+                await no_overflow(page, f"{label}/empty")
+                await empty.get_by_role("button", name="清除筛选", exact=True).click()
+                await expect(rows).to_have_count(4)
+                await expect(keyword).to_have_value("")
+                await expect(payer).to_have_value("")
+                await expect(hide_voided).to_have_attribute("aria-pressed", "false")
+                assert t43_expense_reads(api) == before + 1, "清除筛选应重新加载一次明细"
+
+                # 快捷日期：填充本地自然日区间，且只发一次服务端日期查询
+                await page.locator(".date-filter-toggle").click()
+                presets = page.locator(".expense-date-presets")
+                await expect(presets.get_by_role("button")).to_have_count(4)
+                await expect(presets.get_by_role("button", name="全部日期", exact=True)).to_have_attribute("aria-pressed", "true")
+                expected = await page.evaluate("""() => {
+                  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+                  const f = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+                  return [f(new Date(y, m, 1)), f(new Date(y, m+1, 0))];
+                }""")
+                reads = t43_expense_reads(api)
+                async with page.expect_response(lambda r: r.request.method == "GET" and urlsplit(r.url).path == f"/api/v1/books/{BOOK}/expenses"):
+                    await presets.get_by_role("button", name="本月", exact=True).click()
+                assert t43_expense_reads(api) == reads + 1, "快捷日期应只发一次明细查询"
+                # applyDateFilter 会收起面板；重开核对已填充的自然日区间与高亮。
+                await page.locator(".date-filter-toggle").click()
+                await expect(presets.get_by_role("button", name="本月", exact=True)).to_have_attribute("aria-pressed", "true")
+                await expect(page.get_by_label("开始日期", exact=True)).to_have_value(expected[0])
+                await expect(page.get_by_label("结束日期", exact=True)).to_have_value(expected[1])
+                await no_overflow(page, f"{label}/date-preset")
+
+                # 手动改日期取消高亮且不发请求，直到点「应用日期」
+                reads = t43_expense_reads(api)
+                await page.get_by_label("开始日期", exact=True).fill("2026-01-02")
+                await expect(presets.locator("button[aria-pressed='true']")).to_have_count(0)
+                await page.wait_for_timeout(150)
+                assert t43_expense_reads(api) == reads, "手动改日期不得发起 API 请求"
+                async with page.expect_response(lambda r: r.request.method == "GET" and urlsplit(r.url).path == f"/api/v1/books/{BOOK}/expenses"):
+                    await page.get_by_role("button", name="应用日期", exact=True).click()
+                assert t43_expense_reads(api) == reads + 1, "应用日期应发一次明细查询"
+                baseline.assert_isolated(api, page)
+            finally:
+                await context.close()
+
+    # 闰年/跨月：固定本地时钟 2024-02-29 验证快捷区间
+    context, page, api = await new_page(browser, origin, api_class=T19MockApi,
+                                        timezone_id="America/Los_Angeles")
+    try:
+        t43_fixture(api)
+        await context.add_init_script("""(() => {
+          const NativeDate = Date;
+          const fixed = new NativeDate(2024, 1, 29, 12, 30).getTime();
+          function FixedDate(...args) {
+            if (!new.target) return new NativeDate(fixed).toString();
+            return Reflect.construct(NativeDate, args.length ? args : [fixed], new.target);
+          }
+          Object.setPrototypeOf(FixedDate, NativeDate);
+          FixedDate.prototype = NativeDate.prototype;
+          FixedDate.now = () => fixed;
+          globalThis.Date = FixedDate;
+        })();""")
+        await open_book(page, origin, "expenses")
+        for name, start, end in (
+            ("本月", "2024-02-01", "2024-02-29"),
+            ("上月", "2024-01-01", "2024-01-31"),
+            ("近30天", "2024-01-31", "2024-02-29"),
+            ("全部日期", "", ""),
+        ):
+            await page.locator(".date-filter-toggle").click()
+            reads = t43_expense_reads(api)
+            async with page.expect_response(lambda r: r.request.method == "GET" and urlsplit(r.url).path == f"/api/v1/books/{BOOK}/expenses"):
+                await page.locator(".expense-date-presets").get_by_role("button", name=name, exact=True).click()
+            assert t43_expense_reads(api) == reads + 1, f"{name} 应只发一次明细查询"
+            await page.locator(".date-filter-toggle").click()
+            await expect(page.get_by_label("开始日期", exact=True)).to_have_value(start)
+            await expect(page.get_by_label("结束日期", exact=True)).to_have_value(end)
+            await page.locator(".date-filter-toggle").click()
+        baseline.assert_isolated(api, page)
+    finally:
+        await context.close()
+
+
 async def t28_member_roles(browser, origin):
     for owner in (True, False):
         for archived in (False, True):
@@ -1901,6 +2075,7 @@ async def main():
             await t19_expense_report_cases(browser, origin)
             await t38_export_and_print(browser, origin)
             await t42_settlement_relief_cases(browser, origin)
+            await t43_expense_local_filter_cases(browser, origin)
         finally:
             await browser.close()
     print("T12 isolated browser regression passed: A/B headers, states, routes and mobile navigation.")
@@ -1910,6 +2085,7 @@ async def main():
     print("T19 isolated browser regression passed: paginated month groups, donut and member bars.")
     print("T38 isolated browser regression passed: CSV BOM/formula-guard export and A4 print statement.")
     print("T42 isolated browser regression passed: settlement window collapse, plan copy and register scroll.")
+    print("T43 isolated browser regression passed: expense date presets and zero-request local instant filters.")
 
 
 if __name__ == "__main__":

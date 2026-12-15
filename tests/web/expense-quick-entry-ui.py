@@ -1170,6 +1170,178 @@ async def t41_involvement_and_save_more(browser, origin, report):
     print("[T41] 四主题 × 1440/360px 个人参与徽标、去结清直达与保存并再记一笔通过。", flush=True)
 
 
+async def t44_drawer_split_parity(browser, origin, report):
+    report.update(t44="failed", stage="T44 编辑抽屉四态分摊对称")
+    target = "/api/v1" + BASE + "/expenses"
+    old_id = "00000000-0000-4000-8000-000000000311"
+    frozen_id = "00000000-0000-4000-8000-000000000312"
+    own_name = "林清（模拟）"
+    other_name = "许宁（模拟长姓名用于核对换行）"
+
+    # A. 完整写请求契约、412 保草稿、冻结/非录入人/归档只读。
+    context, page, api = await new_page(browser, origin, T4MockApi)
+    try:
+        await baseline.visit_book(page, origin)
+        old = next(item for item in api.data["expenses"] if item["id"] == old_id)
+        edit_target = target + "/" + old_id
+
+        # 1) 按份数 1:3 -> 实时预览 25%/75%，保存统一固化为 EXACT + shares。
+        drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+        require(await drawer.locator(".drawer-mode-switch > button").count() == 4,
+                "T44_FOUR_MODES", "编辑抽屉须提供四态分摊")
+        await drawer.get_by_role("button", name="按份数", exact=True).click()
+        await expect(drawer.get_by_role("button", name="按份数", exact=True)).to_have_attribute("aria-pressed", "true")
+        await drawer.get_by_label(own_name + "份数", exact=True).fill("1")
+        await drawer.get_by_label(other_name + "份数", exact=True).fill("3")
+        await expect(drawer.locator(".drawer-share-list")).to_contain_text("¥30.00")
+        await expect(drawer.locator(".drawer-share-list")).to_contain_text("¥90.00")
+        weight_body = dict(amountFen="12000", paidByMemberId=baseline.OWN, splitMode="EXACT",
+                           shares=[dict(memberId=baseline.OWN, amountFen="3000"),
+                                   dict(memberId=baseline.OTHER, amountFen="9000")],
+                           category="FOOD", occurredOn=old["occurredOn"], note="周末晚餐（模拟）")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, weight_body, old_id, 200)
+        require(api.writes[-1] == dict(method="PATCH", body=weight_body),
+                "T44_WEIGHT_EXACT", "按份数保存未固化为 EXACT + shares")
+
+        # 2) 按百分比缺额禁用提交，点「补齐剩余」后恢复并保存为 EXACT。
+        drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+        await drawer.get_by_role("button", name="按百分比", exact=True).click()
+        await expect(drawer.get_by_label(own_name + "百分比", exact=True)).to_have_value("50.00")
+        await expect(drawer.get_by_label(other_name + "百分比", exact=True)).to_have_value("50.00")
+        await drawer.get_by_label(other_name + "百分比", exact=True).fill("30")
+        await expect(drawer.get_by_text("百分比还差 20.00%", exact=False)).to_be_visible()
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_role("button", name="补齐剩余", exact=True)).to_be_visible()
+        await drawer.get_by_role("button", name="补齐剩余", exact=True).click()
+        await expect(drawer.get_by_label(other_name + "百分比", exact=True)).to_have_value("50.00")
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_be_enabled()
+        percent_body = dict(amountFen="12000", paidByMemberId=baseline.OWN, splitMode="EXACT",
+                            shares=[dict(memberId=baseline.OWN, amountFen="6000"),
+                                    dict(memberId=baseline.OTHER, amountFen="6000")],
+                            category="FOOD", occurredOn=old["occurredOn"], note="周末晚餐（模拟）")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, percent_body, old_id, 200)
+        require(api.writes[-1] == dict(method="PATCH", body=percent_body),
+                "T44_PERCENT_EXACT", "按百分比保存未固化为 EXACT + shares")
+
+        # 3) 412 冲突完整保留 WEIGHT 草稿，读取最新版本后仍可保存。
+        report["stage"] = "T44 WEIGHT 412 冲突保草稿"
+        drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+        await drawer.get_by_role("button", name="按份数", exact=True).click()
+        await drawer.get_by_label(own_name + "份数", exact=True).fill("1")
+        await drawer.get_by_label(other_name + "份数", exact=True).fill("3")
+        await drawer.get_by_label("用途与备注", exact=True).fill("T44 WEIGHT 草稿")
+        draft = await snapshot_container_draft(drawer)
+        weight_draft = dict(weight_body, note="T44 WEIGHT 草稿")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, weight_draft, old_id, 412)
+        await expect(drawer.get_by_role("alert").filter(has_text="记录已被更新，当前输入已保留。")).to_be_visible()
+        await assert_draft_unchanged(drawer, draft)
+        await t4_latest(page, api, drawer, old, draft, "22222")
+        await expect(drawer.get_by_label(own_name + "份数", exact=True)).to_have_value("1")
+        await expect(drawer.get_by_label(other_name + "份数", exact=True)).to_have_value("3")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, weight_draft, old_id, 200)
+
+        # 4) 412 冲突完整保留 PERCENT 草稿，读取最新版本后仍可保存。
+        report["stage"] = "T44 PERCENT 412 冲突保草稿"
+        drawer = await open_expense_drawer(page, "T44 WEIGHT 草稿")
+        await drawer.get_by_role("button", name="按百分比", exact=True).click()
+        await drawer.get_by_label(own_name + "百分比", exact=True).fill("25")
+        await drawer.get_by_label(other_name + "百分比", exact=True).fill("75")
+        await drawer.get_by_label("用途与备注", exact=True).fill("T44 PERCENT 草稿")
+        draft = await snapshot_container_draft(drawer)
+        percent_draft = dict(amountFen="12000", paidByMemberId=baseline.OWN, splitMode="EXACT",
+                             shares=[dict(memberId=baseline.OWN, amountFen="3000"),
+                                     dict(memberId=baseline.OTHER, amountFen="9000")],
+                             category="FOOD", occurredOn=old["occurredOn"], note="T44 PERCENT 草稿")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, percent_draft, old_id, 412)
+        await expect(drawer.get_by_role("alert").filter(has_text="记录已被更新，当前输入已保留。")).to_be_visible()
+        await assert_draft_unchanged(drawer, draft)
+        await t4_latest(page, api, drawer, old, draft, "33333")
+        await expect(drawer.get_by_label(own_name + "百分比", exact=True)).to_have_value("25")
+        await expect(drawer.get_by_label(other_name + "百分比", exact=True)).to_have_value("75")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", edit_target, percent_draft, old_id, 200)
+
+        # 5) 冻结记录仅可改备注：preview 不得拦截保存，且不得夹带财务字段。
+        report["stage"] = "T44 冻结仅改备注"
+        drawer = await open_expense_drawer(page, "冻结开销（模拟）")
+        await expect(drawer.get_by_text("涉及已退出成员", exact=False)).to_be_visible()
+        await assert_financial_controls_disabled(drawer)
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_be_enabled()
+        await drawer.get_by_label("用途与备注", exact=True).fill("T44 冻结仅补备注")
+        frozen_body = dict(note="T44 冻结仅补备注")
+        await t4_submit(page, api, drawer, "保存修改", "PATCH", target + "/" + frozen_id,
+                        frozen_body, frozen_id, 200)
+        require(api.writes[-1] == dict(method="PATCH", body=frozen_body),
+                "T44_FROZEN_NOTE", "冻结记录必须仅提交备注，不得修改财务信息")
+
+        # 6) 非录入人只读。
+        drawer = await open_expense_drawer(page, "他人录入（模拟）")
+        await assert_financial_controls_disabled(drawer)
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        await drawer.get_by_role("button", name="关闭开销详情", exact=True).click()
+        await expect(drawer).to_be_hidden()
+        assert_isolated(api, page, mutations=api.attempts)
+    finally:
+        try:
+            assert_isolated(api, page, mutations=api.attempts)
+        finally:
+            await context.close()
+
+    # 7) 归档账本只读（含四态模式按钮全部禁用）。
+    context, page, api = await new_page(browser, origin, T4MockApi)
+    try:
+        report["stage"] = "T44 归档账本只读"
+        api.data["book"]["isArchived"] = True
+        await baseline.visit_book(page, origin)
+        drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+        await assert_financial_controls_disabled(drawer)
+        await expect(drawer.get_by_label("用途与备注", exact=True)).to_be_disabled()
+        await expect(drawer.get_by_role("button", name="保存修改", exact=True)).to_have_count(0)
+        require(api.attempts == 0, "T44_ARCHIVED", "归档账本不得发起业务写请求")
+        assert_isolated(api, page, mutations=0)
+    finally:
+        try:
+            assert_isolated(api, page, mutations=0)
+        finally:
+            await context.close()
+
+    # B. 四套主题 × 1440/360px：四态切换、触控高度、实时预览与零横向溢出。
+    for interface in ("a", "b", "c", "d"):
+        for width in (1440, 360):
+            report["stage"] = f"T44 {interface.upper()}/{width} 四态分摊响应式"
+            context, page, api = await new_page(browser, origin, T4MockApi)
+            try:
+                await page.set_viewport_size(dict(width=width, height=1000 if width == 1440 else 844))
+                await baseline.visit_book(page, origin)
+                await baseline.choose(page, interface)
+                drawer = await open_expense_drawer(page, "周末晚餐（模拟）")
+                heights = await drawer.locator(".drawer-mode-switch > button").evaluate_all(
+                    "nodes => nodes.map(n => n.getBoundingClientRect().height)")
+                require(len(heights) == 4 and min(heights) >= 44,
+                        "T44_MODE_TOUCH", "四态模式按钮触控高度不足 44px")
+                await drawer.get_by_role("button", name="按份数", exact=True).click()
+                await drawer.get_by_label(own_name + "份数", exact=True).fill("1")
+                await drawer.get_by_label(other_name + "份数", exact=True).fill("3")
+                await expect(drawer.locator(".drawer-share-list")).to_contain_text("¥90.00")
+                await baseline.no_overflow(page, f"T44/{interface}/{width}/weight")
+                await drawer.get_by_role("button", name="按百分比", exact=True).click()
+                await expect(drawer.get_by_label(own_name + "百分比", exact=True)).to_have_value("50.00")
+                await drawer.get_by_label(other_name + "百分比", exact=True).fill("30")
+                await expect(drawer.get_by_text("百分比还差 20.00%", exact=False)).to_be_visible()
+                await expect(drawer.get_by_role("button", name="补齐剩余", exact=True)).to_be_visible()
+                await baseline.no_overflow(page, f"T44/{interface}/{width}/percent")
+                await drawer.get_by_role("button", name="指定金额", exact=True).click()
+                await expect(drawer.get_by_role("button", name="补齐剩余", exact=True)).to_have_count(0)
+                await baseline.no_overflow(page, f"T44/{interface}/{width}/exact")
+                await drawer.get_by_role("button", name="均分", exact=True).click()
+                await baseline.no_overflow(page, f"T44/{interface}/{width}/equal")
+                assert_isolated(api, page, mutations=0)
+            finally:
+                await context.close()
+    report["t44"] = "passed"
+    print("[T44] 编辑抽屉四态分摊、固化 EXACT、补齐剩余、412 保草稿、冻结/只读与四主题无溢出通过。", flush=True)
+
+
 async def run(origin, report, stage=None, shots_dir=None):
     report["stage"] = "浏览器启动"
     async with async_playwright() as playwright:
@@ -1177,13 +1349,17 @@ async def run(origin, report, stage=None, shots_dir=None):
         try:
             context, page, api = await new_page(browser, origin)
             try:
-                await baseline_and_submit(page, api, report)
-                await t2_common_fields_and_edit(browser, origin, report)
-                if stage != "t2":
-                    await t4_regression(browser, origin, report)
-                    await t5_responsive(browser, origin, report, shots_dir)
-                    await t37_weights_and_percents(browser, origin, report)
-                    await t41_involvement_and_save_more(browser, origin, report)
+                if stage == "t44":
+                    await t44_drawer_split_parity(browser, origin, report)
+                else:
+                    await baseline_and_submit(page, api, report)
+                    await t2_common_fields_and_edit(browser, origin, report)
+                    if stage != "t2":
+                        await t4_regression(browser, origin, report)
+                        await t5_responsive(browser, origin, report, shots_dir)
+                        await t37_weights_and_percents(browser, origin, report)
+                        await t41_involvement_and_save_more(browser, origin, report)
+                        await t44_drawer_split_parity(browser, origin, report)
             finally:
                 try:
                     report["isolation"] = "failed"
@@ -1201,13 +1377,13 @@ async def run(origin, report, stage=None, shots_dir=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", type=local_origin, default="http://127.0.0.1:5174")
-    parser.add_argument("--stage", choices=("t2",), help="验收基线与弹窗/抽屉路径；默认继续运行 T4 和 T5")
+    parser.add_argument("--stage", choices=("t2", "t44"), help="仅跑指定阶段（t2 基线与弹窗/抽屉；t44 编辑抽屉四态）；默认跑全部")
     parser.add_argument("--evidence", type=Path, help="显式指定脱敏 JSON 输出文件；默认不写文件")
     parser.add_argument("--shots-dir", type=shots_directory, help="仅向仓库外目录独占写入 PNG；默认不截图")
     args = parser.parse_args()
     expect.set_options(timeout=baseline.TIMEOUT)
     report = dict(status="failed", baseline="not-run", submission="not-run", t2="not-run", quickEntry="not-run", t4="not-run",
-                  t5="not-run", t5Layouts=[], isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
+                  t5="not-run", t5Layouts=[], t44="not-run", isolation="not-run", scope="本地 Vue；全部 API/WS 隔离；无 MySQL")
     try:
         asyncio.run(run(args.origin, report, args.stage, args.shots_dir))
         report["status"] = "passed"

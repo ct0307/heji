@@ -1338,3 +1338,22 @@ input, select, textarea { transition: background-color var(--transition-soft), b
   overflow-wrap: anywhere;
 }
 .demo-mode-banner svg { flex: none; color: var(--brand-primary); }
+
+/* T44 编辑抽屉四态分摊：份数/百分比输入、后缀与差额提示区（四主题自适应）。 */
+.drawer-share-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.drawer-share-field .drawer-exact-input.drawer-share-input { width: 72px; flex: none; }
+.drawer-share-suffix { font-size: 13px; color: var(--text-secondary); }
+.drawer-remainder { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.drawer-remainder > p { margin: 0; }
+.drawer-remainder > .text-button { min-height: 44px; }
+@media (max-width: 700px) {
+  .drawer-share-field .drawer-exact-input.drawer-share-input { font-size: 16px; }
+}

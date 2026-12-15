@@ -669,7 +669,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 | T41 | P1 | 待审查 | 明细/总览「与我相关」纯 `BigInt` 个人分摊徽标、总览未结清「去结清」直达与「记一笔」支持「保存并再记一笔」（含单测、`expense-quick-entry-ui.py` 与 `ui-polish-ux-ui.py` 回归）。 |
 | T42 | P1 | 待审查 | 结算页 30 秒锁窗默认折叠（活跃态自动展开）、结清建议一键复制微信群纯文本与「填入登记表」平滑滚动定位（含单测与 `ui-polish-ux-ui.py` 回归）。 |
 | T43 | P2 | 待审查 | 明细日期筛选复用本地自然日快捷期间（本月/上月/近30天/全部），新增本地即时筛选（关键词/垫付人/只看与我相关/隐藏作废）与分页提示（含单测与 `ui-polish-ux-ui.py` 回归）。 |
-| T44 | P2 | 待执行 | 编辑抽屉补齐按份数/按百分比分摊与「补齐剩余」，保存固化为 `EXACT`；完整保留冻结/非录入人只读/归档/412 冲突保草稿回归（`expense-quick-entry-ui.py`）。 |
+| T44 | P2 | 待审查 | 编辑抽屉补齐按份数/按百分比分摊与「补齐剩余」，保存固化为 `EXACT`；完整保留冻结/非录入人只读/归档/412 冲突保草稿回归（`expense-quick-entry-ui.py`）。 |
 | T45 | P2 | 待执行 | 手机端「更多」升级为「统计分析 \| 成员与记录」分段直达页，账本/总览/明细/统计首次加载增加纯 CSS 骨架屏，完成 `npm test`/`typecheck`/`build`、7 套 Playwright 回归与四主题终验。 |
 
 ### T41 验证记录（2026-12-15，待审查）
@@ -711,6 +711,20 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - `npm.cmd run build`：退出 0（107 模块，2.84s）；
   - 临时隔离 Vite（`127.0.0.1:58172`，测后 `PORT_58172_LISTEN=0`）下连续通过 3 套隔离 Playwright 回归：`tests/web/ui-polish-ux-ui.py`（含 T43 新增断言：四主题 `a/b/c/d` × `1440/360px` 无横向溢出、关键词/垫付人/只看与我相关/隐藏作废零 API 请求、AND 组合、0 命中空态清除、`nextCursor` 分页提示与末月「已匹配 N 笔有效（该月仍有未加载记录）」残缺小计保护、快捷日期跨月/闰年与单次服务端查询、手动改日期取消高亮且不发请求）、`tests/web/mobile-book-navigation-ui.py`、`tests/web/expense-quick-entry-ui.py`（全部退出 0）。
   - `git diff --check`：退出 0。
+- 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。
+
+### T44 验证记录（2026-12-15，待审查）
+
+- 基线：`6ecce22`
+- 改动文件：`apps/web/src/components/ExpenseDrawer.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
+- 红灯与自测闭环：先在 `tests/web/expense-quick-entry-ui.py` 新增 `t44_drawer_split_parity` 并加 `--stage t44` 快速阶段，实现前跑出红灯 `T44_FOUR_MODES`（编辑抽屉须提供四态分摊，EXIT=1）；随后复用 `@heji/domain` 既有 `splitByWeights`/`splitByPercentages`/`splitEqualPercentages`/`parsePercentBp`/`parseWeightScaled` 实现纯 `BigInt` `preview`（`difference`/`percentDifferenceBp`）、`shareFenById`、`formatBpText`、`switchSplitMode`、`toggleParticipant` 补默认值、`fillRemainder`，四态模式按钮与按模式的成员行/差额提示/补齐剩余；`applyExpenseToDraft` 仅重置 `weights`/`percents`，`refreshVersion` 仍不调用它，故 412 冲突与读取最新版本完整保留 `WEIGHT`/`PERCENT` 草稿；`save()` 的 `frozen` 分支优先且仅发 `{ note }`，不得被 `preview` 拦截，非冻结态统一固化 `payloadSplitMode = 'EQUAL' ? 'EQUAL' : 'EXACT'` 并提交 `preview.shares`，完整保留 `If-Match`/`Idempotency-Key`/412 提示。
+- 验证命令与结果：
+  - 本任务无新增单测文件（零新增领域代码，复用既有纯函数），仅跑既有单测基线：`npm.cmd test` 268/268 通过（与 T43 基线一致）；
+  - `npm.cmd run typecheck`：退出 0（`tsc --noEmit` + `vue-tsc --noEmit`）；
+  - `npm.cmd run build`：退出 0（107 模块，1.96s）；
+  - 临时隔离 Vite（`127.0.0.1:58172`，测后 `PORT_58172_LISTEN=0`）**仅 1 套对应 Playwright 回归**：`tests/web/expense-quick-entry-ui.py`，先 `--stage t44` 由红灯转绿灯（EXIT=0），再完整跑一套（EXIT=0，含既有 T22/T4/T5/T37/T41 兼容性）。T44 断言覆盖：按份数 1:3 实时预览 ¥30.00/¥90.00 且保存固化 `EXACT` + `shares`、按百分比缺额 20.00% 禁用提交并点「补齐剩余」后恢复、`WEIGHT` 与 `PERCENT` 各自 412 + 读取最新版本后草稿不变且可保存、冻结记录仅提交备注且财务字段不变、非录入人与归档只读零写请求、四态按钮触控高度 ≥44px、四主题 `a/b/c/d` × `1440/360px` 无横向溢出。
+  - `git diff --check`：退出 0。
+- 本轮按用户指令只跑与本任务直接相关的单测基线与 1 套对应 Playwright 回归，其余 6 套留到 T45 后第 5 步全量 7 套统一跑。
 - 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。
 
 ## 每项任务的执行记录

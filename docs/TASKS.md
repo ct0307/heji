@@ -688,6 +688,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 ### T42 验证记录（2026-12-15，待审查）
 
 - 基线：`7e98c1e`
+- 提交：`815a0f5`（`feat(web): collapse settlement window by default and add plan copy/scroll (T42)`，7 files changed）
 - 改动文件：`apps/web/src/finance.ts`、`apps/web/src/components/SettlementPanel.vue`、`apps/web/src/appearance.css`、`tests/integration/settlement-plan-text.test.ts`、`tests/web/ui-polish-ux-ui.py`、`tests/web/real-e2e-ui3.py`、`docs/TASKS.md`
 - 红灯与自测闭环：先新增 `tests/integration/settlement-plan-text.test.ts` 复现红灯（缺 `formatSettlementPlanText` 导出），再实现纯 `BigInt` 结清方案纯文本（逐条编号、`money()` 大额格式化、成员名回退「历史成员」、免责提示、零 URL/ID/凭据）；结算页实现 30 秒锁窗默认折叠 + `windowMode`/`ACTIVE` 自动展开且折叠头禁用、「复制结清方案」按钮（不支持剪贴板时降级为错误提示、绝不抛异常）、「填入登记表」按 `prefers-reduced-motion` 滚动登记区并重聚焦金额框；同步修正 `ui-polish-ux-ui.py`（两处）与 `real-e2e-ui3.py`（一处）先展开折叠区的旧断言。
 - 验证命令与结果：
@@ -702,6 +703,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 ### T43 验证记录（2026-12-15，待审查）
 
 - 基线：`815a0f5`
+- 提交：`6ecce22`（`feat(web): add expense date presets and local instant filters (T43)`，7 files changed）
 - 改动文件：`apps/web/src/finance.ts`、`apps/web/src/components/ReportPanel.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/appearance.css`、`tests/integration/expense-local-filter.test.ts`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
 - 红灯与自测闭环：先新增 `tests/integration/expense-local-filter.test.ts` 复现红灯（缺 `DATE_PRESETS` 导出），再实现公共日期快捷纯函数（`DatePresetId`/`DATE_PRESETS`/`formatLocalIsoDate`/`resolveDatePresetRange`）与明细本地筛选纯函数（`hasActiveLocalFilter`/`filterLoadedExpenses`，纯 `BigInt` 份额判定）；`ReportPanel.vue` 复用 `resolveDatePresetRange` 保持 T13 行为不变；`ExpensePanel.vue` 集成快捷日期、`visibleRows` 月分组与末月残缺小计保护、`nextCursor` 分页提示条、0 命中空态清除、CSV 仍导出原始 `rows`，本地筛选零 API 请求。本地筛选条置于筛选栏 DOM 首位、视觉末行（`order`），保持 `date-filter-toggle → 明细行` 的既有 Tab 焦点顺序。
 - 验证命令与结果：
@@ -716,6 +718,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 ### T44 验证记录（2026-12-15，待审查）
 
 - 基线：`6ecce22`
+- 提交：`cd61ecc`（`feat(web): add weight/percent split parity and fill-remainder to expense drawer (T44)`，4 files changed）
 - 改动文件：`apps/web/src/components/ExpenseDrawer.vue`、`apps/web/src/appearance.css`、`tests/web/expense-quick-entry-ui.py`、`docs/TASKS.md`
 - 红灯与自测闭环：先在 `tests/web/expense-quick-entry-ui.py` 新增 `t44_drawer_split_parity` 并加 `--stage t44` 快速阶段，实现前跑出红灯 `T44_FOUR_MODES`（编辑抽屉须提供四态分摊，EXIT=1）；随后复用 `@heji/domain` 既有 `splitByWeights`/`splitByPercentages`/`splitEqualPercentages`/`parsePercentBp`/`parseWeightScaled` 实现纯 `BigInt` `preview`（`difference`/`percentDifferenceBp`）、`shareFenById`、`formatBpText`、`switchSplitMode`、`toggleParticipant` 补默认值、`fillRemainder`，四态模式按钮与按模式的成员行/差额提示/补齐剩余；`applyExpenseToDraft` 仅重置 `weights`/`percents`，`refreshVersion` 仍不调用它，故 412 冲突与读取最新版本完整保留 `WEIGHT`/`PERCENT` 草稿；`save()` 的 `frozen` 分支优先且仅发 `{ note }`，不得被 `preview` 拦截，非冻结态统一固化 `payloadSplitMode = 'EQUAL' ? 'EQUAL' : 'EXACT'` 并提交 `preview.shares`，完整保留 `If-Match`/`Idempotency-Key`/412 提示。
 - 验证命令与结果：
@@ -730,6 +733,7 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
 ### T45 验证记录（2026-12-15，待审查）
 
 - 基线：`cd61ecc`
+- 提交：`f12ecb0`（`feat(web): add mobile segmented more-view and theme-aware loading skeletons (T45)`，8 files changed）
 - 改动文件：`apps/web/src/views/BookView.vue`、`apps/web/src/views/BooksView.vue`、`apps/web/src/components/OverviewPanel.vue`、`apps/web/src/components/ExpensePanel.vue`、`apps/web/src/components/ReportPanel.vue`、`apps/web/src/appearance.css`、`tests/web/ui-polish-ux-ui.py`、`docs/TASKS.md`
 - 红灯与自测闭环：先在 `tests/web/ui-polish-ux-ui.py` 新增 `T45GateMockApi`（按 `/api/` 路径挂起 GET）、`t45_skeleton_appearance` 与 `t45_mobile_segmented_skeleton_cases`，并加 `--only t45` 快速阶段；实现前跑出红灯 `.more-menu` 仍为 1 个（EXIT=1），实现后 `--only t45` 输出 `T45 isolated browser regression passed`（EXIT=0）。
 - 实现要点：`BookView.vue` 新增仅 `<=700px` 显示的 `.mobile-more-segmented`（`v-if="isMoreTab"`，统计分析/成员与记录两按钮，`aria-pressed` 高亮），点击底栏「更多」仍调用 `selectTab('more')` 且 URL 保持 `?tab=more`（`mobile-book-navigation-ui.py` L76–L85 零改动通过）；`v-show="activeTab === 'reports' || activeTab === 'more'"` 让桌面 `?tab=more` 直接展示 `ReportPanel`，移除旧 `.more-menu` 中转卡片，保证手机端两个按钮各自唯一可见匹配。5 处纯 CSS 骨架屏（`.skeleton-book-grid`/`.skeleton-book-workspace`/`.skeleton-rows`×2/`.skeleton-report`）基于 `--bg-subtle`/`--bg-surface` 语义变量渐变闪烁，容器均含 `<span class="sr-only" role="status">` 且沿用既有加载文案（含 `正在核对消费统计…`，兼容 T13 断言），装饰块 `aria-hidden="true"`，`@media (prefers-reduced-motion: reduce)` 下 `animation: none`；仅在首次无数据时展示，刷新已有数据不闪白屏。
@@ -740,7 +744,23 @@ T12–T14 与 T1–T10 无业务组件文件冲突；但已有方案均涉及共
   - 临时隔离 Vite（`127.0.0.1:58172`，测后 `PORT_58172_LISTEN=0`）下**全量 7 套**隔离 Playwright 回归全部退出 0：`pwa-mobile-ui.py`、`demo-sandbox-ui.py`、`account-settings-ui.py`、`mobile-book-navigation-ui.py`、`expense-quick-entry-ui.py`、`invitation-join-ui.py`、`ui-polish-ux-ui.py`。T45 断言覆盖：`?tab=more` 不重定向、分段栏两按钮唯一可见匹配与 `reports`/`members` 直达、底栏「更多」保持 `aria-current='page'`、桌面 `?tab=more` 直接展示统计、四主题 `a/b/c/d` × `1440/360px` 无横向溢出、5 处骨架屏 `sr-only role=status` 与装饰块 `aria-hidden`、刷新已有数据骨架不重现、`prefers-reduced-motion` 动画静默、`--bg-subtle` 随四主题变化。
   - `git diff --check`：退出 0。
 - 环境备注：首轮全量回归中 `invitation-join-ui.py` 因 Vite 在改动文件后给 `/src/router.ts` 附加 `?t=` HMR 时间戳、测试 `import('/src/router.ts')` 拿到不同模块实例而失败；代码定稿后重启干净 Vite（模块 URL 无时间戳）复跑 7 套全绿，确认与 T45 源码无关。
-- 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。第 5 步的 `git push`、`git archive` 打包与 OpenAPI drift 检查不在本轮执行范围。
+- 审查与未覆盖项：因 Codex 限流由执行模型实施并自检，尚未经独立只读 Codex Reviewer 签字，故标为 `待审查`，待 Codex 补签。全部浏览器回归基于无头 Chromium 与模拟 API/WS，零后端/契约/迁移/依赖改动，未覆盖物理真机或真实 MySQL。T45 本轮未执行第 5 步的 `git push`、`git archive` 打包与 OpenAPI drift 检查，见下方独立终验记录。
+
+### 第 5 步全量终验记录（2026-12-15）
+
+- 终验基线：`f12ecb0`（T45）；远端 `origin` = `https://github.com/ct0307/heji.git`，`master` 相对 `origin/master` 领先 6 个提交。
+- T42–T45 提交哈希：`815a0f5` → `6ecce22` → `cd61ecc` → `f12ecb0`，各为独立本地提交，每轮只 `git add` 本任务文件，未使用 `git add -A` / `git reset --hard`。
+- 5.1 全量本地验收（逐项退出码 0）：
+  - `npm.cmd test`：268/268 通过（suites 0、pass 268、fail 0、cancelled 0、skipped 0，2244ms）；
+  - `npm.cmd run typecheck`：退出 0（`tsc --noEmit -p tsconfig.json` + `vue-tsc --noEmit`）；
+  - `npm.cmd run build`：退出 0（Vite 7.3.8，107 模块，2.33s；`dist/index.html` 0.76 kB、`index-C3ZoJwE_.css` 109.91 kB、`index-dhzPZcBr.js` 277.86 kB）；
+  - `node docs/api/generate.mjs`：退出 0（44 个 HTTP 操作、541 处本地引用，未运行外部规范验证器）；
+  - `git diff --exit-code docs/api/openapi.json`：退出 0（OpenAPI 无漂移）；
+  - `git diff --check`：退出 0。
+- 5.2 全量 7 套隔离 Playwright 回归（`127.0.0.1:58172`，干净 Vite 且 `/src/router.ts` 无 `?t=` HMR 时间戳；测后进程已关闭，`PORT_58172_LISTEN=0`、HTTP 不可达）全部退出 0：`pwa-mobile-ui.py`（`PWA_MOBILE_UI_PASS`）、`demo-sandbox-ui.py`（`DEMO_SANDBOX_UI_PASS`）、`account-settings-ui.py`（`ACCOUNT_SETTINGS_UI_PASS`）、`mobile-book-navigation-ui.py`（T11/T21 passed）、`expense-quick-entry-ui.py`（`apiRequests` 86、`websocketsMocked` 2）、`invitation-join-ui.py`（`mockApiCallsTotal` 909、`mockWebsocketsTotal` 90、`isolation` passed）、`ui-polish-ux-ui.py`（T12/T13/T14/T15/T19/T38/T42/T43/T45 passed）。
+- 5.3 工作区：补齐上述提交哈希与本终验记录后确认 `git status --short` 为空（`.workbuddy/` 为 WorkBuddy 内部工作日志目录，仅加入本地 `.git/info/exclude`，不修改任何受版本控制文件、不进入 `git archive` 结果）。
+- 5.4 交付命令：`git push origin master`；`git archive --format=zip --prefix=heji/ -o c:\Users\chentao\Desktop\heji-源码提交-20261215.zip HEAD`；包内 `ZIP_ENTRIES` 与 `SENSITIVE_MATCHES=0` 的实测值见终验汇报。
+- 审查状态：T42–T45 保持 `待审查`。因 Codex 限流未执行独立只读 Codex Reviewer，由执行模型实施并自检，待 Codex 补签；已完成本地全量单测、类型检查、构建、OpenAPI 无漂移检查与全量 7 套 Playwright 回归，零后端/契约/迁移/依赖改动，未覆盖物理真机与真实 MySQL。
 
 ## 每项任务的执行记录
 
